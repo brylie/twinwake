@@ -48,6 +48,11 @@ func exercise() -> void:
 		printerr("No fresh exported host: ", guest.notice)
 		quit(1)
 		return
+	if not guest.state.get("lunar_start",false) or not guest.show_program or "platform" not in guest.state.records or guest.state.outpost.site!=2:
+		printerr("Missing the packaged lunar checkpoint")
+		quit(1)
+		return
+	print("Release lunar chapter PASS")
 	guest.send({"op": "reserve", "id": 6})
 	guest.send({"op": "resize", "id": 6, "length": 4.1, "diameter": 2.0})
 	# The first hangar frame can still be building its meshes when the

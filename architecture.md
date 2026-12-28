@@ -505,6 +505,15 @@ It reads no microphone, system audio or unrelated application data.
 
 ## Host archives
 
+**Lunar start** uses the same session and flight rules with an isolated
+`user://lunar-start/` root. The host chooses the root before reading any
+slot. Both seats can see the chapter flag. Only the host picks a folder.
+Without a program file, this chapter reads `game/lunar-start.json`, the
+checkpoint from `SurveyPilot` after recovering Waystation on flight 16.
+The normal program validator runs on both bundled and local files. A
+damaged local chapter stops hosting and leaves the original bytes intact.
+The first saved change creates a normal program in the chapter folder.
+
 `Objectives.STEPS` defines the six ordered milestones. Events retain time
 and design revision. `Archive` validates JSON before restoring and writes
 a temporary file before renaming. Host slots are `design.json`, `campaign.json`,

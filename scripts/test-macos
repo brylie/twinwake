@@ -13,7 +13,7 @@ if lsof -nP -iTCP:42821 -sTCP:LISTEN; then
     echo "Port 42821 already in use; close the running host before this check." >&2
     exit 1
 fi
-"$app/Contents/MacOS/Twinwake" --audio-driver Dummy --quit-after 420 -- --host-local >"$work/game.log" 2>&1 &
+"$app/Contents/MacOS/Twinwake" --audio-driver Dummy --quit-after 420 -- --host-local --lunar-start >"$work/game.log" 2>&1 &
 game_pid=$!
 failed=0
 ./scripts/godot --headless --log-file "$work/engine.log" -s tests/package_peer.gd >"$work/guest.log" 2>&1 || failed=1
@@ -21,6 +21,7 @@ wait "$game_pid" || failed=1
 cat "$work/game.log" "$work/guest.log"
 grep -q 'reconnect PASS' "$work/guest.log" || failed=1
 grep -q 'two-bay assembly PASS' "$work/guest.log" || failed=1
+grep -q 'lunar chapter PASS' "$work/guest.log" || failed=1
 if grep -q 'ERROR:' "$work/game.log" "$work/guest.log"; then failed=1; fi
 if [[ "$failed" != 0 ]]; then exit "$failed"; fi
 

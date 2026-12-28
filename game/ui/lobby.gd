@@ -15,7 +15,7 @@ func _ready() -> void:
 	hero.show_design(example, example.parts.size())
 	hero.camera.position = Vector3(0, 0, 34)
 	hero.camera.look_at(Vector3.ZERO, Vector3.UP)
-	ip.position = Vector2(100, 520)
+	ip.position = Vector2(100, 552)
 	ip.size = Vector2(250, 50)
 	ip.text = link.address if link.address.is_valid_ip_address() else "127.0.0.1"
 	ip.placeholder_text = "Host IP address"
@@ -56,13 +56,15 @@ func _draw() -> void:
 	label(160, 117, "COOPERATIVE SPACE PROGRAM", 16, SEA, true)
 	label(93, 229, "Twinwake", 84, PAPER, true)
 	label(101, 287, "Build one rocket. Fly it together.", 24, PAPER, true)
-	label(101, 325, "From first liftoff to a research base on Oru.", 18, MUTED)
-	button("host", Rect2(100, 367, 240, 56), "Host a program", GOLD, link.seat == 0, 19)
-	button("free", Rect2(351, 367, 147, 56), "Free flight", FIELD, link.seat == 0, 18)
-	label(101,451,"21 guided missions, rover training and free flight.",16,MUTED)
-	label(100, 494, "JOIN A CREWMATE", 14, MUTED, true)
-	button("join", Rect2(362, 520, 136, 50), "Join" if link.seat == 0 else "Cancel", SEA, true, 18)
-	label(100, 607, "Use the host’s LAN address on the same network.", 16, MUTED)
+	label(101, 325, "%d missions from liftoff to a lunar base." % Link.Session.Program.FLIGHTS.size(), 18, MUTED)
+	button("host", Rect2(100, 356, 240, 56), "Host a program", GOLD, link.seat == 0, 19)
+	button("free", Rect2(351, 356, 147, 56), "Free flight", FIELD, link.seat == 0, 18)
+	button("lunar", Rect2(100, 429, 155, 51), "Lunar start", FIELD, link.seat == 0, 18)
+	label(273, 450, "Pick up after flight 16", 16, SEA, true)
+	label(273, 473, "Separate save at Copper Ridge", 15, MUTED)
+	label(100, 531, "JOIN A CREWMATE", 14, MUTED, true)
+	button("join", Rect2(362, 552, 136, 50), "Join" if link.seat == 0 else "Cancel", SEA, true, 18)
+	label(100, 635, "Use the host’s LAN address on the same network.", 16, MUTED)
 	if link.notice != "":
 		label(100, 667, link.notice, 16, GOLD, true, 610)
 	sound_button(376, 728)
@@ -70,7 +72,9 @@ func _draw() -> void:
 
 
 func press(id: String) -> void:
-	if id in ["host","free"]:
+	if id=="lunar":
+		link.host(Link.PORT,"*","user://",true)
+	elif id in ["host","free"]:
 		if link.host():
 			link.show_campus = id=="host"
 	elif link.seat == 0:

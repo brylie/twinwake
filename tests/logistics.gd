@@ -182,6 +182,42 @@ func fleet() -> void:
 	pilot.check(pilot.host.flight.s.ops.manifest.slots[0].kind=="loft","reused stack reaches pad with correct load")
 
 
+func chapter() -> void:
+	# The main slot already has a mature outpost and a customised vehicle.
+	var root_path := pilot.folder
+	var archive := pilot.host.archive
+	var original := {}
+	for file: String in [Pilot.Archive.PROGRAM,Pilot.Archive.DESIGN,Pilot.Archive.COAST,Pilot.Archive.FINISH]:
+		original[file] = archive.read(file)
+	var fresh := Pilot.Session.new(root_path,true)
+	pilot.check(fresh.records.size()==16 and fresh.lunar_start and not fresh.damaged_program,"read the bundled checkpoint")
+	pilot.check(fresh.outpost.site==2 and fresh.outpost.sensors==[2] and not fresh.outpost.grid,"surveyed Copper Ridge with empty building plots")
+	pilot.check(not fresh.snapshot().has_design and fresh.archive.root!=archive.root,"separate lunar save including designs")
+	pilot.check(Program.available("heavy",fresh.records) and Program.available("depot",fresh.records),"surface and orbital branches both open")
+	var desk := Draft.new()
+	desk.start(fresh.snapshot(),"heavy")
+	pilot.check(desk.plan==Cargo.plan("grid","habitat") and desk.report(fresh.snapshot()).problem=="","initial heavy delivery")
+	fresh.join()
+	var place := {"op":"plan_site","kind":"habitat","spec":[8.5,-2.5,-PI/4],"revision":fresh.outpost.revision}
+	pilot.check(fresh.command(2,place)=="" and fresh.program_error=="","persist guest layout in separate chapter")
+	var voyage := Pilot.new()
+	voyage.folder = fresh.archive.root
+	voyage.fly("heavy",desk.plan)
+	pilot.count += voyage.count
+	pilot.failures += voyage.failures
+	var reopened := Pilot.Session.new(root_path,true)
+	pilot.check(reopened.outpost.grid and reopened.outpost.habitat and reopened.outpost.layout.habitat[0]==8.5,"lunar progress resumes on disk")
+	pilot.check(reopened.records.size()==19 and reopened.snapshot().has_finish,"three milestones and playback saved in this chapter")
+	for file: String in original:
+		pilot.check(original[file]==archive.read(file),"preserve main slot "+file)
+	pilot.check(fresh.archive.write(Pilot.Archive.PROGRAM,{"format":-1})=="","prepare damaged chapter test")
+	var path := fresh.archive.root.path_join(Pilot.Archive.PROGRAM)
+	var damaged := FileAccess.get_file_as_bytes(path)
+	var link := Pilot.Link.new()
+	pilot.check(not link.host(0,"127.0.0.1",root_path,true) and link.seat==0,"never restart over a damaged chapter")
+	pilot.check(not damaged.is_empty() and FileAccess.get_file_as_bytes(path)==damaged,"keep unreadable chapter intact")
+
+
 func _initialize() -> void:
 	pilot.resume_program()
 	if not pilot.failures:
@@ -191,5 +227,6 @@ func _initialize() -> void:
 		planning()
 		older_lane()
 		fleet()
+		if not pilot.failures: chapter()
 	print(pilot.count," logistics checks: ",pilot.failures," failures")
 	quit(int(pilot.failures>0))

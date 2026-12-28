@@ -203,4 +203,6 @@ func footer(fallback: String) -> void:
 	sound_button(956, 758)
 	var recent := link.notice != "" and Time.get_ticks_msec() - link.notice_at < 4800
 	label(31, 781, link.notice if recent else (tip if tip != "" else fallback), 15, GOLD if recent else MUTED, false, 910)
-	label(1080, 781, "v%s   ·   LAN %d" % [build_version, Link.PROTOCOL], 14, MUTED, false, 170, HORIZONTAL_ALIGNMENT_RIGHT)
+	var lunar: bool = link.state.get("lunar_start",false)
+	var status := "Lunar save   ·   LAN %d" % Link.PROTOCOL if lunar else "v%s   ·   LAN %d" % [build_version, Link.PROTOCOL]
+	label(1080, 781, status, 14, SEA if lunar else MUTED, lunar, 170, HORIZONTAL_ALIGNMENT_RIGHT)

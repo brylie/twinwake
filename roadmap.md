@@ -88,6 +88,8 @@
 
 - Projects 22–26 extend the lunar branch. One manually flown shipment
   can advance several goals. Partial inventories persist across flights.
+- Start the main program at first launch or take over Copper Ridge
+  after flight 16 with a separate set of saves in Lunar start.
 - Unlock longer and wider tanks, compare Standard and Heavy carriers,
   keep an edited design and load Lark XL. The freight desk compares
   launch, landing and return mass, research days and storage overflow.

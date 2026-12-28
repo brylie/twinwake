@@ -74,7 +74,7 @@ func draw(c: UI) -> void:
 	c.draw_arc(Vector2(683,640),114,-2.62,0.64,100,Color("37527768"),1.0,true)
 	c.draw_arc(Vector2(683,640),129,-2.96,0.68,100,Color("3752774e"),1.0,true)
 	Art.logo(c,Vector2(51,46),1.1)
-	c.label(91,55,"Flight program",30,UI.PAPER,true)
+	c.label(91,55,"Lunar start" if state.get("lunar_start",false) else "Flight program",30,UI.PAPER,true)
 	c.label(340,53,"%02d / %d  milestones" % [records.size(),Program.FLIGHTS.size()],16,UI.SEA,true)
 	for j in range(Program.FLIGHTS.size()):
 		c.box(Rect2(535+j*12,42,9,6),UI.SEA if Program.FLIGHTS.keys()[j] in records else UI.EDGE,3)
@@ -97,7 +97,7 @@ func draw(c: UI) -> void:
 	if shipping:
 		var d: Dictionary = state.outpost.freight
 		c.box(Rect2(41,438,543,235),Color("0c1c33ec"),12,UI.EDGE)
-		c.label(64,475,"Across all flights",21,UI.PAPER,true)
+		c.label(64,475,"Copper Ridge   ·   Flights 01–16 complete" if state.get("lunar_start",false) else "Across all flights",21,UI.PAPER,true)
 		c.label(64,507,"%.0f kg fuel     ·     %d / 2 lab parts     ·     %d kg returned" % [d.fuel,d.parts.size(),d.returned*Program.Cargo.CASE_KG],16,UI.SEA,true)
 		c.paragraph(64,543,490,"Pack two pallets together or make several trips. Each safe return counts toward every goal you worked on.",16,MIST,22)
 		c.button("logistics:stock",Rect2(64,604,228,43),"Stores and projects",UI.FIELD,true,15)

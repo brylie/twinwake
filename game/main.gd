@@ -20,7 +20,8 @@ func _ready() -> void:
 	get_window().min_size = Vector2i(928, 580)
 	for arg: String in OS.get_cmdline_user_args():
 		if arg in ["--host", "--host-local"]:
-			link.host(Link.PORT, "127.0.0.1" if arg == "--host-local" else "*")
+			link.host(Link.PORT, "127.0.0.1" if arg == "--host-local" else "*",
+				"user://","--lunar-start" in OS.get_cmdline_user_args())
 			break
 		if arg.begins_with("--join="):
 			link.join(arg.trim_prefix("--join="))

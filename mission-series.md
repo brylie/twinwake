@@ -324,6 +324,13 @@ shipment. The running totals track days, harvest, driving and supply runs.
 
 ## 22–26 · Lunar freight
 
+To begin here, select **Lunar start** on the title screen. You take over
+at Copper Ridge after the survey and relay flights. The first team left
+a seismometer and a suggested layout. To change it, open **Campus →
+Tracking → Site plan**. Each footprint stays movable until you set its
+foundation. You can keep playing this chapter in its own save or return
+to your original program through **Host a program**.
+
 The numbers identify objectives. **One flight can finish several objectives
 and one objective can take several flights.** Keep as many projects open
 as you like. Fly one ship at a time. On a safe return the host credits the

@@ -12,6 +12,9 @@ const Outpost := Program.Outpost
 const Cargo := Assembly.Cargo
 const Expedition := Flight.Expedition
 const BuildRecord := preload("res://game/model/build_record.gd")
+const LUNAR_FOLDER := "lunar-start"
+const LUNAR_CHECKPOINT := "res://game/lunar-start.json"
+var lunar_start := false
 var building := {}
 var building_error := ""
 var damaged_building := false
@@ -42,7 +45,11 @@ var damaged_program := false
 var scored := false
 
 
-func _init(directory: String = "") -> void:
+func _init(directory: String = "", lunar: bool = false) -> void:
+	# Select the root before reading any slot. A Lunar start has its
+	# own chart, lab, designs and flight checkpoints as well as awards.
+	lunar_start = lunar
+	if lunar and directory!="": directory = directory.path_join(LUNAR_FOLDER)
 	archive = Archive.new(directory)
 	if archive.exists(Archive.BUILDER):
 		var saved := archive.read(Archive.BUILDER)
@@ -51,8 +58,15 @@ func _init(directory: String = "") -> void:
 		else:
 			building_error = "Unreadable lab save. Working in memory."
 			damaged_building = true
-	if archive.exists(Archive.PROGRAM):
+	var existing := archive.exists(Archive.PROGRAM)
+	if existing or lunar:
 		var saved := archive.read(Archive.PROGRAM)
+		if not existing:
+			# The packaged checkpoint is the SurveyPilot recovery after
+			# flights 01–16. It is never copied over an existing program.
+			var source := JSON.new()
+			if source.parse(FileAccess.get_file_as_string(LUNAR_CHECKPOINT))==OK and source.data is Dictionary:
+				saved = source.data
 		if saved.get("format")==1: saved.outpost = Outpost.initial()
 		if saved.get("format")==2 and saved.get("outpost") is Dictionary:
 			saved.outpost.merge({"layout":Outpost.Plan.default_layout(true),"cores":[],"sensors":[]},true)
@@ -88,6 +102,7 @@ func connect_survey() -> void:
 
 func snapshot() -> Dictionary:
 	var result := {
+		"lunar_start":lunar_start,
 		"building_error":building_error,"has_building":not building.is_empty(),
 		"assignment":assignment, "records":records, "program_error":program_error, "outpost":outpost,
 		"crew": crew, "pilot": pilot, "design": design, "locks": locks,

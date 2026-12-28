@@ -16,7 +16,8 @@ Open `project.godot` with standard Godot 4.8 stable and press F5.
 From a terminal, `./scripts/godot` finds `godot4`,
 `godot` or the macOS app. Set `GODOT` to override its executable path.
 
-1. Choose **Host a program** or **Free flight**. You can fly alone.
+1. Choose **Host a program**, **Lunar start** or **Free flight**.
+   You can fly alone.
 2. On the second computer choose **Join** with the host's LAN address.
    Use the Wi-Fi or Ethernet IPv4 address if the hangar suggests a VPN.
    Both computers need the same build. This version uses protocol 6.
@@ -27,7 +28,8 @@ Use a trusted private network. Twinwake listens on TCP 42821 without
 authentication or encryption. It has no accounts, relay or public lobby.
 For two local windows, run one command in each terminal. These start in
 the hangar. Press **K** for the campus or **P** for missions. Use
-`--host` for LAN hosting.
+`--host` for LAN hosting. Add `--lunar-start` to either host command
+to open the separate lunar program.
 
 ```sh
 ./scripts/godot -- --host-local
@@ -131,10 +133,18 @@ safely to keep the new work.
 
 ## Plan a lunar shipment
 
-**Try it now.** Host a game and press **J** on campus or in assembly.
-Open **Stores and projects → Rehearse a shipment in Free flight**.
-The temporary site lets you fly the whole route without using your
-program's supplies or changing its awards.
+**Play across several launches.** Choose **Lunar start** on the title
+screen. You inherit a program after flight 16 with a surveyed site at
+Copper Ridge and Waystation in orbit. All three building plots are open.
+Choose **22 Heavy lift → Plan a shipment** to take the power plant and
+habitat together. Pick **23 Orbital harbour** to start with the station.
+For a single delivery, select **15–21 Oru outpost → 17 Power and ice**.
+Choose **Lunar start** again to resume. This save stays separate from
+**Host a program**, where you fly from the first launch and choose a site.
+
+**Rehearse just one trip.** Press **J** on campus or in assembly.
+Open **Stores and projects → Rehearse in Free flight**. The temporary
+site lets you fly the route without spending supplies or earning awards.
 
 1. Open **Flight review** with the array and habitat selected. Compare
    the same 487 kg load on Standard and Heavy. Switch between them and
@@ -274,6 +284,7 @@ Godot stores these under `user://`. On macOS look in
 Designs use format 4, flights use format 6 and the program uses format 4.
 The separate `building-lab.json` holds the construction lab. Reopening
 it puts both seats back aboard Trail and repeats an unfinished test.
+**Lunar start** keeps its own set of these files under `user://lunar-start/`.
 Earlier records and coasting saves load without overwriting the originals.
 Back up the folder first if you intend to return to an earlier build.
 Each new outpost flight remembers the program revision at launch. Once

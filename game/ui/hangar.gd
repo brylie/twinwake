@@ -37,6 +37,8 @@ func _ready() -> void:
 	if link.show_program:
 		link.show_program = false
 		open_program(true)
+		if link.state.get("lunar_start",false) and not link.state.outpost.grid:
+			lessons.projects(link.state.records)
 	if current!="":
 		prepare_hangar()
 	if link.show_campus:

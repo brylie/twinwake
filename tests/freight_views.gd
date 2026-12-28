@@ -4,13 +4,36 @@ const Pilot := preload("res://tests/freight_pilot.gd")
 const Cargo := Assembly.Cargo
 
 
+class LocalHost extends Link:
+	var folder := ""
+
+	func host(_port: int = PORT, _bind_ip: String = "*", _directory: String = "user://", lunar: bool = false) -> bool:
+		return super(0,"127.0.0.1",folder,lunar)
+
+
 func exercise() -> void:
 	check(DirAccess.make_dir_recursive_absolute(output)==OK,"Output")
+	var local := LocalHost.new()
+	local.folder = work
+	game.link = local
 	root.add_child(game)
 	game.set_physics_process(false)
-	check(game.link.host(0,"127.0.0.1",work),"Host")
-	game.link.show_campus = true
+	await capture("choose-start")
+	click("lunar")
 	game.change_page()
+	await capture("lunar-start",6)
+	check(local.state.lunar_start and local.state.records.size()==16 and game.view.lessons.selected=="heavy","start on the freight branch")
+	click("logistics:heavy")
+	await capture("first-load")
+	check(game.view.logistics.draft.plan==Cargo.plan("grid","habitat"),"first delivery")
+	click("ship:dispatch")
+	await draw_frames(4)
+	click("leave")
+	game.change_page()
+	await draw_frames(3)
+	click("host")
+	game.change_page()
+	check(not local.state.lunar_start and local.state.records.is_empty(),"return to the untouched main program")
 	await capture("campus",6)
 	click("logistics")
 	await capture("rehearsal")

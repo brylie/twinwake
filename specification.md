@@ -18,6 +18,8 @@ research site, establish a two-person outpost and plan repeat supplies.
 The flight crew operates one rocket at a time. Several projects may earn
 credit on one recovery, and a multi-part project retains work across
 returns. Practice drives and freight rehearsals leave the campaign alone.
+Lunar start opens a separate persistent campaign at Copper Ridge with
+the first 16 flights already flown and no buildings on site.
 
 ## Acceptance checks
 
@@ -26,6 +28,7 @@ returns. Practice drives and freight rehearsals leave the campaign alone.
 | Construction | Two players reserve different parts, snap or remove equipment, and resize tanks or a matched side pair. Mass and Δv change. A tank length edit leaves apparent width unchanged. | `tests/checks.gd`, `tests/hangar.gd`, `tests/views.gd` |
 | Scale | At one metre per local unit, two 1.94 m suited crew fit the pod, Lark and Trail. Four fit the rescue cabin. The helmet clears the habitat hatch, and packs clear the rover pallet through steering. | `tests/fit.gd`, `tests/rover.gd` |
 | Space centre | Enter Mission Control, Vehicle Assembly, Rover Lab, Research or Tracking. Practice preserves the current build and progress. | `tests/campus_views.gd`, `tests/lab.gd` |
+| Lunar start | Take over at Copper Ridge, plan a delivery and reload after recovery. Keep all original program slots separate. | `tests/logistics.gd`, `tests/freight_views.gd`, `scripts/test-macos` |
 | Launch | The vehicle waits for ignition. Assisted ascent explains the turn, booster release, coast and insertion. Manual controls take over. Lateral and inline separations drop hardware. | `tests/ascent.gd`, `tests/views.gd` |
 | Flight | Engines consume fuel, steering has acceleration and braking, both seats see the same orbit and the pilot can hand over. The map previews actual conics. | `tests/orbit.gd`, `tests/mission.gd`, `scripts/smoke` |
 | Time | All connected seats must agree to a faster coast. Either can stop it. Burns, air, turning, staging, EVA and approaching events protect the clock. | `tests/checks.gd`, `tests/mission.gd` |

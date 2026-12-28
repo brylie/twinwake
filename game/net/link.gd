@@ -29,7 +29,7 @@ func inform(message: String) -> void:
 	notice_at = Time.get_ticks_msec()
 
 
-func host(port: int = PORT, bind_ip: String = "*", directory: String = "user://") -> bool:
+func host(port: int = PORT, bind_ip: String = "*", directory: String = "user://", lunar: bool = false) -> bool:
 	stop()
 	server = TCPServer.new()
 	if server.listen(port, bind_ip) != OK:
@@ -37,7 +37,11 @@ func host(port: int = PORT, bind_ip: String = "*", directory: String = "user://"
 		inform("Can't host on port %d. Is another host running?" % port)
 		return false
 	seat = 1
-	authority = Session.new(directory)
+	authority = Session.new(directory,lunar)
+	if lunar and authority.damaged_program:
+		stop("Cannot read Lunar start. Your saved files are unchanged.")
+		return false
+	show_program = lunar
 	state = authority.snapshot()
 	if bind_ip != "*":
 		address = bind_ip
@@ -204,6 +208,8 @@ func receive(message: Dictionary) -> void:
 		if decoded.is_empty() or not valid_snapshot(body):
 			stop("Incompatible snapshot. Install the same build.")
 			return
+		if state.is_empty() and body.phase=="hangar" and body.assignment=="" and body.get("lunar_start",false):
+			show_program = true
 		# Godot decodes JSON numbers as float. Array membership tests, hashes
 		# and part lookups require integer identifiers on both sides.
 		body.design = decoded
@@ -229,6 +235,7 @@ func receive(message: Dictionary) -> void:
 
 
 static func valid_snapshot(body: Dictionary) -> bool:
+	if not body.get("lunar_start",false) is bool: return false
 	if not body.get("has_building") is bool or not body.get("building_error") is String: return false
 	if not body.get("design") is Dictionary or not body.design.get("kits") is Array:
 		return false
