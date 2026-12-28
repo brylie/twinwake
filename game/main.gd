@@ -12,6 +12,7 @@ var effects := Effects.new()
 var link := Link.new()
 var view: Surface
 var page := ""
+var exercise := 0
 
 
 func _ready() -> void:
@@ -41,8 +42,10 @@ func _input(event: InputEvent) -> void:
 
 func change_page() -> void:
 	var target: String = link.state.get("phase", "lobby")
-	if page == target:
+	var round_id := int(link.state.get("vessel",{}).get("expedition",{}).get("exercise",0))
+	if page == target and round_id==exercise:
 		return
+	exercise = round_id
 	page = target
 	if view:
 		remove_child(view)

@@ -6,6 +6,7 @@ const Session := preload("res://game/model/session.gd")
 const Expedition := Session.Expedition
 const Rover := Expedition.Rover
 const Ground := Rover.Ground
+const Commission := Expedition.Commission
 
 
 static func steer(r: Dictionary, goal: Vector2, pace: float=5.6) -> Dictionary:
@@ -43,7 +44,7 @@ static func travel(host: Session, goal: Vector2, timeout: int=450) -> bool:
 	return false
 
 
-static func scan(host: Session, index: int) -> bool:
+static func scan(host: Session, index: int, commission: bool=true) -> bool:
 	var e: Dictionary = host.flight.s.expedition
 	var who := 3-host.pilot if host.crew.size()==2 else host.pilot
 	for i in range(55):
@@ -56,4 +57,23 @@ static func scan(host: Session, index: int) -> bool:
 		print("Scanner rejected ",issue)
 		return false
 	host.advance(Expedition.WORK_TIME+0.2)
+	if e.phase=="commission": return configure(host) if commission else true
 	return index in e.samples or e.phase=="return"
+
+
+static func adjust(e: Dictionary, i: int) -> Dictionary:
+	var delta: float = Commission.dials(e)[i].fraction-e.setup.setting[i]
+	var speed := 0.0 if absf(delta)<Commission.TOLERANCE*0.49 else clampf(delta*11.0,-1.0,1.0)
+	return {"op":Commission.CONTROLS[i],"value":speed}
+
+
+static func configure(host: Session) -> bool:
+	var e: Dictionary = host.flight.s.expedition
+	if e.phase!="commission": return false
+	for tick in range(75):
+		for i in range(2):
+			var who := 3-host.pilot if i==1 and host.crew.size()==2 else host.pilot
+			if host.command(who,adjust(e,i))!="": return false
+		host.advance(0.1)
+		if e.phase=="return": return true
+	return false

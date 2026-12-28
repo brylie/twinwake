@@ -12,6 +12,7 @@ const Outpost := Program.Outpost
 const Expedition := Flight.Expedition
 var outpost := Outpost.initial()
 var lab_return := {}
+var lab_round := 0
 var crew := [1]
 var pilot := 1
 var design := Assembly.starter()
@@ -158,19 +159,19 @@ func store_program() -> void:
 		program_error = archive.write(Archive.PROGRAM,{"format":Program.FORMAT,"records":records,"outpost":outpost})
 
 
-func practice() -> String:
+func practice(task: String="practice", site: int=2) -> String:
 	# The simulator borrows the regular two seats but never overwrites the
 	# rocket being edited, the program ledger or any flight checkpoint.
+	if task not in Expedition.EXERCISES or site<0 or site>=Expedition.Ground.SITES.size(): return "Choose a lab exercise and site."
 	if 2 in locks.values(): return "Ask your crewmate to release their part first."
 	locks.clear()
 	lab_return = {"design":design,"assignment":assignment,"guided":guided,"record_status":record_status,"saved_time":saved_time}
-	design = Program.blueprint("scout",design.next_id)
+	design = Program.blueprint("scout" if task=="practice" else task,design.next_id)
 	design.revision = lab_return.design.revision+1
 	assignment = ""
 	guided = true
 	flight = Flight.new(design)
 	var s := flight.s
-	s.expedition = Expedition.begin("practice","scout",Outpost.initial())
 	s.stage = flight.stages.size()-1
 	for i in range(s.stage): s.fuel[i] = 0.0
 	s.time = 1500.0
@@ -182,6 +183,17 @@ func practice() -> String:
 	s.ops.power = true
 	s.ops.wing_at = 0.0
 	s.ops.link = true
+	var base := Outpost.initial()
+	if task!="practice":
+		base.site = site
+		base.platform = Flight.Orbit.after(s,0)
+		base.grid = task!="grid"
+		base.habitat = task=="garden"
+		base.crew = base.habitat
+	s.expedition = Expedition.begin(task,s.ops.freight,base)
+	lab_round += 1
+	s.expedition.exercise = lab_round
+	s.expedition.synced = task!="practice"
 	var issue := Flight.Lander.command(s,flight.events,"detach",flight.port_offset())
 	if issue!="":
 		finish_practice()
@@ -235,7 +247,9 @@ func command(player: int, cmd: Dictionary) -> String:
 	if phase == "hangar":
 		if cmd.op=="rover_lab":
 			if player!=1: return "The host starts shared rover training."
-			return practice()
+			if cmd.get("exercise","practice") not in Expedition.EXERCISES or not Assembly.whole(cmd.get("site",2),0,2):
+				return "Choose a lab exercise and site."
+			return practice(cmd.get("exercise","practice"),int(cmd.get("site",2)))
 		if cmd.op=="shift":
 			if player!=1: return "The host authorises research shifts."
 			if cmd.get("revision")!=outpost.revision or cmd.get("crop") not in Outpost.CROPS: return "Review this shift first."
@@ -306,8 +320,12 @@ func command(player: int, cmd: Dictionary) -> String:
 		return edit(player, cmd)
 	if not lab_return.is_empty():
 		if cmd.op in ["hangar","restart_lab"] and player==1:
+			var e: Dictionary = flight.s.expedition
+			var task: Variant = cmd.get("exercise",e.job)
+			if task not in Expedition.EXERCISES: return "Choose a rover exercise."
+			var site := maxi(e.site,e.chosen)
 			finish_practice()
-			return practice() if cmd.op=="restart_lab" else ""
+			return practice(task,site if site>=0 else 2) if cmd.op=="restart_lab" else ""
 		if cmd.op not in Expedition.PILOT+Expedition.ENGINEER: return "Finish the rover exercise or return to campus."
 	if cmd.op in Expedition.ENGINEER+Expedition.PILOT:
 		var drive: bool = cmd.op in Expedition.PILOT

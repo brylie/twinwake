@@ -123,13 +123,13 @@ const FLIGHTS := {
 		"name":"Power and ice", "needs":["scout","platform"], "award":"Water and power",
 		"goal":"Use Waystation to find the beacon, then drive a folded array and drill to the site.",
 		"why":"Traction is limited in low gravity. A heavy load takes more time to stop under the same brake force.",
-		"crew":"Pilot brakes inside the delivery circle. Engineer aims at the beacon and unfolds the equipment.",
+		"crew":"Pilot parks Trail and tilts the array. Engineer verifies the beacon and lowers the drill into ice.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"habitat":{
 		"name":"Room to breathe", "needs":["grid"], "award":"Pressure habitat",
 		"goal":"Transport a packed habitat, seal the air loop and leave a safe home for two.",
 		"why":"An expanding hull fits through the transport envelope. Life support needs power before anyone moves in.",
-		"crew":"Pilot drives the heaviest load. Engineer brings the air recycler online.",
+		"crew":"Pilot drives the heaviest load and pressurises the cabin. Engineer sets the recycler flow rate.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"crew":{
 		"name":"First residents", "needs":["habitat"], "award":"Research shifts",
@@ -141,7 +141,7 @@ const FLIGHTS := {
 		"name":"Under glass", "needs":["crew"], "award":"Crop experiments",
 		"goal":"Assemble a hydroponic greenhouse and bring the flight crew home. Try a crop in Research.",
 		"why":"Growing food offsets shipments but draws water and power. Compare harvests for the same four days.",
-		"crew":"Pilot brings the beds to the site. Engineer connects the pumps and lighting.",
+		"crew":"Pilot adjusts the water feed for the first crop. Engineer tunes the energy for the lamps.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"sustain":{
 		"name":"Supply line", "needs":["crew"], "award":"Repeatable supply flights",
@@ -213,7 +213,7 @@ const STEPS := {
 	"survey_one":["Scan one site","Park within 8 m. Aim the mast at the exposed rock and keep it steady during the scan."],
 	"survey_two":["Compare a second site","Check how sunlight and buried ice change the amount of cargo needed from Ardin."],
 	"claim_site":["Mark a surveyed site","Park by the chosen site. The beacon guides later cargo landings. Your choice persists after recovery."],
-	"delivery":["Connect the shipment","Stop near the site centre. Aim the mast at the beacon and hold position to verify the transfer."],
+	"delivery":["Connect the shipment","Stop near the centre and aim at the beacon. New modules also need two checks. A/D sets the pilot instrument and Q/E sets the engineer’s."],
 	"park_rover":["Park at Lark","Brake beside the landing legs. Leave the rover here for the next flight before lifting off."],
 }
 

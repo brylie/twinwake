@@ -36,7 +36,16 @@ func operations() -> void:
 		var prior := Driver.Rover.mass(e.rover)
 		check(Driver.travel(host,Ground.site_at(e.site)),"Haul to outpost")
 		if failures: return
-		check(Driver.scan(host,e.site),"Confirm delivery")
+		check(Driver.scan(host,e.site,false),"Confirm delivery")
+		if e.job in Driver.Commission.JOBS:
+			check(e.phase=="commission" and Link.valid_snapshot(JSON.parse_string(JSON.stringify(host.snapshot()))),"Replicated plant settings")
+			if failures: return
+			check(host.command(1,Driver.adjust(e,1))!="" and host.command(2,Driver.adjust(e,0))!="","Consoles have different operators")
+			check(host.command(1,{"op":"tow"})!="" and host.command(1,Driver.steer(e.rover,Ground.HOME))!="","Interlocked during startup")
+			check(host.command(1,Driver.adjust(e,0))=="","Adjust driver dial")
+			host.advance(0.8)
+			check(e.setup.steady==0 and e.setup.rates[0]==0 and e.setup.setting[1]==0,"Independent settings and timeout")
+			check(Driver.configure(host),"Start up both instruments")
 		var delta := prior-Driver.Rover.mass(e.rover)
 		var released: float = Assembly.CARGO_KG[e.cargo]+(Driver.Rover.SEATED if e.job=="crew" else 0)
 		check(is_equal_approx(delta,released),"Empty rover for return")

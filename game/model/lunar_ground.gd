@@ -7,11 +7,11 @@ const G := Orbit.LUNAR_MU/(Orbit.LUNAR_R*Orbit.LUNAR_R)
 const HOME := Vector2(0,-6)
 const LIMIT := 97.0
 const SITES := [
-	{"name":"Sunrise Shelf","at":Vector2(0,-38),"sun":93,"ice":18,"height":2.4,
+	{"name":"Sunrise Shelf","at":Vector2(0,-38),"sun":93,"ice":18,"height":2.4,"tilt":26.0,"depth":1.68,
 		"note":"Long days power lamps. Bring extra water."},
-	{"name":"Frost Hollow","at":Vector2(-43,-54),"sun":54,"ice":91,"height":-1.6,
+	{"name":"Frost Hollow","at":Vector2(-43,-54),"sun":54,"ice":91,"height":-1.6,"tilt":63.0,"depth":0.65,
 		"note":"Ice is plentiful. Charge batteries before a crop."},
-	{"name":"Copper Ridge","at":Vector2(43,-55),"sun":74,"ice":57,"height":1.0,
+	{"name":"Copper Ridge","at":Vector2(43,-55),"sun":74,"ice":57,"height":1.0,"tilt":44.0,"depth":1.11,
 		"note":"A steady mix of light and buried ice."}
 ]
 # Surface-gravity fields are small enough to use a local tangent plane.
@@ -21,6 +21,9 @@ const ROCKS := [Vector3(-15,1.3,-17),Vector3(24,1.6,-21),Vector3(22,0.9,-39),
 	Vector3(13,1.4,22),Vector3(-32,2.1,20),Vector3(-15,2.7,51),Vector3(41,1.7,-77)]
 const SUN_BANK := Vector2(-6.0,-2.0)
 const HAB := Vector2(5.8,-2.5)
+const HAB_ANGLE := -0.657
+const STAIRS := HAB+Vector2(sin(HAB_ANGLE),cos(HAB_ANGLE))*3.08
+const STORES := Vector2(5.77,0.49)
 const FARM := Vector2(3.0,-7.2)
 const PROBE := Vector2(0,-4.5)
 var relief := FastNoiseLite.new()

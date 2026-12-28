@@ -4,6 +4,7 @@ extends "res://game/world/hardware.gd"
 ## The clear inner circle is for handoff. The drill and habitat sit beyond
 ## the working radius and leave a path open to the south.
 const Ground := preload("res://game/model/lunar_ground.gd")
+const Commission := preload("res://game/model/commission.gd")
 const Rover := preload("res://game/model/rover.gd")
 const Freight := preload("res://game/world/freight.gd")
 const WARM := Color("ffc779")
@@ -23,6 +24,8 @@ var glass: StandardMaterial3D
 var last_site := -1
 var crops: Node3D
 var bit: Node3D
+var fan: Node3D
+var lamps: OmniLight3D
 
 
 func build(ground: Ground, basalt: ShaderMaterial, sample: ArrayMesh) -> void:
@@ -91,7 +94,6 @@ func utilities(parent: Node3D) -> Node3D:
 		panels.append(root)
 		for j in range(2):
 			var leaf := pivot(root,Vector3(d*(0.517+j*0.976),0,0))
-			leaf.rotation.x = -0.84
 			array_leaf(leaf,Vector3.ZERO,0.945,1.652,0.049)
 			strut(leaf,Vector3(-0.49,0,-0.057),Vector3(0.492,0,-0.057),0.042,ALLOY)
 		var cylinder_head := pivot(plant,Vector3(d*0.785,0,0.26))
@@ -115,7 +117,7 @@ func utilities(parent: Node3D) -> Node3D:
 
 
 func quarters(parent: Node3D) -> Node3D:
-	var base := pivot(parent,Vector3(Ground.HAB.x,0,Ground.HAB.y),-0.657)
+	var base := pivot(parent,Vector3(Ground.HAB.x,0,Ground.HAB.y),Ground.HAB_ANGLE)
 	var r := Size.HAB_RADIUS
 	foundation(base,r-0.103,8)
 	var skirt := turn(base,[0,0.598,2.039,0.595,2.088,0.524,1.927,0.274,0,0.272],BRASS,0,32)
@@ -168,7 +170,18 @@ func quarters(parent: Node3D) -> Node3D:
 	receive_dish(base,Vector3(-0.289,4.017,0),1.196,0.75)
 	strut(base,Vector3(0.529,3.781,0),Vector3(0.529,5.115,0),0.023,INCONEL)
 	light_capsule(base,Vector3(0.529,5.119,0),0.055,HONEY)
-	instance_fittings(base)
+	var recycler := pivot(base,Vector3(-1.046,1.838,1.929),-0.499)
+	plate(recycler,Vector3.ZERO,Vector3(0.674,0.738,0.217),CARBON,0.063)
+	plate(recycler,Vector3(0,0,0.112),Vector3(0.63,0.68,0.028),STEEL,0.043)
+	fan = pivot(recycler,Vector3(0,0,0.16))
+	for i in range(7):
+		var blade := pivot(fan)
+		blade.rotation.z = TAU*i/7
+		block(blade,Vector3(0,0.162,0),Vector3(0.084,0.218,0.021),ALLOY)
+	plate(fan,Vector3(0,0,0.021),Vector3(0.152,0.152,0.036),HONEY,0.041)
+	for i in range(-2,3):
+		strut(recycler,Vector3(-0.299,i*0.102,0.226),Vector3(0.299,i*0.102,0.226),0.012,SHADOW)
+	instance_fittings(base,[fan])
 	return base
 
 
@@ -232,12 +245,12 @@ func dome(parent: Node3D) -> Node3D:
 				var leaves := pivot(plant,Vector3(0,h*(0.39+0.154*k),0),k*2.37)
 				var leaf := block(leaves,Vector3(0,0.061,0.092),Vector3(0.084,0.021,0.211),GREEN if k%2 else SEED)
 				leaf.rotation.x = rng.randf_range(-0.88,-0.23)
-	var lamp := OmniLight3D.new()
-	lamp.light_color = Color("ffe6a1")
-	lamp.position.y = 2.7
-	lamp.omni_range = 3.061
-	lamp.light_energy = 1.48
-	base.add_child(lamp)
+	lamps = OmniLight3D.new()
+	lamps.light_color = Color("ffe6a1")
+	lamps.position.y = 2.7
+	lamps.omni_range = 3.061
+	lamps.light_energy = 1.48
+	base.add_child(lamps)
 	ring(base,3.474,0.031,0.307,MINT,true)
 	instance_fittings(base,[crops])
 	return base
@@ -253,20 +266,36 @@ func update(e: Dictionary, time: float) -> void:
 		camp.position = Vector3(site.at.x,site.height,site.at.y)
 		beacon = marker(camp)
 	var since: float = time-e.placed if e.placed>=0 else 10.0
+	var test: bool = e.get("phase")=="commission"
+	var live: Array = Commission.dials(e) if test else []
+	var a: float = e.setup.setting[0] if test else 1.0
+	var b: float = e.setup.setting[1] if test else 1.0
 	if "grid" in e.modules:
 		if not energy: energy = utilities(camp)
 		var opening := smoothstep(0.0,2.5,since) if e.job=="grid" else 1.0
+		var tilt: float = a*live[0].limit if test and e.job=="grid" else Ground.SITES[index].tilt
+		var depth: float = b*live[1].limit if test and e.job=="grid" else Ground.SITES[index].depth
 		for i in range(2):
+			panels[i].rotation.x = (deg_to_rad(tilt)-PI/2)*opening
 			panels[i].rotation.z = (1-2*i)*1.47*(1.0-opening)
+		bit.position.y = -depth*0.51
 		bit.rotation.y = fmod(time*0.954,TAU)
 	if "habitat" in e.modules:
 		if not habitat: habitat = quarters(camp)
-		if e.job=="habitat": habitat.scale.y = lerpf(0.14,1.0,smoothstep(0.0,2.71,since))
+		var fill := minf(1.0,a/0.72) if test and e.job=="habitat" else 1.0
+		if e.job=="habitat": habitat.scale.y = lerpf(0.14,0.58+0.42*fill,smoothstep(0.0,2.71,since))
+		fan.rotation.z = fmod(time*8.9,TAU) if not test or e.job!="habitat" or b>0.03 else 0.0
 	if "garden" in e.modules:
 		if not greenhouse: greenhouse = dome(camp)
 		if e.job=="garden": greenhouse.scale.y = lerpf(0.23,1.0,smoothstep(0.0,2.51,since))
+		var priming: bool = test and e.job=="garden"
+		crops.visible = e.crop!="idle"
+		var growth := minf(1.0,0.06+a*2.03) if priming else (1.39 if e.crop=="beans" else 1.0)
+		crops.scale.y = growth
+		crops.position.y = (1.0-growth)*1.346
+		lamps.light_energy = 2.5*b if priming else (1.48 if crops.visible else 0.0)
 	if "crew" in e.modules and not occupants:
-		occupants = pivot(camp,Vector3(Ground.HAB.x,0,Ground.HAB.y),-0.657)
+		occupants = pivot(camp,Vector3(Ground.HAB.x,0,Ground.HAB.y),Ground.HAB_ANGLE)
 		# Two occupied bunks turn on the pair of EVA porch lamps.
 		for d: float in [-1,1]:
 			light_capsule(occupants,Vector3(d*0.715,2.483,2.386),0.073,MINT)
@@ -280,4 +309,4 @@ func update(e: Dictionary, time: float) -> void:
 		stores = Freight.new()
 		camp.add_child(stores)
 		stores.build(e.cargo)
-		stores.position = Vector3(5.77,0.352,0.49)
+		stores.position = Vector3(Ground.STORES.x,0.352,Ground.STORES.y)

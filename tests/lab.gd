@@ -63,6 +63,31 @@ func exercise(host: Session, site: int) -> void:
 	host.command(2,{"op":"pass"})
 
 
+func freight(task: String, site: int) -> void:
+	var host := Session.new()
+	host.join()
+	check(host.command(1,{"op":"rover_lab","exercise":task,"site":site})=="","Open "+task)
+	if not host.flight: return
+	var e: Dictionary = host.flight.s.expedition
+	check(Link.valid_snapshot(host.snapshot()),"Ready for "+task)
+	check(Driver.travel(host,Ground.site_at(site)),"Loaded approach to "+str(site)+" with "+task)
+	if failures: return
+	check(Driver.scan(host,site,false),"Unload "+task)
+	check(e.phase=="commission" and Link.valid_snapshot(host.snapshot()),"Operate instruments")
+	if failures: return
+	check(host.command(2,Driver.adjust(e,1))=="","Adjust second instrument")
+	host.advance(0.2)
+	host.leave()
+	var after: float = e.setup.setting[1]
+	host.advance(0.4)
+	check(after==e.setup.setting[1] and e.setup.rates[1]==0.0,"Disconnect preserves the dial but cuts power to its motor")
+	check(Driver.configure(host),"Finish both instruments solo")
+	check(Driver.travel(host,Ground.HOME),"Return to Lark")
+	check(host.command(1,{"op":"park_rover"})=="","Park empty")
+	host.join()
+	check(Link.valid_snapshot(host.snapshot()) and host.outpost==Outpost.initial(),"Exercise stays local to the lab")
+
+
 func _initialize() -> void:
 	var host := Session.new()
 	host.join()
@@ -78,5 +103,10 @@ func _initialize() -> void:
 	check(Driver.travel(solo,Ground.site_at(0)) and Driver.scan(solo,0),"Solo can drive and scan")
 	check(solo.command(1,{"op":"tow"})=="","Recover by tow")
 	check(solo.flight.s.expedition.samples==[0],"Tow preserves measurements")
+	for task: String in Driver.Commission.JOBS:
+		for i in range(3):
+			freight(task,i)
+			if failures: break
+		if failures: break
 	print(checks," lab checks: ",failures," failures")
 	quit(int(failures>0))

@@ -7,6 +7,7 @@ const Expedition := preload("res://game/model/expedition.gd")
 const Rover := Expedition.Rover
 const Ground := Rover.Ground
 const Assembly := Rover.Assembly
+const Commission := Expedition.Commission
 const PITCH := ["A","B","C"]
 const COLORS := [Color("ffcb66"),Color("94d9ff"),Color("6fe0cc")]
 const PANEL := Color("061225ed")
@@ -16,6 +17,8 @@ var next_drive := 0.0
 var next_pan := 0.0
 var chart := false
 var expanded := false
+var last_trim := [0.0,0.0]
+var next_trim := [0.0,0.0]
 
 
 static func visible(s: Dictionary) -> bool:
@@ -32,6 +35,24 @@ static func down(v, key: Key, control: String) -> bool:
 
 func read_controls(v, focused: bool) -> void:
 	var enabled: bool = focused and v.drawer=="" and Expedition.active(v.s)
+	if v.s.expedition.phase=="commission":
+		previous = {}
+		last_pan = 0
+		for i in range(2):
+			var command: String = Commission.CONTROLS[i]
+			var available: bool = v.pilot if i==0 else systems(v)
+			if not available:
+				last_trim[i] = 0
+				continue
+			var up := down(v,KEY_D if i==0 else KEY_E,command+"_up")
+			var back := down(v,KEY_A if i==0 else KEY_Q,command+"_down")
+			var value := (int(up)-int(back))*(0.25 if Input.is_key_pressed(KEY_SHIFT) else 1.0) if enabled else 0.0
+			if value!=last_trim[i] or (value!=0 and v.clock>=next_trim[i]):
+				v.link.send({"op":command,"value":value})
+				last_trim[i] = value
+				next_trim[i] = v.clock+0.07
+		return
+	last_trim.fill(0.0)
 	if v.pilot:
 		var gas := int(down(v,KEY_W,"go"))-int(down(v,KEY_S,"reverse")) if enabled else 0
 		var steer := int(down(v,KEY_D,"right"))-int(down(v,KEY_A,"left")) if enabled else 0
@@ -80,6 +101,9 @@ func press(v, op: String) -> void:
 			v.link.send({"op":op})
 			if op=="tow": v.toggle_drawer("")
 		_:
+			if op.begins_with("lab_"):
+				v.link.send({"op":"restart_lab","exercise":op.trim_prefix("lab_")})
+				return
 			if op.begins_with("site_") and systems(v):
 				var i := int(op.trim_prefix("site_"))
 				v.link.send({"op":"waypoint","index":i})
@@ -88,6 +112,7 @@ func press(v, op: String) -> void:
 
 func key(v, code: Key) -> void:
 	if v.drawer!="": return
+	if v.s.expedition.phase=="commission" and code in [KEY_F,KEY_H]: return
 	match code:
 		KEY_M: chart = not chart
 		KEY_C: v.scene.center_camera()
@@ -110,7 +135,7 @@ func draw(v) -> void:
 	var lab := Expedition.practice(v.s)
 	var pilot: bool = v.pilot
 	var engineer := systems(v)
-	var job := "Solo" if pilot and engineer else ("Drive" if pilot else "Survey")
+	var job := "Solo" if pilot and engineer else ("Pilot" if pilot else "Engineer")
 	if r.remote: job = "Remote"
 	var h: float = v.size.y
 	var w: float = v.size.x
@@ -135,6 +160,10 @@ func draw(v) -> void:
 		if v.link.seat==1: v.button("field:exit",Rect2(417,h-81,144,46),"Campus",UI.GOLD)
 		return
 	if v.drawer!="": return
+	if e.phase=="commission":
+		if chart: report(v,e,w-402,68,engineer)
+		commission_panel(v,e,pilot,engineer)
+		return
 	var target := Expedition.target(e)
 	var p := Rover.position(r)
 	var destination := Ground.site_at(target)
@@ -166,7 +195,9 @@ func draw(v) -> void:
 		available = pilot
 	elif e.working>=0:
 		hint = "Keep the mast steady   ·   %d%%" % (100*e.work/Expedition.WORK_TIME)
-		caption = "Scanning"
+		caption = "Scanning" if e.phase=="survey" else "Unloading"
+	elif e.phase=="haul" and not Expedition.clear_drop(e):
+		hint = "Clear the equipment. Move closer to the site centre."
 	elif op=="claim_site":
 		hint = "M compares sites. Mark this one or drive to another."
 		caption = "Mark site   F"
@@ -211,6 +242,40 @@ func draw(v) -> void:
 func align_target(e: Dictionary, near: bool, aligned: bool) -> int:
 	if e.phase=="return" or not near: return 0
 	return 2 if aligned else 1
+
+
+func commission_panel(v, e: Dictionary, pilot: bool, engineer: bool) -> void:
+	var y: float = v.size.y-207
+	var kit: Array = Commission.BRIEFS[e.job]
+	var controls := Commission.dials(e)
+	var panel: Dictionary = e.setup
+	v.plate(Rect2(16,y,602,191))
+	v.label(33,y+28,kit[0],17,UI.GOLD,true)
+	v.label(309,y+28,"Trail parked   ·   Equipment check",14,UI.SEA,true,292,HORIZONTAL_ALIGNMENT_RIGHT)
+	v.label(33,y+51,kit[1],14,UI.PAPER)
+	for i in range(2):
+		var active := pilot if i==0 else engineer
+		var command: String = Commission.CONTROLS[i]
+		var dial: Dictionary = controls[i]
+		var current: float = panel.setting[i]
+		var colour: Color = UI.SEA if absf(current-dial.fraction)<=Commission.TOLERANCE else UI.GOLD
+		var row := y+62+43*i
+		var units: String = dial.units
+		var precision := "%.1f" if dial.limit>=10 else "%.2f"
+		var text: String = (precision+" / "+precision+"%s") % [current*dial.limit,dial.goal,units]
+		v.label(33,row+15,("Pilot" if i==0 else "Engineer")+"   ·   "+dial.name,14,UI.PAPER,true)
+		v.label(33,row+33,text,14,colour)
+		v.button("field:"+command+"_down",Rect2(234,row,59,36),"A  −" if i==0 else "Q  −",UI.FIELD,active,15)
+		v.button("field:"+command+"_up",Rect2(541,row,59,36),"D  +" if i==0 else "E  +",UI.FIELD,active,15)
+		v.line(309,row+18,525,row+18,UI.EDGE,4)
+		v.box(Rect2(309+216*(dial.fraction-Commission.TOLERANCE),row+11,432*Commission.TOLERANCE,14),Color("217065"),3)
+		v.draw_circle(Vector2(309+current*216,row+18),5.5,colour,true,-1,true)
+	if panel.steady>0:
+		v.label(33,y+174,"Testing both instruments…",14,UI.SEA,true)
+		v.box(Rect2(266,y+164,334,7),UI.EDGE,3)
+		v.box(Rect2(266,y+164,334*panel.steady/Commission.HOLD,7),UI.SEA,3)
+	else:
+		v.label(33,y+174,"Release both controls in the teal bands. Hold Shift for fine adjustment.",14,UI.MUTED)
 
 
 func marker(v, target: int, state: int, distance: float) -> void:

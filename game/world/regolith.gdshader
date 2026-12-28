@@ -38,7 +38,7 @@ void fragment() {
 	float edge = 1.0-smoothstep(0.082,0.32,pixel);
 	float blocks = 1.0-smoothstep(0.44,2.1,pixel);
 	float r = length(p.xz);
-	float distance_fade = max(smoothstep(150.0,312.0,height),smoothstep(374.0,584.0,r));
+	float distance_fade = max(smoothstep(150.0,312.0,height),smoothstep(374.0,584.0,r)*smoothstep(24.0,85.0,height));
 	// Match into the distant lunar globe with a sub-pixel coverage mask.
 	float dither = fract(52.982 * fract(dot(FRAGCOORD.xy,vec2(0.06711056,0.00583715))));
 	if (distance_fade > dither) { discard; }

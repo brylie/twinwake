@@ -6,11 +6,13 @@ const Rover := preload("res://game/model/rover.gd")
 const Ground := Rover.Ground
 const Assembly := Rover.Assembly
 const Outpost := preload("res://game/model/outpost.gd")
+const Commission := preload("res://game/model/commission.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Objectives := preload("res://game/model/objectives.gd")
-const ENGINEER := ["waypoint","pan","field_work","claim_site","sync_base","deploy_rover"]
-const PILOT := ["drive_rover","park_rover","tow"]
-const ACTIVE := ["survey","haul","return"]
+const ENGINEER := ["waypoint","pan","field_work","claim_site","sync_base","deploy_rover","set_secondary"]
+const PILOT := ["drive_rover","park_rover","tow","set_primary"]
+const ACTIVE := ["survey","haul","commission","return"]
+const EXERCISES := ["practice","grid","habitat","garden"]
 const WORK_TIME := 2.4
 const ALIGN := 0.175
 const SURVEY_M := 8.0
@@ -26,7 +28,7 @@ static func begin(job: String, freight: String, base: Dictionary) -> Dictionary:
 		if base[id]: modules.append(id)
 	return {"job":job,"cargo":freight,"base":base.revision,"phase":"packed","site":base.site,
 		"waypoint":-1,"chosen":-1,"samples":[],"modules":modules,"synced":false,"work":0.0,"working":-1,
-		"rover":{},"platform":base.platform.duplicate(true),"placed":-1.0,"started":-1.0}
+		"rover":{},"setup":{},"crop":base.crop,"platform":base.platform.duplicate(true),"placed":-1.0,"started":-1.0}
 
 
 static func scouting(e: Dictionary) -> bool:
@@ -38,12 +40,13 @@ static func active(s: Dictionary) -> bool:
 
 
 static func practice(s: Dictionary) -> bool:
-	return s.get("expedition",{}).get("job")=="practice"
+	return s.get("expedition",{}).has("exercise")
 
 
 static func stop(s: Dictionary) -> void:
 	if active(s):
 		Rover.interrupt(s.expedition.rover)
+		Commission.interrupt(s.expedition.setup)
 		s.expedition.work = 0.0
 		s.expedition.working = -1
 
@@ -86,6 +89,7 @@ static func check_work(e: Dictionary, site: int) -> String:
 	if distance>(SURVEY_M if e.phase=="survey" else WORK_M): return "Move inside the work circle."
 	if not stopped(r): return "Brake and hold position."
 	if e.phase=="survey" and site in e.samples: return "This site is already surveyed."
+	if e.phase=="haul" and not clear_drop(e): return "Move closer to the site centre to clear the equipment."
 	if absf(error_angle(r,site))>ALIGN: return "Turn the mast toward the target with Q and E."
 	return ""
 
@@ -111,6 +115,12 @@ static func command(s: Dictionary, events: Array, cmd: Dictionary) -> String:
 		Objectives.record(events,s,"deploy_rover","Boarded Trail beside Lark")
 		return ""
 	if not active(s): return "Board Trail first."
+	if e.phase=="commission":
+		if cmd.op not in Commission.CONTROLS: return "Finish the instrument checks before moving Trail."
+		return Commission.command(e.setup,cmd)
+	# A final release may have crossed the completion snapshot in transit.
+	if e.phase=="return" and e.job in Commission.JOBS and cmd.op in Commission.CONTROLS and cmd.get("value")==0:
+		return ""
 	var r: Dictionary = e.rover
 	var p := Rover.position(r)
 	match cmd.op:
@@ -155,18 +165,34 @@ static func command(s: Dictionary, events: Array, cmd: Dictionary) -> String:
 	return ""
 
 
-static func obstacles(e: Dictionary) -> Array:
+static func obstacles(e: Dictionary, unloading: bool=false) -> Array:
 	var blocks := []
 	for site: Dictionary in Ground.SITES:
 		var at: Vector2 = site.at+Ground.PROBE
 		blocks.append(Vector3(at.x,0.91,at.y))
-	if e.site<0: return blocks
-	var centre := Ground.site_at(e.site)
-	for item: Array in [["grid",Ground.SUN_BANK,2.1],["habitat",Ground.HAB,2.3],["garden",Ground.FARM,2.2]]:
-		if item[0] in e.modules:
+	var chosen: int = e.site if e.site>=0 else e.chosen
+	if chosen<0: return blocks
+	var centre := Ground.site_at(chosen)
+	for item: Array in [["grid",Ground.SUN_BANK,2.17],["habitat",Ground.HAB,2.41],
+			["habitat",Ground.STAIRS,0.84],["garden",Ground.FARM,2.26]]:
+		if item[0] in e.modules or (unloading and item[0]==e.job):
 			var pos: Vector2 = centre+item[1]
 			blocks.append(Vector3(pos.x,item[2],pos.y))
+	if e.job in ["sustain","crew"] and (unloading or e.placed>=0):
+		var crates := centre+Ground.STORES
+		blocks.append(Vector3(crates.x,0.87,crates.y))
 	return blocks
+
+
+static func clear_drop(e: Dictionary) -> bool:
+	return Rover.obstruction(Rover.position(e.rover),obstacles(e,true))==""
+
+
+static func finish_delivery(s: Dictionary, events: Array) -> void:
+	var e: Dictionary = s.expedition
+	e.phase = "return"
+	e.setup = {}
+	Objectives.record(events,s,"delivery","Transferred "+Assembly.MANIFEST[e.cargo]+" to the outpost")
 
 
 func step(s: Dictionary, events: Array, dt: float) -> void:
@@ -174,6 +200,9 @@ func step(s: Dictionary, events: Array, dt: float) -> void:
 	if not active(s): return
 	var r: Dictionary = e.rover
 	Rover.step(ground,r,obstacles(e),dt)
+	if e.phase=="commission":
+		if Commission.step(e,dt): finish_delivery(s,events)
+		return
 	if e.working<0: return
 	if check_work(e,e.working)!="":
 		e.work = 0.0
@@ -187,15 +216,20 @@ func step(s: Dictionary, events: Array, dt: float) -> void:
 		var id: String = ["survey_one","survey_two","survey_three"][e.samples.size()-1]
 		Objectives.record(events,s,id,"Measured light and ice at "+Ground.SITES[e.working].name)
 	else:
-		e.phase = "return"
 		e.placed = s.time
 		r.cargo = "empty"
 		if e.job!="sustain" and e.job not in e.modules: e.modules.append(e.job)
+		Rover.interrupt(r)
+		r.speed = 0.0
 		if e.job=="crew":
 			r.remote = true
 			s.lander.remote = true
 			s.ops.remote = true
-		Objectives.record(events,s,"delivery","Transferred "+Assembly.MANIFEST[e.cargo]+" to the outpost")
+		if e.job in Commission.JOBS:
+			if e.job=="garden": e.crop = "greens"
+			e.phase = "commission"
+			e.setup = Commission.initial()
+		else: finish_delivery(s,events)
 	e.work = 0.0
 	e.working = -1
 
@@ -211,7 +245,10 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 	if not e is Dictionary: return false
 	var job: String = s.training.id
 	if e.is_empty(): return job not in Outpost.JOBS and not s.ops.remote
-	if e.get("job")=="practice" and allow_lab and job=="": job = "practice"
+	if practice(s):
+		if not allow_lab or job!="" or e.get("job") not in EXERCISES: return false
+		if not Assembly.whole(e.exercise,1,2147483647): return false
+		job = e.job
 	if job not in Outpost.JOBS+["practice"] or e.get("job")!=job or e.get("cargo")!=s.ops.freight: return false
 	if job in Outpost.SURFACE and (e.cargo not in Outpost.SUPPLIES if job=="sustain" else e.cargo!=Outpost.FREIGHT[job]): return false
 	if not Assembly.whole(e.get("base"),0,2147483647) or not e.get("synced") is bool: return false
@@ -226,13 +263,14 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 	for k: String in ["placed","started"]:
 		if not Assembly.number(e.get(k),-1,s.time): return false
 	if e.get("phase") not in ACTIVE+["packed","done"] or not e.get("rover") is Dictionary: return false
+	if not Commission.valid(e) or e.get("crop") not in Outpost.CROPS: return false
 	if not scouting(e) and (not e.samples.is_empty() or e.chosen!=-1): return false
 	if e.phase=="packed":
 		return e.rover.is_empty() and not s.ops.remote and e.started<0 and e.work==0 and e.working<0 and e.samples.is_empty() and e.placed<0 and e.chosen<0
 	if job=="platform" or e.started<0 or (active(s) and s.lander.get("phase")!="surface"): return false
 	if (e.work>0 and e.working<0) or (e.working>=0 and e.phase not in ["survey","haul"]): return false
 	if not scouting(e) and not e.synced: return false
-	if e.phase in ["return","done"]:
+	if e.phase in ["commission","return","done"]:
 		if e.placed<e.started or (scouting(e) and (e.samples.size()<2 or e.chosen not in e.samples)): return false
 		if scouting(e) and e.site>=0 and e.site!=e.chosen: return false
 		if s.ops.remote!=(job=="crew"): return false
@@ -247,5 +285,6 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 	if r.odometer<0 or r.drive_ttl<0 or r.pan_ttl<0 or r.pan_ttl>Rover.TIMEOUT or r.drive_ttl>Rover.TIMEOUT: return false
 	if absf(r.gas)>1 or absf(r.turn)>1 or absf(r.pan)>1 or absf(r.steer)>Rover.LOCK+0.00001: return false
 	if e.working>=0 and check_work(e,e.working)!="": return false
+	if e.phase=="commission" and (not stopped(r) or Rover.position(r).distance_to(Ground.site_at(e.site))>WORK_M): return false
 	if e.phase=="done" and (not stopped(r) or Rover.position(r).distance_to(Ground.HOME)>PARK_M+0.001): return false
 	return true

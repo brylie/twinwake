@@ -120,6 +120,30 @@ func traverse() -> void:
 	guest.send({"op":"park_rover"})
 	exchange()
 	check(field(guest).phase=="done" and field(host).phase=="done","Rover secured")
+	host.send({"op":"restart_lab","exercise":"habitat"})
+	exchange()
+	check(field(guest).site==2 and field(guest).rover.cargo=="habitat","Marked site and pressure module shared")
+	if failures: return
+	drive(guest,Ground.site_at(2))
+	if failures: return
+	for i in range(55):
+		var r: Dictionary = field(host).rover
+		if absf(Expedition.error_angle(r,2))<0.042: break
+		host.send(Driver.aim(r,2))
+		exchange(2,0.05)
+	host.send({"op":"pan","value":0.0})
+	host.send({"op":"field_work"})
+	exchange(28,0.1)
+	check(field(guest).phase=="commission" and field(host).phase=="commission","Shared equipment panel")
+	if failures: return
+	for i in range(75):
+		if field(guest).phase=="return" and field(host).phase=="return": break
+		if field(guest).phase=="commission": guest.send(Driver.adjust(field(guest),0))
+		if field(host).phase=="commission": host.send(Driver.adjust(field(host),1))
+		exchange(2,0.05)
+		if not guest.agreed: break
+	check(guest.agreed and field(guest).phase=="return" and field(host).phase=="return","Both consoles complete the pressure test over TCP")
+	if failures: return
 	host.send({"op":"hangar"})
 	exchange()
 	check(guest.state.phase=="hangar" and guest.state.design==original,"Return both seats to the original build")

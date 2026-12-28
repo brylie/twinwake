@@ -29,6 +29,9 @@ var lines := {}
 var walking := false
 var driving := false
 var reversing := false
+var plant_view := 0.0
+var plant_target := Vector3.ZERO
+var plant_angle := 0.0
 var local_seat := ""
 var pad: LaunchSite
 var debris: Rig
@@ -105,6 +108,7 @@ func center_suit() -> void:
 func center_camera() -> void:
 	zoom = 1.0
 	reversing = false
+	plant_view = 0.0
 	view_mode = "horizon"
 	rotation_frame = Basis(Vector3.UP, -0.22) * Basis(Vector3.RIGHT, -0.13)
 	last_span = -1.0
@@ -312,9 +316,21 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 		var pad_direction := Vector3(-pos.x,0,-pos.z)
 		var shoulder := (1.0-smoothstep(8.7,15.5,pad_direction.length()))*smoothstep(0.26,0.88,heading.z.dot(pad_direction.normalized()))
 		var goal := heading*Basis(Vector3.UP,0.86*shoulder)*Basis(Vector3.RIGHT,-pitch)
+		eye -= heading.z*0.65
+		var setting: bool = e.phase=="commission"
+		if setting:
+			var site := Operations.Expedition.Ground.site_at(e.site)
+			var points := {"grid":Operations.Expedition.Ground.SUN_BANK,"habitat":Operations.Expedition.Ground.HAB,"garden":Operations.Expedition.Ground.FARM}
+			plant_target = terrain.to_global(terrain.ground.point(site+points[e.job],1.61))
+			plant_angle = {"grid":0.74,"habitat":-0.973,"garden":0.186}[e.job]
+		plant_view = move_toward(plant_view,1.0 if setting else 0.0,dt*1.25)
+		if plant_view>0:
+			var t := smoothstep(0.0,1.0,plant_view)
+			eye = eye.lerp(plant_target,t)
+			var desk := Basis(Vector3.UP,plant_angle)*Basis(Vector3.RIGHT,-0.239)
+			goal = goal.slerp(desk,t)
 		var response := 1.0-exp(-5.0*dt)
 		rotation_frame = goal if last_span<0 else rotation_frame.slerp(goal,response).orthonormalized()
-		eye -= heading.z*0.65
 	elif view_mode=="aerial":
 		rotation_frame = Basis(Vector3.RIGHT,-1.47)
 		offset = 24.0

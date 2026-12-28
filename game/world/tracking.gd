@@ -75,8 +75,8 @@ func monitor(clock: float, o: Dictionary) -> void:
 		platform.rotation.x = -0.84
 	else:
 		origin = {"body":Orbit.MOON,"x":Orbit.LUNAR_R,"y":0.0,"z":0.0,"time":1680.0+elapsed}
+		stage.crop = o.crop
 		base.update(stage,origin.time)
-		if base.crops: base.crops.visible = o.crop!="idle"
 	var a := atan2(origin.y,origin.x)
 	var b := atan2(origin.z,Orbit.norm(origin.x,origin.y))
 	local_up = Basis(Vector3(-sin(a),cos(a),0),Vector3(cos(b)*cos(a),cos(b)*sin(a),sin(b)),

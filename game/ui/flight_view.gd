@@ -543,7 +543,7 @@ func menu() -> void:
 	if FieldHUD.visible(s):
 		var is_lab := Flight.Expedition.practice(s)
 		label(x,y+376,"Rover lab" if is_lab else "Surface operations",15,SKY,true)
-		button("field:tow",Rect2(x,y+389,174,38),"Tow to Lark",FIELD,pilot and Flight.Expedition.active(s) and Flight.Expedition.stopped(s.expedition.rover),14,"Stop first. Tow returns Trail to the pad with all measurements and cargo.")
+		button("field:tow",Rect2(x,y+389,174,38),"Tow to Lark",FIELD,pilot and Flight.Expedition.active(s) and s.expedition.phase!="commission" and Flight.Expedition.stopped(s.expedition.rover),14,"Stop first. Tow returns Trail to the pad with all measurements and cargo.")
 		if is_lab:
 			button("field:restart_lab",Rect2(x+182,y+389,174,38),"Start over",FIELD,link.seat==1,14)
 			button("field:exit",Rect2(x,y+441,174,40),"Campus",SEA,link.seat==1,14)
@@ -551,7 +551,12 @@ func menu() -> void:
 			button("tasks",Rect2(x+182,y+389,174,38),"Checklist   P",FIELD,true,14)
 			button("hangar",Rect2(x,y+441,174,40),"End flight?" if confirm=="hangar" else "Back to hangar",RED if confirm=="hangar" else FIELD,link.seat==1,14)
 		button("leave",Rect2(x+182,y+441,174,40),"End session?" if confirm=="leave" else "Leave session",RED if confirm=="leave" else FIELD,true,14)
-		label(x,y+516,"A tow keeps your samples and cargo.",13,MUTED)
+		if is_lab:
+			for j in range(4):
+				var id: String = Flight.Expedition.EXERCISES[j]
+				var text: String = ["Survey","Power","Habitat","Crops"][j]
+				button("field:lab_"+id,Rect2(x+j*90,y+491,85,36),text,SEA if s.expedition.job==id else FIELD,link.seat==1,13,"Restart this drill at your marked site or Copper Ridge. No program progress is spent.")
+		else: label(x,y+516,"A tow keeps your samples and cargo.",13,MUTED)
 		return
 	var safe: bool = s.mode == "manual" and state.rate == 1 and state.restriction == "" and state.votes.is_empty()
 	label(x, y + 378, "Checkpoints", 14, SKY, true)

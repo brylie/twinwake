@@ -98,6 +98,14 @@ func drive_sound(vessel: Dictionary) -> void:
 	var w: Dictionary = vessel.work
 	var effort := Vector2(w.vx,w.vy).length()
 	if vessel.ops.operation!="": effort = 0.53
+	var expedition: Dictionary = vessel.get("expedition",{})
+	if expedition.get("phase")=="commission":
+		var rates: Array = expedition.setup.rates
+		effort = 0.54*maxf(absf(rates[0]),absf(rates[1]))
+	elif expedition.get("phase") in ["survey","haul","return"]:
+		var r: Dictionary = expedition.rover
+		# Chassis vibration reaches the suited crew through the seats.
+		if not r.remote and r.grounded: effort = minf(0.82,absf(r.speed)*0.103+absf(r.force)*0.063)
 	if effort>0.037:
 		motor.volume_db = lerpf(-35.0,-22.0,effort)
 		motor.pitch_scale = 0.51+effort*0.49
@@ -165,6 +173,9 @@ func observe(state: Dictionary, seat: int=0) -> void:
 		elif vessel.work.fitted and floori(vessel.work.stroke*10)>floori(previous.work.stroke*10):
 			# One click per tooth passed. Stalling under load is silent.
 			strike(ratchet)
+		elif vessel.get("expedition",{}).get("phase")!=previous.get("expedition",{}).get("phase") and not vessel.get("expedition",{}).is_empty():
+			transient.stream = lock if vessel.expedition.phase=="return" else latch
+			strike(transient)
 		elif previous.panel != vessel.panel:
 			transient.stream = latch
 			strike(transient)
