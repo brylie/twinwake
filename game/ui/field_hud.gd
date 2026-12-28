@@ -17,6 +17,7 @@ var next_drive := 0.0
 var next_pan := 0.0
 var chart := false
 var expanded := false
+var section := {}
 var last_trim := [0.0,0.0]
 var next_trim := [0.0,0.0]
 
@@ -152,7 +153,7 @@ func draw(v) -> void:
 		v.label(167,115,"Slope  %+.1f°" % rad_to_deg(r.grade),14,UI.PAPER,true,161,HORIZONTAL_ALIGNMENT_RIGHT)
 	v.plate(Rect2(w-339,16,323,42))
 	v.button("field:aerial",Rect2(w-335,20,105,34),"Chase   T" if v.scene.view_mode=="aerial" else "Above   T",UI.FIELD,true,14)
-	v.button("field:chart",Rect2(w-225,20,99,34),"Sites   M",UI.SEA if chart else UI.FIELD,true,14)
+	v.button("field:chart",Rect2(w-225,20,99,34),"Sites   M" if Expedition.scouting(e) else "Route   M",UI.SEA if chart else UI.FIELD,true,14)
 	v.button("menu",Rect2(w-121,20,101,34),"Menu  Esc",UI.FIELD,true,14)
 	if e.phase=="done":
 		v.plate(Rect2(16,h-100,564,84))
@@ -185,7 +186,7 @@ func draw(v) -> void:
 		hint = r.blocked+" ahead. Reverse, then steer clear."
 	elif not near:
 		if e.phase=="survey" and not pilot: hint = "Pick a site with 1–3. Q/E turns the scanner."
-		if e.phase=="haul": hint = Assembly.MANIFEST[e.cargo]+"   ·   Brake inside %.1f m" % radius
+		if e.phase=="haul": hint = Assembly.MANIFEST[e.cargo]+"   ·   Brake inside %.2f m" % radius
 		if e.phase=="return": hint = "Leave Trail at the landing pad for the next flight."
 		if e.phase=="survey" and e.samples.size()==1 and here in e.samples:
 			hint = "One scan saved. Drive to a second site."
@@ -309,6 +310,9 @@ func meter(v, e: Dictionary, i: int, engineer: bool, y: float) -> void:
 
 
 func report(v, e: Dictionary, x: float, y: float, engineer: bool) -> void:
+	if not Expedition.scouting(e):
+		route(v,e,x,y)
+		return
 	v.panel(x,y,386,355,"Survey sites")
 	for i in range(3):
 		var a: Dictionary = Ground.SITES[i]
@@ -323,6 +327,62 @@ func report(v, e: Dictionary, x: float, y: float, engineer: bool) -> void:
 	v.label(x+17,y+337,"Sun powers the base. Ice feeds the water loop.",14,UI.PAPER)
 
 
+func route(v, e: Dictionary, x: float, y: float) -> void:
+	var r: Dictionary = e.rover
+	var depot: Dictionary = Ground.SITES[e.site]
+	var dest: int = e.site if e.phase=="haul" else -1
+	var end: String = depot.name if dest>=0 else "Lark"
+	var here := Rover.position(r)
+	var distance := here.distance_to(Ground.site_at(dest))
+	v.panel(x,y,386,355,"Route to "+end)
+	if not v.scene.operations.site: return
+	# Reuse one cross-section until Trail moves a quarter of a metre.
+	if section.is_empty() or section.destination!=dest or here.distance_to(section.origin)>0.25:
+		section = Expedition.profile(v.scene.operations.site.ground,e,dest)
+	var samples: PackedFloat32Array = section.heights
+	var low := floorf(samples[0])
+	var high := ceilf(samples[0])
+	for h: float in samples:
+		low = minf(low,floorf(h))
+		high = maxf(high,ceilf(h))
+	high = maxf(high,low+1.0)
+	var points := PackedVector2Array()
+	for i in range(samples.size()):
+		points.append(Vector2(x+64+297.0*i/(samples.size()-1),y+170.0-68*(samples[i]-low)/(high-low)))
+	v.label(x+17,y+78,"Direct path   ·   %.1f m" % distance,15,UI.PAPER,true)
+	v.label(x+170,y+78,"Elevation   %+.1f m" % (samples[-1]-samples[0]),14,UI.SEA,true,199,HORIZONTAL_ALIGNMENT_RIGHT)
+	for z: float in [0.0,1.0]:
+		var row := y+170-68*z
+		v.label(x+14,row+5,"%.0f m" % lerpf(low,high,z),12,UI.MUTED,false,41,HORIZONTAL_ALIGNMENT_RIGHT)
+		v.line(x+64,row,x+361,row,UI.EDGE,1)
+	var polygon := points.duplicate()
+	polygon.append(Vector2(x+361,y+173))
+	polygon.append(Vector2(x+64,y+173))
+	v.draw_colored_polygon(polygon,Color("163c4c"))
+	v.draw_polyline(points,UI.SEA,1.8,true)
+	v.draw_circle(points[0],4,UI.PAPER,true,-1,true)
+	v.draw_circle(points[-1],4,UI.GOLD,true,-1,true)
+	if section.first>=0:
+		var at: Vector2 = points[section.first]
+		v.line(at.x,y+97,at.x,y+174,UI.RED,1.5)
+		v.draw_circle(at,4,UI.RED,true,-1,true)
+		var metres: float = section.metres*section.first/(samples.size()-1)
+		v.label(x+17,y+202,"%s in %.1f m   ·   Steer around it" % [section.reason,metres],14,UI.RED,true)
+	else:
+		v.label(x+17,y+202,"Clear line   ·   Sun %d%%   ·   Ice %d%%" % [depot.sun,depot.ice],14,UI.SEA,true)
+	v.line(x+17,y+217,x+369,y+217)
+	var mass := Rover.mass(r)
+	var load_name: String = Assembly.MANIFEST[r.cargo] if r.cargo!="empty" else "Empty rack"
+	v.label(x+17,y+244,load_name,15,UI.PAPER,true)
+	v.label(x+191,y+244,"%.0f kg   ·   %.0f N" % [mass,mass*Ground.G],14,UI.GOLD,true,178,HORIZONTAL_ALIGNMENT_RIGHT)
+	var stop := "%.1f m" % Rover.braking_distance(r) if r.grounded else "Airborne"
+	v.label(x+17,y+277,"Stop now   ·   %+.1f° grade" % rad_to_deg(r.grade),14,UI.MUTED)
+	v.label(x+232,y+277,stop,14,UI.PAPER,true,137,HORIZONTAL_ALIGNMENT_RIGHT)
+	v.label(x+17,y+303,"From 6 m/s on level ground",14,UI.MUTED)
+	v.label(x+232,y+303,"%.1f m" % (36.0/(2*Rover.decel(r))),14,UI.PAPER,true,137,HORIZONTAL_ALIGNMENT_RIGHT)
+	v.label(x+17,y+334,"Weight = mass × %.2f m/s² on Oru" % Ground.G,14,UI.SEA)
+
+
 func manual(v, pilot: bool, engineer: bool) -> void:
 	v.plate(Rect2(16,134,288,208))
 	v.button("field:controls",Rect2(24,141,272,31),"Hide controls   H",UI.FIELD,true,13)
@@ -333,7 +393,7 @@ func manual(v, pilot: bool, engineer: bool) -> void:
 	v.label(30,239,"Drive, reverse, steer and brake",14,UI.MUTED)
 	v.label(30,265,"Q / E   aim mast     ·     F   use tool",14,UI.PAPER)
 	v.label(30,290,"Drag   orbit     ·     Scroll   zoom",14,UI.PAPER)
-	v.label(30,315,"C   chase camera     ·     M   results",14,UI.PAPER)
+	v.label(30,315,"C   chase camera     ·     M   details",14,UI.PAPER)
 	if not engineer: v.label(30,335,"Your partner controls the scanner.",12,UI.SEA)
 
 
@@ -366,4 +426,4 @@ func inset(v, e: Dictionary, target: int, center: Vector2) -> void:
 	v.draw_colored_polygon(PackedVector2Array([eye+nose*9,eye-nose*6+right*5,eye-nose*3,eye-nose*6-right*5]),UI.GOLD)
 	v.label(center.x-83,center.y+93,"50 m",12,UI.MUTED)
 	v.line(center.x-45,center.y+89,center.x-45+50*ratio,center.y+89,UI.MUTED,1.5)
-	v.label(center.x+11,center.y+93,"M   sites",12,UI.PAPER,true)
+	v.label(center.x+11,center.y+93,"M   sites" if Expedition.scouting(e) else "M   route",12,UI.PAPER,true)

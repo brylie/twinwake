@@ -137,7 +137,9 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float) -> 
 		var work := absf(drive*r.speed)+absf(drive)*0.11
 		r.charge = clampf(r.charge+(75.0-work)*dt/2400000.0,0.0,1.0)
 	r.force = lerpf(r.force,(r.speed-prev_speed)/dt,1.0-exp(-8.0*dt))
-	var ds: float = r.speed*dt
+	# Integrate the speed across the step so a constant brake agrees with
+	# the v²/(2a) prediction even when a loaded rover needs a longer run.
+	var ds: float = 0.5*(prev_speed+r.speed)*dt
 	var next := position(r)+Ground.forward(r.yaw)*ds*cos(here.y)
 	r.blocked = obstruction(next,obstacles)
 	if r.blocked=="":

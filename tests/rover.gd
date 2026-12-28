@@ -2,10 +2,44 @@
 extends SceneTree
 const Rover := preload("res://game/model/rover.gd")
 const Ground := Rover.Ground
+const Expedition := preload("res://game/model/expedition.gd")
 const Assembly := Rover.Assembly
 var ground := Ground.new()
 var checks := 0
 var failures := 0
+
+
+class Level extends Ground:
+	func elevation(_p: Vector2) -> float:
+		return 0.0
+
+
+func route_checks() -> void:
+	var plain := Level.new()
+	for load: String in ["empty","habitat"]:
+		var r := Rover.initial(load)
+		r.speed = 6.0
+		var forecast := Rover.braking_distance(r)
+		for i in range(310):
+			Rover.step(plain,r,[],1.0/60)
+			if r.speed==0: break
+		print("Stop from 6 m/s at %.0f kg   predicted %.3f m   driven %.3f m" % [Rover.mass(r),forecast,r.odometer])
+		check(r.speed==0 and absf(r.odometer-forecast)<0.001,"Level stop within one millimetre")
+	var e := Expedition.training_field("habitat")
+	e.rover = Rover.initial("habitat")
+	var section := Expedition.profile(ground,e,2)
+	check(section.heights.size()>=2.0*section.metres,"Profile spacing")
+	check(absf(section.heights[-1]-Ground.SITES[2].height)<0.001,"Graded site at end of profile")
+	check(section.first<0 and section.reason=="","Direct route to Copper Ridge")
+	var rock: Vector3 = Ground.ROCKS[1]
+	var centre := Vector2(rock.x,rock.z)
+	var approach := centre+(centre-Ground.site_at(2)).normalized()*10.0
+	e.rover.x = approach.x
+	e.rover.z = approach.y
+	section = Expedition.profile(ground,e,2)
+	check(section.reason=="Boulder" and section.first>0,"Warn about crossing rocks")
+	var contact: float = section.metres*section.first/(section.heights.size()-1)
+	check(contact>7.0 and contact<7.8,"Report the clearance limit before the obstacle")
 
 
 func check(ok: bool, message: String) -> void:
@@ -23,6 +57,7 @@ func move(r: Dictionary, steps: int, gas: float, turn: float=0, brake: bool=fals
 
 
 func _initialize() -> void:
+	route_checks()
 	var light := Rover.initial("empty")
 	var heavy := Rover.initial("habitat")
 	var wheels := Rover.contacts(ground,light)

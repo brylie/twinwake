@@ -213,6 +213,27 @@ static func clear_drop(e: Dictionary) -> bool:
 	return Rover.obstruction(Rover.position(e.rover),obstacles(e,true))==""
 
 
+static func profile(terrain: Ground, e: Dictionary, destination: int) -> Dictionary:
+	# A straight sight line across the field, sampled at most 50 cm apart.
+	# The engineer sees obstructions using the driver's own clearance limits.
+	var p := Rover.position(e.rover)
+	var end := Ground.site_at(destination)
+	var metres := p.distance_to(end)
+	var n := maxi(2,ceili(2.0*metres))
+	var blocks := obstacles(e)
+	var heights := PackedFloat32Array()
+	var first := -1
+	var reason := ""
+	for i in range(n+1):
+		var point := p.lerp(end,float(i)/n)
+		heights.append(terrain.elevation(point))
+		if first<0:
+			reason = Rover.obstruction(point,blocks)
+			if reason!="": first = i
+	return {"origin":p,"destination":destination,"metres":metres,"first":first,
+		"reason":reason,"heights":heights}
+
+
 static func finish_delivery(s: Dictionary, events: Array) -> void:
 	var e: Dictionary = s.expedition
 	e.phase = "return"
