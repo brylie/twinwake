@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: Apache-2.0
+extends Node
+## Short non-musical mechanical effects made from filtered noise. Audio is
+## local to this player. No system or global bus settings are changed.
+signal struck(player: AudioStreamPlayer)
+const HZ := 22050
+var enabled := true
+var engine := AudioStreamPlayer.new()
+var transient := AudioStreamPlayer.new()
+var switch := AudioStreamPlayer.new()
+var motor := AudioStreamPlayer.new()
+var ratchet := AudioStreamPlayer.new()
+var flow := AudioStreamPlayer.new()
+var latch: AudioStreamWAV
+var separation: AudioStreamWAV
+var catch: AudioStreamWAV
+var lock: AudioStreamWAV
+var clip: AudioStreamWAV
+var previous := {}
+
+
+func _ready() -> void:
+	add_child(engine)
+	add_child(transient)
+	add_child(switch)
+	add_child(motor)
+	add_child(ratchet)
+	add_child(flow)
+	engine.stream = noise(2.1, 0.045, 0.0, true)
+	engine.volume_db = -42.0
+	switch.stream = noise(0.055, 0.81, 80.0)
+	switch.volume_db = -23.0
+	latch = noise(0.24, 0.34, 39.0)
+	separation = noise(0.67, 0.085, 8.0)
+	catch = noise(0.31,0.098,24.0)
+	lock = noise(0.52,0.14,18.0)
+	clip = noise(0.123,0.47,56.0)
+	motor.stream = noise(0.61,0.19,0.0,true)
+	ratchet.stream = noise(0.062,0.64,115.0)
+	ratchet.volume_db = -20.0
+	flow.stream = noise(1.43,0.17,0.0,true)
+	transient.volume_db = -12.0
+
+
+static func noise(duration: float, cutoff: float, decay: float, loop: bool = false) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = roundi(duration * 10000)
+	var samples := roundi(duration * HZ)
+	var pcm := PackedByteArray()
+	pcm.resize(samples * 2)
+	var low := 0.0
+	var bass := 0.0
+	for i in range(samples):
+		var time := i / float(HZ)
+		var white := rng.randf_range(-1, 1)
+		low = lerpf(low, white, cutoff)
+		bass = lerpf(bass, low, 0.038)
+		var value := low * 0.73 + bass * 2.45
+		var envelope := exp(-decay * time)
+		if decay > 0.0 and time > duration * 0.46:
+			envelope += 0.58 * exp(-decay * (time - duration * 0.46))
+		envelope *= clampf(minf(time, duration - time) * 750.0, 0.0, 1.0)
+		pcm.encode_s16(i * 2, roundi(clampf(value * envelope, -1.0, 1.0) * 30000))
+	var sound := AudioStreamWAV.new()
+	sound.format = AudioStreamWAV.FORMAT_16_BITS
+	sound.mix_rate = HZ
+	sound.data = pcm
+	if loop:
+		sound.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		sound.loop_end = samples
+	return sound
+
+
+func toggle() -> void:
+	enabled = not enabled
+	if not enabled:
+		engine.stop()
+		transient.stop()
+		switch.stop()
+		motor.stop()
+		ratchet.stop()
+		flow.stop()
+
+
+func click() -> void:
+	if enabled:
+		strike(switch)
+
+
+func strike(player: AudioStreamPlayer) -> void:
+	player.play()
+	struck.emit(player)
+
+
+func drive_sound(vessel: Dictionary) -> void:
+	# Follow accepted motion, including the short run-down after release.
+	# The motor stays quiet when the brake is on or the arm is at rest.
+	var w: Dictionary = vessel.work
+	var effort := Vector2(w.vx,w.vy).length()
+	if vessel.ops.operation!="": effort = 0.53
+	if effort>0.037:
+		motor.volume_db = lerpf(-35.0,-22.0,effort)
+		motor.pitch_scale = 0.51+effort*0.49
+		if not motor.playing: motor.play()
+	elif motor.playing:
+		motor.stop()
+
+
+func air_sound(state: Dictionary, seat: int) -> void:
+	var s: Dictionary = state.vessel
+	var heat := smoothstep(0.008,0.23,s.recovery.heat) if not s.impacted else 0.0
+	var pulse := 0.0
+	# Monitor gas flow through the pack being worn. Seat zero mixes
+	# both packs in the side-by-side demonstration.
+	for who: String in state.suits:
+		if seat!=0 and int(who)!=seat: continue
+		var suit: Dictionary = state.suits[who]
+		var turn := Vector3(suit.jet_x,suit.jet_y,suit.jet_z).length()
+		var move := Vector3(suit.ax,suit.ay,suit.az).length()/2.8
+		pulse = maxf(pulse,maxf(turn,move))
+	if pulse>0.08 or heat>0.01:
+		flow.volume_db = lerpf(-36,-16,heat) if heat>0 else lerpf(-33,-23,minf(pulse,1.0))
+		flow.pitch_scale = 0.53+heat*0.19 if heat>0 else 1.28
+		if not flow.playing: flow.play()
+	elif flow.playing:
+		flow.stop()
+
+
+func observe(state: Dictionary, seat: int=0) -> void:
+	if not enabled or not state.has("vessel"):
+		if engine.playing:
+			engine.stop()
+		if motor.playing:
+			motor.stop()
+		if flow.playing:
+			flow.stop()
+		previous = {}
+		return
+	var vessel: Dictionary = state.vessel
+	drive_sound(vessel)
+	air_sound(state,seat)
+	if vessel.throttle > 0:
+		engine.volume_db = lerpf(-34.0, -13.0, sqrt(vessel.throttle))
+		engine.pitch_scale = 0.73 + 0.4 * vessel.throttle
+		if not engine.playing:
+			engine.play()
+	elif engine.playing:
+		engine.stop()
+	if not previous.is_empty():
+		if previous.stage != vessel.stage or previous.impacted != vessel.impacted or previous.recovery.released!=vessel.recovery.released:
+			transient.stream = separation
+			strike(transient)
+		elif previous.recovery.phase!=vessel.recovery.phase and vessel.recovery.phase in ["drogue","mains"]:
+			transient.stream = catch
+			strike(transient)
+		elif vessel.ops.state!=previous.ops.state and vessel.ops.target=="harbor" and vessel.ops.state in ["capture","locking","docked","releasing"]:
+			transient.stream = lock if vessel.ops.state=="docked" else (catch if vessel.ops.state=="capture" else latch)
+			strike(transient)
+		elif vessel.work.routed and not previous.work.routed:
+			transient.stream = clip
+			strike(transient)
+		elif previous.work.fitted!=vessel.work.fitted or previous.work.fastened!=vessel.work.fastened or previous.work.braced!=vessel.work.braced:
+			transient.stream = latch
+			strike(transient)
+		elif vessel.work.fitted and floori(vessel.work.stroke*10)>floori(previous.work.stroke*10):
+			# One click per tooth passed. Stalling under load is silent.
+			strike(ratchet)
+		elif previous.panel != vessel.panel:
+			transient.stream = latch
+			strike(transient)
+	previous = vessel

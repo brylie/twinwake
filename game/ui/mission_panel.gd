@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: Apache-2.0
+extends RefCounted
+## Each seat chooses its own explanations. Only the authoritative mission
+## log can mark steps complete or unlock a new flight.
+const UI := preload("res://game/ui/surface.gd")
+const Coach := preload("res://game/ui/coach.gd")
+const Flight := Coach.Flight
+const Orbit := Coach.Orbit
+const Program := Coach.Program
+const Assembly := UI.Assembly
+const QUESTIONS := {
+	"hop":["The engine cuts while we’re climbing at 90 m/s. What happens next?","We fall immediately","We keep climbing",1,"Gravity takes time to bring upward speed to zero. Watch the sign of the climb rate."],
+	"edge":["The longer tank adds fuel and mass. Which hangar reading compares how much speed we can add?","Ideal delta-v","Wet mass",0,"Ideal delta-v counts propellant and the mass it pushes. Drag and gravity still affect the flight."],
+	"arc":["Which change carries the capsule farther east of the pad?","A sideways burn","A later chute",0,"A horizontal push lets the rocket cover distance while it is still climbing, coasting and falling."],
+	"orbit":["We are at the high point. Which burn lowers the far side of the orbit for reentry?","Prograde","Retrograde",1,"Retrograde subtracts orbital speed. Gravity bends the path more sharply. Turning without thrust leaves the orbit unchanged."],
+	"polar":["Which launch direction lets the radar pass over the poles?","East","North",1,"A northbound launch from the equator puts both poles in the orbital plane."],
+	"relay":["What keeps the relay moving after release?","Its orbital speed","Its radio",0,"The relay inherits our sideways speed. Gravity curves its path even with its motor off."],
+	"eva":["You release the suit controls as you approach the panel. What stops you?","An opposite pulse","Waiting",0,"There is no air brake on a spacewalk. Thrust in the opposite direction to cancel the drift."],
+	"imager":["What determines the highest latitude Tern can pass over?","Antenna length","Orbital inclination",1,"The plane of the orbit sets the ground track. A polar path can reach very high latitudes."],
+	"station":["Harbor is ahead in a higher orbit. Where can we catch up?","A lower orbit","An even higher orbit",0,"A lower orbit takes less time. Get ahead of the launch site, then raise the far side to meet Harbor."],
+	"service":["Kite is close but approaching fast. What should the crew do before using the arm?","Extend it now","Match velocity",1,"Small distance is only half of rendezvous. High relative speed can damage both craft."],
+	"supply":["After unloading 210 kg of cargo, how does the same thrust change our speed?","More slowly","More quickly",1,"With less mass, the same force gives more acceleration. Check the ship mass before and after transfer."],
+	"rescue":["With two more people aboard and the same canopies, how will the capsule descend?","Faster","Slower",0,"More weight needs more drag to balance it. With the same canopy area, that happens at a higher speed."],
+	"oru":["We are flying past Oru. How do we stay in orbit?","Speed up near Oru","Brake near Oru",1,"Remove orbital energy at closest approach. Check that the far point stays inside Oru’s gravity region."],
+	"land":["How do we slow down just above Oru’s surface?","Fire the engine","Open parachutes",0,"A canopy needs moving air. Only thrust can arrest the fall here, so set aside fuel for descent and ascent."],
+}
+var focus := ""
+var quiz := false
+var answer := -1
+var hints := true
+
+
+func task_list(c: UI, state: Dictionary) -> void:
+	var s: Dictionary = state.vessel
+	var id: String = state.assignment
+	var spec: Dictionary = Program.FLIGHTS[id]
+	var done := Program.marks(state.events,s)
+	var missing := Program.remaining(s,state.events)
+	var end: bool = s.impacted or s.recovery.phase=="splash"
+	var x := c.size.x-410.0
+	var y := 99.0
+	c.panel(x,y,394,552,Program.number(id)+"    "+spec.name)
+	x += 17
+	if quiz:
+		predict(c,id,x,y)
+		return
+	var current: String = "" if missing.is_empty() else missing.front()
+	c.label(x,y+78,"FLIGHT CHECKLIST" if not end else "FLIGHT RESULTS",13,UI.SKY,true)
+	c.label(x,y+78,"%d / %d" % [spec.steps.size()-missing.size(),spec.steps.size()],14,UI.SEA,true,358,HORIZONTAL_ALIGNMENT_RIGHT)
+	var pitch := minf(30.0,268.0/spec.steps.size())
+	for i in range(spec.steps.size()):
+		var stage: String = spec.steps[i]
+		var at := y+87.0+i*pitch
+		var field := Rect2(x-3,at,365,pitch-1.0)
+		var hover := c.hot("explain:"+stage,field)
+		var accent := UI.SEA if stage in done else (UI.RED if end else (UI.GOLD if stage==current else UI.MUTED))
+		if stage==focus or hover or (focus=="" and stage==current):
+			c.box(field,Color(accent,0.12),6)
+		var p := Vector2(x+12,at+pitch*0.5)
+		c.draw_circle(p,6,accent,stage in done,-1.0 if stage in done else 1.6,true)
+		if stage in done:
+			c.draw_polyline(PackedVector2Array([p+Vector2(-3,0),p+Vector2(-1,2),p+Vector2(3,-2)]),UI.BG,1.8,true)
+		c.label(x+31,at+pitch*0.5+5,Program.STEPS[stage][0],14 if pitch<26 else 15,accent,stage==current or hover)
+	var top: float = y+98.0+spec.steps.size()*pitch
+	c.line(x,top,x+360,top)
+	if end and focus=="":
+		var won := missing.is_empty()
+		c.label(x,top+24,"RECOVERED" if won else "TRY AGAIN",14,UI.SEA if won else UI.GOLD,true)
+		var note: String = spec.award if won else Program.STEPS[current][1]
+		if s.impacted:
+			note = state.events.back().title+". "+note
+		if state.program_error!="": note = state.program_error
+		c.paragraph(x,top+47,359,note,15,UI.PAPER,20)
+		c.metric(x,y+451,360,"From pad","%.1f km" % (s.training.range/1000.0))
+		c.metric(x,y+479,360,"Water contact","%.2f m/s" % s.recovery.speed if not s.impacted else "Not recovered")
+	else:
+		var key := focus if focus!="" else current
+		var reason: String = spec.why if key=="" else Program.STEPS[key][1]
+		c.label(x,top+25,"WHY THIS STEP" if key!="" else "TAKEAWAY",13,UI.SKY,true)
+		if focus!="": c.button("follow_step",Rect2(x+230,top+6,127,25),"Follow flight",UI.FIELD,true,13)
+		c.paragraph(x,top+49,359,reason,15,UI.PAPER,20)
+		c.paragraph(x,y+448,359,spec.crew,14,UI.MUTED,18)
+	if end:
+		c.button("flight_program",Rect2(x,y+499,193,38),"Missions" if missing.is_empty() else "Back to hangar",UI.GOLD,c.link.seat==1,15,"The host brings both players back.")
+		c.button("log",Rect2(x+202,y+499,157,38),"Flight log    L",UI.FIELD,true,14)
+	else:
+		c.button("predict",Rect2(x,y+499,183,38),"Test a prediction",UI.FIELD,true,14)
+		c.button("hints",Rect2(x+191,y+499,168,38),"Tips   "+("On" if hints else "Off"),UI.SEA if hints else UI.FIELD,true,14)
+
+
+func predict(c: UI, id: String, x: float, y: float) -> void:
+	var q: Array = QUESTIONS[id]
+	c.label(x,y+91,"MAKE A PREDICTION",14,UI.GOLD,true)
+	var at := c.paragraph(x,y+133,359,q[0],19,UI.PAPER,28)
+	for i in range(2):
+		var color := UI.FIELD
+		if answer!=-1:
+			if i==q[3]: color = UI.SEA
+			elif answer==i: color = UI.RED
+		c.button("answer:"+str(i),Rect2(x,at+i*49,359,42),q[i+1],color,true,16)
+	if answer!=-1:
+		c.label(x,at+126,"That’s right." if answer==q[3] else "Try the other prediction.",16,UI.SEA if answer==q[3] else UI.GOLD,true)
+		c.paragraph(x,at+153,359,q[4],16,UI.PAPER,21)
+	c.label(x,y+471,"Local practice. Your crew’s flight keeps moving.",14,UI.MUTED)
+	c.button("predict",Rect2(x,y+497,359,38),"Back to checklist",UI.FIELD,true,15)
+
+
+func controls(c: UI, state: Dictionary, pilot: bool) -> void:
+	var planner: bool = c.owns_systems()
+	var s: Dictionary = state.vessel
+	var o: Dictionary = s.ops
+	var x := c.size.x-405.0
+	var y := 99.0
+	c.panel(x,y,389,548,"Operations")
+	x += 17
+	if not s.lander.is_empty():
+		var l: Dictionary = s.lander
+		var a := Orbit.metrics(s)
+		var parked := Flight.Lander.orbiter(s,s.time)
+		c.metric(x,y+83,354,"Lander fuel","%.1f kg" % l.fuel)
+		c.metric(x,y+113,354,"Delta-v","%.0f m/s" % Flight.Lander.budget(l))
+		c.metric(x,y+143,354,"Vertical speed","%+.2f m/s" % a.vr)
+		c.metric(x,y+173,354,"Horizontal speed","%.1f m/s" % a.vt)
+		c.metric(x,y+203,354,"Landing gear","Extended" if l.gear else "Stowed")
+		c.metric(x,y+233,354,"Orbiter range","%.2f km" % (Flight.Rendezvous.distance(parked,s)*0.001))
+		c.metric(x,y+263,354,"Surface sample","Secured" if l.sample else "Empty")
+		c.metric(x,y+293,354,"Lunar touchdown","%.2f m/s" % l.touch if l.touch>0 else "Pending")
+		c.paragraph(x,y+348,348,Program.FLIGHTS.land.why,16,UI.PAPER)
+		c.paragraph(x,y+454,348,"P opens the flight checklist. Follow the controls below for each phase of the landing.",14,UI.MUTED)
+		return
+	var allow: bool = state.suits.is_empty() and not s.impacted and s.recovery.phase=="stowed" and s.mode=="manual" and Orbit.stable(s) and state.rate==1 and s.plan.is_empty() and not Flight.Payload.busy(s)
+	c.metric(x,y+82,354,"Ship mass","%.0f kg" % Flight.Vehicle.mass(s,state.stages))
+	c.metric(x,y+109,354,"Passengers","%d / %d" % [o.passengers,2 if "cabin" in o.kits else 0])
+	var cargo: String = Assembly.LOAD_NAMES[o.cargo] if "bay" in o.kits else "No bay"
+	if o.delivered: cargo = "Delivered"
+	if not o.deployed.is_empty(): cargo += "   ·   Deployed"
+	c.metric(x,y+136,354,"Cargo",cargo,UI.SEA)
+	var keys := []
+	if "solar" in o.kits: keys.append(["power","Solar wings out" if o.power else "Extend wings",not o.power])
+	if "radio" in o.kits: keys.append(["link","Radio linked" if o.link else "Connect radio",o.power and not o.link])
+	if "bay" in o.kits:
+		keys.append(["close_bay" if o.open else "open_bay","Close bay" if o.open else "Open bay",o.state in ["","docked"] or (o.state=="capture" and o.target=="kite")])
+		if o.cargo in ["relay","imager"]:
+			if o.deployed.is_empty(): keys.append(["deploy_sat","Release satellite",o.open and o.link])
+			else: keys.append(["signal","Signal received" if o.signal else "Check signal",not o.signal])
+	if s.body==Orbit.HOME and o.state=="":
+		if "port" in o.kits: keys.append(["meet_harbor","Meet Harbor",planner and o.link])
+		if "arm" in o.kits: keys.append(["meet_kite","Find Kite",planner and o.link])
+		if s.training.id=="orbit":
+			keys.append(["entry_lab","Entry chart",true])
+		else:
+			keys.append(["deorbit","Plan deorbit",planner])
+		keys.append(["plan","Plan alignment" if Orbit.metrics(s).inclination>0.04 else "Plan transfer",planner])
+	elif s.body==Orbit.MOON:
+		if "lander" in o.kits and not o.lander_gone: keys.append(["detach","Separate lander",pilot and o.link])
+		keys.append(["plan","Plan return",planner])
+	elif o.state in ["hold","ready","approach","final","capture"]:
+		keys.append(["breakaway","Back away",pilot])
+	for j in range(keys.size()):
+		var row: Array = keys[j]
+		c.button(row[0],Rect2(x+(j%2)*181,y+157+floori(j/2.0)*43,173,36),row[1],UI.FIELD,allow and row[2] and c.allowed_action(row[0]),14)
+	c.line(x,y+337,x+354,y+337)
+	if not o.deployed.is_empty() and s.body==Orbit.HOME:
+		var sat := Flight.Payload.satellite(s)
+		c.metric(x,y+368,354,"Distance","%.1f m" % Flight.Rendezvous.distance(s,sat))
+		c.metric(x,y+396,354,"Satellite inclination","%.1f°" % rad_to_deg(Orbit.metrics(sat).inclination))
+		if o.signal:
+			c.metric(x,y+424,354,"Last signal","%.1f° lat   %.1f° lon" % [o.packet.lat,o.packet.lon],UI.SEA)
+			c.metric(x,y+452,354,"Solar flux","%.1f W/m²" % o.packet.flux)
+			c.label(x,y+503,"The satellite is moving on its own orbit.",14,UI.MUTED)
+	elif o.target!="" and s.body==Orbit.HOME:
+		var target := Flight.Rendezvous.target(o.target,s.time)
+		c.metric(x,y+368,354,"Target",Flight.Rendezvous.TARGETS[o.target][2],UI.SEA)
+		c.metric(x,y+396,354,"Range","%.1f m" % Flight.Rendezvous.distance(s,target))
+		c.metric(x,y+424,354,"Relative speed","%.2f m/s" % Flight.Rendezvous.relative_speed(s,target))
+		c.paragraph(x,y+466,348,"Follow the prompts below. Approach on small jets and let the velocity settle before capture.",15,UI.MUTED)
+	else:
+		var roles := "Engineer runs payloads and plans burns. Pilot flies the approach and fires the engines." if state.assignment!="" and state.crew.size()==2 else "Either seat can operate the payload. The pilot flies the ship."
+		c.paragraph(x,y+375,348,"Use the upper stage in stable orbit at 1×. "+roles,16,UI.PAPER,22)
+		c.paragraph(x,y+486,348,"Fit a radio and solar wings for satellite or station operations. A docking collar lets you visit Harbor.",14,UI.MUTED,19)

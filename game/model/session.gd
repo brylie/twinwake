@@ -1,0 +1,427 @@
+# SPDX-License-Identifier: Apache-2.0
+extends RefCounted
+## The host calls this same boundary for local and remote commands.
+const Archive := preload("res://game/model/archive.gd")
+const Objectives := preload("res://game/model/objectives.gd")
+const Flight := preload("res://game/model/flight.gd")
+const Assembly := preload("res://game/model/assembly.gd")
+const Survey := preload("res://game/model/survey.gd")
+const Program := preload("res://game/model/program.gd")
+
+var crew := [1]
+var pilot := 1
+var design := Assembly.starter()
+var locks := {}
+var phase := "hangar"
+var saved_revision := 0
+var guided := true
+var flight: Flight
+var archive: Archive
+var record_status := ""
+var saved_time := -1.0
+var survey := Survey.new()
+var stored_revision := 0
+var write_delay := 0.0
+var survey_error := ""
+var damaged_chart := false
+var assignment := ""
+var records := {}
+var free_design := {}
+var program_error := ""
+var damaged_program := false
+var scored := false
+
+
+func _init(directory: String = "") -> void:
+	archive = Archive.new(directory)
+	if archive.exists(Archive.PROGRAM):
+		var saved := archive.read(Archive.PROGRAM)
+		if saved.get("format") == Program.FORMAT and Program.valid_records(saved.get("records")):
+			records = saved.records
+		else:
+			program_error = "Damaged program. Awards are in memory only."
+			damaged_program = true
+	if archive.exists(Archive.SURVEY) and not survey.restore(archive.read(Archive.SURVEY)):
+		damaged_chart = true
+		survey_error = "Damaged chart. Exploring in memory only."
+
+
+func flush_survey() -> void:
+	if damaged_chart or archive.root == "" or survey.revision == stored_revision:
+		return
+	survey_error = archive.write(Archive.SURVEY, survey.snapshot())
+	write_delay = 0.75
+	if survey_error == "":
+		stored_revision = survey.revision
+
+
+func connect_survey() -> void:
+	flight.survey = survey
+	survey.last_scan = -INF
+	if flight.radar:
+		survey.scan(flight.s)
+
+
+func snapshot() -> Dictionary:
+	var result := {
+		"assignment":assignment, "records":records, "program_error":program_error,
+		"crew": crew, "pilot": pilot, "design": design, "locks": locks,
+		"phase": phase, "guided": guided, "saved_revision": saved_revision, "saved_time": saved_time,
+		"record_status": record_status, "has_design": archive.exists(Archive.DESIGN),
+		"has_campaign": archive.exists(Archive.COAST), "has_record": archive.exists(Archive.RECORD),
+		"has_finish": archive.exists(Archive.FINISH)
+	}
+	if flight:
+		result.merge({"vessel": flight.s, "stages": flight.stages, "events": flight.events,
+			"rate": flight.rate, "votes": flight.votes, "restriction": flight.restriction(),
+			"last_stop": flight.last_stop, "suits": flight.eva.suits,
+			"greeting":flight.eva.greeting,
+			"panel_at": flight.eva.panel_at, "hull_radius": flight.eva.hull_radius,
+			"eva_reason": flight.eva_reason(), "instruments": flight.instruments, "watch": flight.watch,
+			"radar": flight.radar, "survey": survey.snapshot(), "survey_error": survey_error})
+	var copy := result.duplicate(true)
+	if flight:
+		for who: String in copy.suits:
+			copy.suits[who].merge(flight.eva.telemetry(flight.s.work,who,crew.size()==2))
+			copy.suits[who].distance = flight.eva.distance(who)
+			copy.suits[who].near = flight.eva.near_panel(int(who))
+	return copy
+
+
+func join() -> void:
+	if not 2 in crew:
+		crew.append(2)
+		if flight:
+			Flight.Maintenance.interrupt(flight.s.work)
+			flight.paired_eva = true
+	if flight:
+		flight.normal("Crew joined at 1×.")
+
+
+func leave() -> void:
+	crew.erase(2)
+	release(2)
+	if flight:
+		Flight.Maintenance.interrupt(flight.s.work)
+		flight.paired_eva = false
+		flight.eva.board(2)
+		if flight.eva.suits.is_empty() and flight.s.panel=="fixed":
+			flight.mark("boarded")
+		flight.normal("Crew changed. Back at 1×.")
+		if pilot == 2 and (flight.s.mode == "spool" or (flight.s.mode == "manual" and flight.s.throttle > 0)):
+			flight.control({"op":"cut"})
+	pilot = 1
+
+
+func release(player: int) -> void:
+	for key: String in locks.keys():
+		if locks[key] == player:
+			locks.erase(key)
+
+
+func select_flight(player: int, id: Variant) -> String:
+	if player != 1:
+		return "The host chooses the shared mission."
+	if 2 in locks.values():
+		return "Ask your crewmate to release their part first."
+	if not id is String or (id != "" and not Program.available(id,records)):
+		return "Earn the prerequisite flights first."
+	if id == "" and assignment == "":
+		return ""
+	if assignment == "":
+		free_design = design.duplicate(true)
+	var next := Program.blueprint(id,design.next_id)
+	if id == "" and not free_design.is_empty():
+		next = free_design
+		next.next_id = maxi(next.next_id,design.next_id)
+		free_design = {}
+	next.revision = design.revision+1
+	design = next
+	assignment = id
+	locks.clear()
+	guided = true
+	saved_revision = 0
+	return ""
+
+
+func award() -> void:
+	if scored or assignment == "" or not Program.passed(flight.s,flight.events):
+		return
+	scored = true
+	records[assignment] = Program.result(flight.s)
+	if not damaged_program and archive.root != "":
+		program_error = archive.write(Archive.PROGRAM,{"format":Program.FORMAT,"records":records})
+
+
+func command(player: int, cmd: Dictionary) -> String:
+	if not player in crew or not cmd.get("op") is String:
+		return "Unknown player or command."
+	if cmd.op == "pass":
+		if player != pilot or crew.size() < 2:
+			return "Only the pilot can hand over to a crewmate."
+		if flight:
+			flight.normal("Pilot changed.")
+		pilot = 3 - pilot
+		return ""
+	if phase == "hangar":
+		if cmd.op == "assignment":
+			return select_flight(player,cmd.get("id"))
+		if cmd.op == "assist":
+			if player != pilot or not cmd.get("enabled") is bool:
+				return "Only the pilot can set ascent assist."
+			guided = cmd.enabled
+			return ""
+		if cmd.op in ["empty", "starter"]:
+			if player != 1:
+				return "Only the host can replace the whole rocket."
+			if 2 in locks.values():
+				return "Ask your crewmate to release their part first."
+			if assignment != "" and cmd.op == "starter":
+				return select_flight(player,assignment)
+			locks.clear()
+			var revision: int = design.revision + 1
+			var next_id: int = design.next_id
+			design = Assembly.empty(next_id) if cmd.op == "empty" else Assembly.starter(true, next_id)
+			design.revision = revision
+			return ""
+		if cmd.op in ["load_design", "resume", "record", "finish"]:
+			if player != 1:
+				return "Only the host can restore a save."
+			if 2 in locks.values():
+				return "Ask your crewmate to release their part first."
+			return restore(cmd.op)
+		if cmd.op == "save_design":
+			var error := archive.write(Archive.DESIGN, design)
+			if error.is_empty():
+				saved_revision = design.revision
+			return error
+		if cmd.op == "launch":
+			if player != pilot:
+				return "Only the pilot can launch."
+			if not cmd.get("guided") is bool or cmd.get("revision") != design.revision:
+				return "Check the latest design before launch."
+			var issue := Assembly.check(design)
+			if issue == "":
+				issue = Program.preflight(assignment,design,records)
+			if assignment in Program.SUBORBITAL+["orbit"] and not cmd.guided:
+				return "Use ascent assist for the first four training flights."
+			if issue != "":
+				return issue
+			locks.clear()
+			guided = cmd.guided
+			flight = Flight.new(design,guided,assignment)
+			if crew.size()==2 and assignment in Program.SUBORBITAL:
+				flight.s.recovery.auto = false
+			scored = false
+			connect_survey()
+			saved_time = -1.0
+			record_status = ""
+			phase = "flight"
+			return ""
+		return edit(player, cmd)
+	var systems: bool = crew.size()==2 and assignment!="" and cmd.op in Program.SYSTEMS
+	if systems and player==pilot:
+		return "Your flight engineer runs that control. Pass the pilot seat in the menu to switch jobs."
+	if cmd.op == "save":
+		flush_survey()
+		var error := archive.save_flight(Archive.COAST, design, flight)
+		if error.is_empty():
+			saved_time = flight.s.time
+		return error
+	if cmd.op == "sample":
+		return flight.sample()
+	if cmd.op in Program.SLIDE:
+		return flight.control(cmd)
+	if cmd.op in ["gear","sample_rock"] and not flight.s.lander.is_empty():
+		return flight.control(cmd)
+	if cmd.op in Flight.Payload.ACTIONS:
+		return flight.payload(cmd.op)
+	if cmd.op == "beam":
+		return flight.steer_beam(cmd.get("value"))
+	if cmd.op in ["pin", "unpin"]:
+		var error := survey.edit_pin(player, cmd.get("id"), cmd.op == "pin")
+		if error.is_empty():
+			if cmd.op == "pin" and flight.radar and Survey.available(flight.s):
+				flight.mark("site")
+			flush_survey()
+		return error
+	if cmd.op == "observe":
+		return flight.observe(cmd.get("kind"))
+	if cmd.op in ["eva","board","move","spin","approach","meet","brake"] or cmd.op in Flight.Maintenance.OPS:
+		return flight.spacewalk(player,cmd,crew.size()==2,pilot)
+	if cmd.op == "warp":
+		return flight.vote(player, crew, cmd.get("rate"))
+	if cmd.op == "hangar" and player == 1:
+		flush_survey()
+		flight = null
+		phase = "hangar"
+		return ""
+	if player != pilot and not systems:
+		return "Only the pilot can fly the vessel."
+	return flight.control(cmd)
+
+
+func advance(delta: float) -> void:
+	if flight:
+		flight.advance(delta)
+		write_delay -= delta
+		if write_delay <= 0.0:
+			flush_survey()
+		if (record_status == "" and Objectives.completed(flight.events) == 4
+				and flight.rate == 1 and flight.votes.is_empty() and flight.restriction() == ""):
+			var error := archive.save_flight(Archive.RECORD, design, flight)
+			record_status = "Oru record saved" if error.is_empty() else error
+		if flight.s.recovery.phase == "splash" and not record_status.begins_with("Recovery"):
+			award()
+			var error := archive.save_flight(Archive.FINISH, design, flight)
+			record_status = "Recovery saved" if error.is_empty() else "Recovery save failed"
+
+
+func restore(op: String) -> String:
+	if op == "load_design":
+		var loaded := Assembly.decode(archive.read(Archive.DESIGN))
+		if loaded.is_empty():
+			return "Missing, incompatible or damaged design."
+		assignment = ""
+		free_design = {}
+		design = loaded
+		saved_revision = design.revision
+	else:
+		var slot: String = {"resume": Archive.COAST, "record": Archive.RECORD, "finish": Archive.FINISH}[op]
+		var loaded := archive.restore(slot)
+		if loaded.is_empty():
+			return "Missing, incompatible or damaged flight save."
+		var lesson: String = loaded.flight.s.training.id
+		if lesson != "" and not Program.available(lesson,records):
+			return "Restore the matching flight program first."
+		if lesson != "" and assignment == "":
+			free_design = design.duplicate(true)
+		assignment = lesson
+		scored = op == "finish"
+		design = loaded.design
+		flight = loaded.flight
+		connect_survey()
+		phase = "flight"
+		pilot = 1
+		saved_revision = 0
+		saved_time = flight.s.time if op == "resume" else -1.0
+		record_status = "Oru record loaded" if Objectives.completed(flight.events) >= 4 else ""
+		if op == "finish":
+			record_status = "Recovery loaded"
+	locks.clear()
+	return ""
+
+
+func edit(player: int, cmd: Dictionary) -> String:
+	if assignment != "" and cmd.op in ["insert","attach"] and cmd.get("kind") is String and not Program.allowed(cmd.kind,records):
+		return "That part unlocks on a later mission. Free flight includes all parts."
+	if cmd.op == "release":
+		release(player)
+		return ""
+	if cmd.op == "attach":
+		if not cmd.get("kind") in Assembly.KITS or cmd.get("revision") != design.revision:
+			return "Choose equipment for the current design."
+		var anchor := Assembly.anchor(design.parts, cmd.kind)
+		if anchor < 0:
+			return "Fit the command pod first." if cmd.kind in ["shield","chute","cabin","port"] else "Fit a fuel tank first."
+		if cmd.kind in ["lander","bay"] and not Assembly.kit(design,"lander" if cmd.kind=="bay" else "bay").is_empty():
+			return "The lander and cargo bay share a mount. Remove the fitted one first."
+		if locks.get(str(anchor), player) != player:
+			return "Ask your crewmate to release the mounting point."
+		var added := Assembly.attach(design, cmd.kind)
+		if added < 0:
+			return "Already fitted. Select it to edit."
+		release(player)
+		locks[str(added)] = player
+		return ""
+	if cmd.op == "insert":
+		if not Assembly.whole(cmd.get("revision"), design.revision, design.revision):
+			return "The stack changed. Pick a socket again."
+		if not cmd.get("kind") in Assembly.KINDS or not Assembly.whole(cmd.get("slot"), 0, design.parts.size()):
+			return "Choose a part and an open socket."
+		if design.parts.size() >= Assembly.MAX_PARTS:
+			return "This bay holds up to 12 parts."
+		var slot := int(cmd.slot)
+		if blocked(slot, player) or blocked(slot - 1, player):
+			return "Ask your crewmate to release the adjacent part."
+		var proposed: Array = design.parts.duplicate()
+		proposed.insert(slot, {"id": design.next_id, "kind": cmd.kind})
+		if mount_conflict(proposed, player):
+			return "Ask your crewmate to release the equipment."
+		release(player)
+		locks[str(Assembly.insert(design, slot, cmd.kind))] = player
+		return ""
+	if not Assembly.whole(cmd.get("id"), 1, 2147483647):
+		return "Select a part first."
+	var id := int(cmd.id)
+	var i := Assembly.index_of(design, id)
+	var item := Assembly.lookup(design, id)
+	if item.is_empty():
+		return "That part has already been removed."
+	if cmd.op == "reserve":
+		if locks.get(str(id), player) != player:
+			return "Your crewmate is editing that part."
+		release(player)
+		locks[str(id)] = player
+		return ""
+	if locks.get(str(id)) != player:
+		return "Reserve that part before editing."
+	match cmd.op:
+		"load_bay":
+			if item.kind != "bay" or cmd.get("payload") not in Assembly.PAYLOADS:
+				return "Choose a listed cargo for the bay."
+			item.payload = cmd.payload
+			design.revision += 1
+			return ""
+		"finish_part":
+			if item.kind not in Assembly.PAINTABLE or cmd.get("finish") not in Assembly.FINISHES:
+				return "Choose one of the listed finishes."
+			item.finish = cmd.finish
+			design.revision += 1
+			return ""
+		"resize":
+			if item.kind not in ["tank", "radial"] or not Assembly.dimensions_ok(cmd.get("length"), cmd.get("diameter")):
+				return "Tank dimensions outside the permitted range."
+			if assignment != "":
+				var cap := Program.limits(records)
+				if cmd.length>cap.x+0.001 or cmd.diameter>cap.y+0.001:
+					return "Program limit is %.1f m long and %.1f m wide." % [cap.x,cap.y]
+			item.length = roundf(cmd.length * 10.0) / 10.0
+			item.diameter = roundf(cmd.diameter * 10.0) / 10.0
+			design.revision += 1
+			return ""
+		"delete":
+			if i < 0:
+				if locks.get(str(Assembly.anchor(design.parts, item.kind)), player) != player:
+					return "Ask your crewmate to release the mounting point."
+				release(player)
+				design.kits.erase(item)
+				Assembly.reconnect(design)
+				return ""
+			if blocked(i - 1, player) or blocked(i + 1, player):
+				return "Ask your crewmate to release the adjacent part."
+			var proposed: Array = design.parts.duplicate()
+			proposed.remove_at(i)
+			if mount_conflict(proposed, player):
+				return "Detach the mounted equipment or release its reservation first."
+			release(player)
+			design.parts.remove_at(i)
+			Assembly.reconnect(design)
+			return ""
+	return "Unknown edit."
+
+
+func mount_conflict(proposed: Array, player: int) -> bool:
+	for item: Dictionary in design.kits:
+		var next := Assembly.anchor(proposed, item.kind)
+		var old := Assembly.anchor(design.parts, item.kind)
+		if next < 0 or (old != next and (locks.get(str(item.id), player) != player
+				or locks.get(str(old), player) != player or locks.get(str(next), player) != player)):
+			return true
+	return false
+
+
+func blocked(i: int, player: int) -> bool:
+	if i < 0 or i >= design.parts.size():
+		return false
+	return locks.get(str(design.parts[i].id), player) != player

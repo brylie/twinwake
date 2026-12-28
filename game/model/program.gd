@@ -1,0 +1,318 @@
+# SPDX-License-Identifier: Apache-2.0
+extends RefCounted
+## One program belongs to the host. A flight is evaluated only from its own
+## telemetry and event log. An older success never ticks a new flight's boxes.
+const Assembly := preload("res://game/model/assembly.gd")
+const Orbit := preload("res://game/model/orbit.gd")
+const Payload := preload("res://game/model/payload.gd")
+## In paired lessons, one seat programs maneuvers and runs equipment.
+## The other actually flies, including arming or cancelling any plan.
+const SLIDE := preload("res://game/model/rendezvous.gd").SIDE
+const SYSTEMS := ["course","queue","trial","deploy","auto_chutes","plan","deorbit","rendezvous",
+	"meet_harbor","meet_kite","dock","gear","sample_rock","plot_join","beam"]+Payload.ACTIONS+SLIDE
+const FORMAT := 1
+const TRIAL_LIMIT := 60
+const SUBORBITAL := ["hop", "edge", "arc"]
+const STATION := ["station", "supply", "rescue"]
+const LUNAR := ["oru", "land"]
+const POLAR := ["polar", "imager"]
+const PAYLOAD := {"relay":"relay", "imager":"imager", "supply":"food"}
+const FLIGHTS := {
+	"hop":{
+		"name":"First splash", "needs":[], "award":"Longer tanks and heat shield",
+		"goal":"Launch straight up. Bring the capsule back under two sets of parachutes.",
+		"why":"At the highest point you stop climbing for just an instant. Gravity is still pulling you down.",
+		"crew":"Pilot releases the pod on descent. Engineer opens the drogue and then the main chutes.",
+		"parts":["chute"], "steps":["liftoff","hop_alt","capsule","drogue","mains","safe"]},
+	"edge":{
+		"name":"Edge of space", "needs":["hop"], "award":"Wide tanks and downrange guidance",
+		"goal":"Increase the fuel budget. Cross the top of the atmosphere and return.",
+		"why":"Delta-v measures how much speed the engines can add. Gravity and drag use part of that budget on the way up.",
+		"crew":"Engineer lengthens the tank and deploys chutes. Pilot times pod separation after the climb.",
+		"parts":["chute","shield"], "steps":["liftoff","clear_air","entry","capsule","safe"]},
+	"arc":{
+		"name":"Across the bay", "needs":["edge"], "award":"Inline staging and orbit guidance",
+		"goal":"Call the turn during ascent and recover at least 10 km away from the pad.",
+		"why":"Sideways speed keeps carrying you east while gravity bends the flight path down. With enough speed you would miss the ground.",
+		"crew":"Pilot times the turn to clear 10 km. Engineer handles both stages of the parachutes.",
+		"parts":["chute","shield"], "steps":["liftoff","tip","clear_air","capsule","downrange","safe"]},
+	"orbit":{
+		"name":"Close the orbit", "needs":["arc"], "award":"Boosters, instruments and payloads",
+		"goal":"Queue a prograde burn at the high point. Orbit Ardin, then slow down for entry.",
+		"why":"A prograde burn raises the far side of the orbit. A retrograde burn lowers it. Watch the low point cross the atmosphere line.",
+		"crew":"Engineer queues circularization and sets the entry speed change in M. Pilot turns retrograde and arms the burn.",
+		"parts":["chute","shield"], "steps":["liftoff","queue","home_orbit","retro","entry_plot","deorbit_burn","capsule","safe"]},
+	"polar":{
+		"name":"Pole to pole", "needs":["orbit"], "award":"Polar survey qualification",
+		"goal":"Launch north, map a polar pass and mark a site to revisit.",
+		"why":"Inclination limits how far north or south you can see. A 90° track crosses both poles without a costly plane change.",
+		"crew":"Engineer sets the course and radar in G. Pilot flies the launch and picks a site to revisit.",
+		"parts":["chute","shield","mapper"], "steps":["polar_orbit","high_latitude","beam","site","deorbit_burn","safe"]},
+	"relay":{
+		"name":"First signal", "needs":["orbit"], "award":"Docking collar and cargo arm",
+		"goal":"Carry Kite into low orbit. Power up, deploy the relay and check its signal.",
+		"why":"The satellite inherits the ship’s orbital velocity. A gentle push gives it clearance without throwing away that speed.",
+		"crew":"Run the payload controls. Wait for separation before testing the radio.",
+		"parts":["chute","shield","radio","solar","bay"], "steps":["home_orbit","power","link","bay_open","relay","signal","safe"]},
+	"eva":{
+		"name":"Outside the hatch", "needs":["orbit"], "award":"Orbital repair qualification",
+		"goal":"Deploy the wings. Repair a solar hinge and recover the first gravity reading.",
+		"why":"With no air to slow you down, a short jet pulse keeps you drifting. Brake with an opposite pulse before you reach the hull.",
+		"crew":"The operator balances the wing motor at the pod. The technician fits a crank, turns it as the load eases and takes it away.",
+		"parts":["chute","shield","gravity","solar"], "steps":["home_orbit","power","walk","inspection","brace","fasten","clear_tool","repair","boarded","safe"]},
+	"imager":{
+		"name":"Eyes on Ardin", "needs":["polar","relay"], "award":"Observation satellite in service",
+		"goal":"Deploy Tern in a polar orbit and receive its first observation.",
+		"why":"A northbound pass views latitudes an equatorial relay cannot reach. Plan the orbit before you choose a payload.",
+		"crew":"Run the radio check. Compare Tern’s subpoint to your radar track.",
+		"parts":["chute","shield","radio","solar","bay","mapper"], "steps":["polar_orbit","power","link","imager","signal","safe"]},
+	"station":{
+		"name":"Meet Harbor", "needs":["relay"], "award":"Station visits and rescue seats",
+		"goal":"Meet Harbor station, match velocity, dock and depart safely.",
+		"why":"Lower orbits take less time. Start below Harbor to catch up, raise your far point, then match speed before closing the last metres.",
+		"crew":"The pilot sets closing speed. The engineer steers up, down and sideways, brakes on the port axis and locks the collars.",
+		"parts":["chute","shield","radio","solar","port"], "steps":["home_orbit","link","rendezvous_burn","matched","aligned_port","soft_capture","dock","depart","safe"]},
+	"service":{
+		"name":"Repair Kite", "needs":["eva","relay"], "award":"Satellite service qualification",
+		"goal":"Catch the drifting relay. Secure it with the arm and repair its antenna on EVA.",
+		"why":"Two craft can share the same altitude and still collide at speed. Cancel their relative velocity before reaching with the arm.",
+		"crew":"The operator moves Kite into reach and locks the arm. The technician routes the loose antenna lead with pliers and points the dish.",
+		"parts":["chute","shield","radio","solar","bay","arm"], "steps":["link","matched","bay_open","grapple","inspection","brace","clip","fasten","clear_tool","repair","release_sat","safe"]},
+	"supply":{
+		"name":"Supply run", "needs":["station"], "award":"Standby rescue assignment",
+		"goal":"Dock a loaded ship and transfer food or medical supplies to Harbor.",
+		"why":"Cargo adds mass and reduces delta-v. After unloading, the same engine can change your speed more quickly.",
+		"crew":"Open the bay after docking. Operate the arm and verify the mass change.",
+		"parts":["chute","shield","radio","solar","port","bay","arm"], "steps":["link","matched","dock","bay_open","unload","depart","safe"]},
+	"rescue":{
+		"name":"Lifeboat", "needs":["supply"], "award":"Four-seat recovery qualification",
+		"goal":"Harbor’s ferry has failed. Bring its two stranded crew home in spare seats.",
+		"why":"A heavier pod needs more room to slow down. Check the extra seats, the shield and the parachutes before lift-off.",
+		"crew":"Pilot approaches and undocks. Engineer locks the collars and boards the stranded crew.",
+		"parts":["chute","shield","radio","solar","port","cabin"], "steps":["matched","dock","rescue","depart","capsule","safe"]},
+	"oru":{
+		"name":"Around Oru", "needs":["eva"], "award":"Oru lander",
+		"goal":"Time a transfer, brake into lunar orbit and bring the crew back to Ardin.",
+		"why":"Aim for where the moon will be. At closest approach, braking turns a flyby into a bound orbit. Escaping Oru takes a separate burn.",
+		"crew":"Engineer plots each transfer and capture. Pilot reviews and arms each burn. Both vote on warp.",
+		"parts":["chute","shield","gravity","light"], "steps":["home_orbit","transfer_burn","encounter","capture_burn","lunar_orbit","return_burn","return","safe"]},
+	"land":{
+		"name":"Oru and back", "needs":["oru","station"], "award":"Lunar expedition complete",
+		"goal":"Leave the orbiter above Oru, land, collect a sample and fly back to dock. Return to Ardin.",
+		"why":"Oru has no air. Burn against orbital motion first, then control vertical speed with thrust. Save fuel to reach the waiting orbiter.",
+		"crew":"Engineer deploys legs, takes a sample and plans reunion. Pilot flies both ships and docks.",
+		"parts":["chute","shield","radio","solar","port","lander"], "steps":["lunar_orbit","detach","landed","sample_rock","ascend","rejoin","return_burn","safe"]},
+}
+# Each item pairs an observable success condition with the physical reason.
+const STEPS := {
+	"liftoff":["Clear the launch pad","Thrust must exceed weight. The clamps release after engine pressure builds."],
+	"hop_alt":["Climb above 1.5 km","The engine cuts early. Momentum carries you to the top of the arc."],
+	"capsule":["Separate the capsule","Wait for descent. Leave the engine behind so the shield faces the airflow."],
+	"drogue":["Open the drogue","The small canopy steadies the capsule before the big ones take the load."],
+	"mains":["Inflate the main chutes","Below 1,300 m and 155 m/s, more area gives more drag and a gentler landing."],
+	"safe":["Recover at 12 m/s or less","The crew must survive the return. Check touchdown speed in the debrief."],
+	"clear_air":["Pass 6.5 km","Above this line the simulation stops applying air drag."],
+	"entry":["Cross back into the air","The shield loses material as the air takes energy away from the capsule."],
+	"tip":["Begin the eastward turn","Tip while climbing to spend some thrust on horizontal speed."],
+	"downrange":["Recover 10 km downrange","Distance is measured along Ardin’s surface from the launch pad."],
+	"queue":["Queue circularization","During the coast, authorize a prograde burn near the highest point."],
+	"home_orbit":["Establish Ardin orbit","The lowest point must stay above 8 km after the engine stops."],
+	"retro":["Turn retrograde","Turn against the direction of travel. Turning alone cannot change an orbit."],
+	"entry_plot":["Set the entry burn in M","Try −5 m/s steps toward a low point near −2 km. The projected path ignores drag. Send the plan when the pilot is facing backward."],
+	"deorbit_burn":["Lower the far side","Plan and arm a short retrograde burn. Drag takes over below 6.5 km."],
+	"polar_orbit":["Enter a polar orbit","On the pad choose 90° north. Check inclination after cutoff."],
+	"high_latitude":["Scan above 70° latitude","Coast toward a pole. The radar records a strip beneath the ship."],
+	"beam":["Aim the radar off track","In G choose left or right. An angled beam maps a neighbouring strip."],
+	"site":["Mark a surveyed site","Click revealed terrain in G and save a pin visible to both players."],
+	"power":["Extend the solar wings","Unfold the cells in orbit. The bus can retain power through an eclipse."],
+	"link":["Connect the radio","A working link lets the crew command a payload or request an approach."],
+	"bay_open":["Open the cargo bay","Open the doors only after the atmosphere and the lower stages are clear."],
+	"relay":["Deploy Kite","Release the relay gently so its path stays above the atmosphere."],
+	"imager":["Deploy Tern","Release the camera in a polar orbit for coverage at high latitudes."],
+	"signal":["Confirm the downlink","Wait for separation. A radio reply verifies that the satellite is operating."],
+	"walk":["Leave the capsule","V opens the hatch in a steady orbit. Use small bursts of suit thrust."],
+	"inspection":["Inspect the damage","Hover over the damaged part and click to inspect. The operator uses backup power to isolate it."],
+	"brace":["Steady the mechanism","Move the white dot into the teal mark and let go. Let the motor stop before engaging the support."],
+	"clip":["Route the antenna lead","Use the pliers to guide the plug through the cable clip. This keeps pulling forces off the connector."],
+	"fasten":["Seat the connection","Turn the crank while the operator follows the load. On Kite, seat the plug once the arm locks."],
+	"clear_tool":["Stow the tool","Remove your hand tool before restoring power or moving any part."],
+	"repair":["Test the circuit","At the pod, test the repair. On Kite, wait for the technician to aim the dish at the beacon."],
+	"science":["Obtain a gravity reading","The power test activates the sensor. Compare gravity here with 4 m/s² on the pad."],
+	"boarded":["Bring everyone aboard","Return to the hatch before firing an engine or accelerating time."],
+	"rendezvous_burn":["Fly the intercept","The target keeps moving. Time the burn so both craft arrive together."],
+	"matched":["Match orbital velocity","Cancel the remaining speed difference before closing the gap."],
+	"aligned_port":["Line up both axes","Use the arrow jets to move the white dot. Brake when the gold stop marker enters the green ring."],
+	"soft_capture":["Make soft contact","The last 9 m are hand flown. Slow to 0.10 m/s before contact so the spring ring can absorb your motion."],
+	"dock":["Lock the collars","Let the ring settle, then engage the clamps. The seal holds after the rings pull together."],
+	"depart":["Undock and clear Harbor","Wait for the station to drift clear before using the main engine."],
+	"grapple":["Secure Kite with the arm","Open the bay. Catch the relay only at low relative speed, then bring it within reach."],
+	"release_sat":["Release the repaired relay","Check that both astronauts are inside before swinging the arm away."],
+	"unload":["Transfer supplies","The arm lifts the pallet onto Harbor’s supply rail. Check the lighter ship’s mass."],
+	"rescue":["Board the two survivors","Rescue seats carry two additional passengers through atmospheric entry."],
+	"transfer_burn":["Depart for Oru","Use the predicted encounter to choose the burn time. Both seats agree to warp."],
+	"encounter":["Enter Oru’s gravity","The reference frame changes. Read height and speed relative to Oru."],
+	"capture_burn":["Brake at closest approach","Slowing down near the low point lowers the far side inside Oru’s gravity."],
+	"lunar_orbit":["Orbit Oru safely","Check the lowest point is above 2 km. Save a checkpoint before descending."],
+	"return_burn":["Escape toward Ardin","Time the burn to leave Oru moving against its motion around Ardin."],
+	"return":["Reach Ardin again","Release the capsule before entry. The heat shield absorbs the energy."],
+	"detach":["Separate the lander","Keep the return ship in a safe orbit while the lander descends."],
+	"landed":["Touch down on Oru","Brake sideways first. Reduce the descent rate before the feet reach the surface."],
+	"sample_rock":["Collect a surface sample","With the lander still, secure a rock for the return flight."],
+	"ascend":["Lift off to rendezvous","Time launch to meet the orbiting ship. Climb and rebuild sideways speed."],
+	"rejoin":["Dock with the orbiter","Match velocity before docking. Transfer the sample and leave the lander behind."],
+}
+
+
+static func number(id: String) -> String:
+	return "%02d" % (FLIGHTS.keys().find(id)+1)
+
+
+static func available(id: String, records: Dictionary) -> bool:
+	if id not in FLIGHTS:
+		return false
+	for prior: String in FLIGHTS[id].needs:
+		if prior not in records:
+			return false
+	return true
+
+
+static func next_flight(records: Dictionary) -> String:
+	for id: String in FLIGHTS:
+		if id not in records and available(id,records):
+			return id
+	return "land"
+
+
+static func allowed(kind: String, records: Dictionary) -> bool:
+	match kind:
+		"shield": return "hop" in records
+		"decoupler": return "arc" in records
+		"chute": return true
+		"arm", "port": return "relay" in records
+		"cabin": return "station" in records
+		"lander": return "oru" in records
+	return kind in Assembly.KINDS or "orbit" in records
+
+
+static func limits(records: Dictionary) -> Vector2:
+	if "orbit" in records:
+		return Vector2(Assembly.MAX_LENGTH,Assembly.MAX_DIAMETER)
+	if "arc" in records:
+		return Vector2(4,2)
+	if "edge" in records:
+		return Vector2(3,1.8)
+	return Vector2(2 if "hop" in records else 1,1.2)
+
+
+static func blueprint(id: String, first_id: int) -> Dictionary:
+	if id == "":
+		return Assembly.starter(true,first_id)
+	var d := Assembly.empty(first_id)
+	var stack := ["nose","command","tank","engine"]
+	if id not in SUBORBITAL:
+		stack.append_array(["decoupler","tank","engine"])
+	for kind: String in stack:
+		Assembly.insert(d,d.parts.size(),kind)
+	if id in ["hop","edge"]:
+		d.parts[2].length = 1.0
+		d.parts[2].diameter = 1.2
+	elif id == "arc":
+		d.parts[2].length = 2.0
+	else:
+		d.parts[5].length = 3.8
+		d.parts[5].diameter = 2.0
+		if id != "orbit":
+			Assembly.attach(d,"radial")
+	var omit: String = {"hop":"chute","edge":"shield","polar":"mapper","relay":"bay",
+		"eva":"gravity","station":"port","service":"arm","rescue":"cabin","land":"lander"}.get(id,"")
+	for kind: String in FLIGHTS[id].parts:
+		if kind != omit:
+			Assembly.attach(d,kind)
+	return d
+
+
+static func preflight(id: String, design: Dictionary, records: Dictionary) -> String:
+	if id == "":
+		return ""
+	if not available(id,records):
+		return "Complete the earlier missions first."
+	var size := limits(records)
+	for part: Dictionary in design.parts+design.kits:
+		if not allowed(part.kind,records):
+			return Assembly.NAMES[part.kind]+" is locked in this program."
+		if part.kind in ["radial","tank"] and (part.length>size.x or part.diameter>size.y):
+			return "Use tanks up to %.1f × %.1f m in this program." % [size.x,size.y]
+	for kind: String in FLIGHTS[id].parts:
+		if Assembly.kit(design,kind).is_empty():
+			return "Fit " + Assembly.NAMES[kind] + (" in Modules." if kind in Assembly.MODULES else " in Equipment.")
+	var cargo: String = Assembly.kit(design,"bay").get("payload","empty")
+	if id=="service" and cargo!="empty":
+		return "Leave the bay empty so the arm can reach Kite."
+	if id == "supply":
+		if cargo not in ["food","medical"]:
+			return "Select Cargo bay and load food or medical kits."
+	elif id in PAYLOAD and cargo != PAYLOAD[id]:
+		return "Select Cargo bay and load " + Assembly.LOAD_NAMES[PAYLOAD[id]] + "."
+	if id == "edge" and Assembly.ideal_delta_v(design) < 1000:
+		return "Lengthen the fuel tank to reach 1,000 m/s of delta-v."
+	if id in SUBORBITAL and Assembly.stages(design).size() != 1:
+		return "Use one engine and no staging for this practice flight."
+	return ""
+
+
+static func initial(id: String = "") -> Dictionary:
+	return {"id":id, "peak":0.0, "range":0.0, "turn":false, "insert":false,"trial":0}
+
+
+static func marks(events: Array, s: Dictionary) -> Dictionary:
+	var done := {}
+	for event: Dictionary in events:
+		done[event.id] = true
+	# Moving off station or a disconnection also withdraws a fitted tool.
+	if s.work.packed: done.clear_tool = true
+	if s.recovery.phase == "splash" and not s.impacted:
+		done.safe = true
+		if s.training.range >= 10000:
+			done.downrange = true
+	return done
+
+
+static func remaining(s: Dictionary, events: Array) -> Array:
+	var id: String = s.training.id
+	if id == "":
+		return []
+	var done := marks(events,s)
+	return FLIGHTS[id].steps.filter(func(step: String) -> bool: return step not in done)
+
+
+static func passed(s: Dictionary, events: Array) -> bool:
+	return s.training.id != "" and s.recovery.phase == "splash" and remaining(s,events).is_empty()
+
+
+static func result(s: Dictionary) -> Dictionary:
+	return {"time":s.time,"revision":s.revision,"speed":s.recovery.speed,
+		"peak":s.training.peak,"range":s.training.range}
+
+
+static func valid_records(records: Variant) -> bool:
+	if not records is Dictionary or records.size()>FLIGHTS.size():
+		return false
+	for id: Variant in records:
+		if not id is String or not available(id,records):
+			return false
+		var r: Variant = records[id]
+		if not r is Dictionary or not Assembly.whole(r.get("revision"),1,2147483647):
+			return false
+		for k: String in ["time","peak","range","speed"]:
+			if not Assembly.number(r.get(k),0.0,1e12):
+				return false
+		if r.speed>12.0 or r.range>PI*Orbit.R+0.001:
+			return false
+	return true
+
+
+static func valid_training(t: Variant) -> bool:
+	if not t is Dictionary or (t.get("id")!="" and t.get("id") not in FLIGHTS):
+		return false
+	var limit := TRIAL_LIMIT if t.id=="orbit" else 0
+	return Assembly.whole(t.get("trial"),-limit,limit) and t.get("turn") is bool and t.get("insert") is bool and Assembly.number(t.get("peak"),0,1e14) and Assembly.number(t.get("range"),0,PI*Orbit.R+0.001)

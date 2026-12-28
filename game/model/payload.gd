@@ -1,0 +1,242 @@
+# SPDX-License-Identifier: Apache-2.0
+extends RefCounted
+## Equipment and payload ownership follow the current vehicle. Cargo,
+## people and the detachable lander change the mass used by the integrator.
+const Assembly := preload("res://game/model/assembly.gd")
+const Orbit := preload("res://game/model/orbit.gd")
+const Objectives := preload("res://game/model/objectives.gd")
+const Solar := preload("res://game/model/solar.gd")
+const Maintenance := preload("res://game/model/maintenance.gd")
+const PASSENGER_KG := 80.0
+const DOOR_TIME := 1.75
+const WING_TIME := 2.4
+const Arm := preload("res://game/model/manipulator.gd")
+const ARM_TIME := Arm.TIME
+const ACTIONS := ["power","link","open_bay","close_bay","deploy_sat","signal",
+	"unload","rescue","grapple","release_sat"]
+const STATES := ["","hold","approach","ready","final","capture","locking","docked","releasing","grappled","backing"]
+
+
+static func initial(d: Dictionary) -> Dictionary:
+	var kits := []
+	for part: Dictionary in d.kits:
+		if part.kind in Assembly.MODULES:
+			kits.append(part.kind)
+	return {"kits":kits,"cargo":Assembly.kit(d,"bay").get("payload","empty"),
+		"power":false,"link":false,"open":false,"deployed":{},"signal":false,"packet":{},
+		"wing_at":-1.0,"door_at":-1.0,"arm_at":-1.0,"operation":"","delivered":false,
+		"passengers":0,"target":"","state":"","gap":0.0,"closing":0.0,"lander_gone":false,
+		"level":0.0,"slide":0.0,"demand":0.0,"centering":false,"translation":0.0,
+		"cross":0.0,"drift":0.0,"lateral":0.0,"jet_side":0.0,"jet_ahead":0.0,
+		"pace":0,"coupled_at":-1.0,"recheck":""}
+
+
+static func mass_change(o: Dictionary) -> float:
+	var difference: float = PASSENGER_KG*o.passengers
+	if o.delivered or not o.deployed.is_empty():
+		difference -= Assembly.LOAD_MASS[o.cargo]
+	if o.lander_gone:
+		difference -= Assembly.KIT_MASS.lander
+	return difference
+
+
+static func busy(s: Dictionary) -> bool:
+	return s.ops.operation!="" or (s.ops.door_at>=0.0 and s.time-s.ops.door_at<DOOR_TIME) or (s.ops.wing_at>=0.0 and s.time-s.ops.wing_at<WING_TIME)
+
+
+static func satellite(s: Dictionary) -> Dictionary:
+	var sat: Dictionary = s.ops.deployed
+	return Orbit.after(sat,s.time-sat.time) if not sat.is_empty() else {}
+
+
+static func command(s: Dictionary, events: Array, op: String) -> String:
+	var o: Dictionary = s.ops
+	if busy(s):
+		return "Wait for the mechanism to finish moving."
+	match op:
+		"power":
+			if "solar" not in o.kits or o.power:
+				return "Fit folded solar wings first."
+			o.power = true
+			o.wing_at = s.time
+			Objectives.record(events,s,"power","Solar wings extended")
+		"link":
+			if "radio" not in o.kits or o.link:
+				return "A stowed antenna is required."
+			if not o.power:
+				return "Extend the solar wings to power the radio."
+			o.link = true
+			Objectives.record(events,s,"link","Radio connected")
+		"open_bay","close_bay":
+			var opening := op == "open_bay"
+			if "bay" not in o.kits or o.open == opening:
+				return "Check the cargo doors."
+			if o.state=="grappled":
+				return "Release Kite and stow the arm before closing the doors."
+			if opening and o.state!="" and not (o.state=="docked" or (o.state=="capture" and o.target=="kite")):
+				return "Wait for contact before opening the doors."
+			o.open = opening
+			o.door_at = s.time
+			if opening:
+				Objectives.record(events,s,"bay_open","Cargo bay open")
+		"deploy_sat":
+			if not o.open or not o.link or o.cargo not in ["relay","imager"] or not o.deployed.is_empty():
+				return "Power the link and open a loaded satellite bay."
+			if o.state!="" or s.body != Orbit.HOME:
+				return "Deploy clear of other craft in Ardin orbit."
+			if o.cargo=="imager" and absf(Orbit.metrics(s).inclination-PI/2.0)>0.02:
+				return "Tern needs a polar orbit."
+			var sat := Orbit.after(s,0)
+			# A spring ejects the payload out the back of the service bay,
+			# perpendicular to the orbit. Keep its own position and velocity.
+			var launch := {"x":s.y*s.vz-s.z*s.vy,"y":s.z*s.vx-s.x*s.vz,"z":s.x*s.vy-s.y*s.vx}
+			var momentum := Orbit.norm(launch.x,launch.y,launch.z)
+			for k: String in ["x","y","z"]:
+				sat[k] += launch[k]/momentum*1.3
+				sat["v"+k] += launch[k]/momentum*0.64
+			if not Orbit.stable(sat):
+				return "Move to a higher orbit for safe payload clearance."
+			o.deployed = sat
+			Objectives.record(events,s,o.cargo,Assembly.LOAD_NAMES[o.cargo]+" deployed")
+		"signal":
+			if not o.link or o.deployed.is_empty() or o.signal or s.body!=Orbit.HOME:
+				return "Deploy a satellite above Ardin before requesting a downlink."
+			var sat := satellite(s)
+			var range_m := Orbit.norm(sat.x-s.x,sat.y-s.y,sat.z-s.z)
+			if range_m<3.0:
+				return "Let the satellite drift at least 3 m clear."
+			var horizon := acos(Orbit.R/Orbit.distance(s))+acos(Orbit.R/Orbit.distance(sat))
+			if (s.x*sat.x+s.y*sat.y+s.z*sat.z)/(Orbit.distance(s)*Orbit.distance(sat)) < cos(horizon):
+				return "Ardin blocks the link. Wait for another pass."
+			o.signal = true
+			o.packet = {"time":s.time,"range":range_m,"lat":rad_to_deg(asin(sat.z/Orbit.distance(sat))),
+				"lon":rad_to_deg(atan2(sat.y,sat.x)),"flux":Solar.star(sat).flux}
+			Objectives.record(events,s,"signal","Downlink received from "+Assembly.LOAD_NAMES[o.cargo])
+		"unload":
+			if o.state!="docked" or o.target!="harbor" or not o.open or o.delivered or "arm" not in o.kits or o.cargo not in ["food","medical"]:
+				return "Dock with Harbor and open a supply bay with a cargo arm."
+			o.operation = "unload"
+			o.arm_at = s.time
+		"rescue":
+			if o.state!="docked" or o.target!="harbor" or "cabin" not in o.kits or o.passengers!=0:
+				return "Dock at Harbor with two empty rescue seats."
+			o.passengers = 2
+			Objectives.record(events,s,"rescue","Mira and Teo aboard · four occupied seats")
+		"grapple":
+			if o.state!="capture" or o.target!="kite" or "arm" not in o.kits:
+				return "Match Kite and close to arm range first."
+			if not o.open or (o.cargo!="empty" and not o.delivered and o.deployed.is_empty()):
+				return "Open an empty payload bay before extending the arm."
+			o.operation = "grapple"
+			o.arm_at = s.time
+		"release_sat":
+			if o.state!="grappled" or s.panel!="fixed":
+				return "Repair the antenna before releasing Kite."
+			o.operation = "release_sat"
+			o.arm_at = s.time
+		_:
+			return "Unknown payload command."
+	return ""
+
+
+static func update(s: Dictionary, events: Array) -> void:
+	var o: Dictionary = s.ops
+	if o.operation=="" or s.time-o.arm_at<ARM_TIME:
+		return
+	match o.operation:
+		"unload":
+			o.delivered = true
+			Objectives.record(events,s,"unload",Assembly.LOAD_NAMES[o.cargo]+" transferred to Harbor")
+		"grapple":
+			o.state = "grappled"
+			s.panel = "loose"
+			s.work = Maintenance.initial()
+			Objectives.record(events,s,"grapple","Kite held clear of the cargo bay")
+		"release_sat":
+			o.state = "backing"
+			o.open = false
+			o.door_at = s.time
+			Objectives.record(events,s,"release_sat","Kite back in service")
+	o.operation = ""
+
+
+static func valid(o: Variant, time: float, d: Dictionary) -> bool:
+	if not o is Dictionary or not o.get("kits") is Array:
+		return false
+	var fitted := initial(d)
+	if o.kits!=fitted.kits or o.get("cargo")!=fitted.cargo:
+		return false
+	if o.get("state") not in STATES or o.get("target") not in ["","harbor","kite"] or o.get("operation") not in ["","unload","grapple","release_sat"]:
+		return false
+	for key: String in ["power","link","open","signal","delivered","lander_gone"]:
+		if not o.get(key) is bool:
+			return false
+	for key: String in ["wing_at","door_at","arm_at"]:
+		if not Assembly.number(o.get(key),-1,time):
+			return false
+	if not Assembly.whole(o.get("passengers"),0,2) or (o.passengers != 0 and ("cabin" not in o.kits or o.passengers!=2)):
+		return false
+	if not Assembly.number(o.get("gap"),0,200) or not Assembly.number(o.get("closing"),-4,4):
+		return false
+	if not o.get("centering") is bool or o.get("recheck") not in ["","fast","aim"]:
+		return false
+	if not Assembly.whole(o.get("pace"),0,2 if o.state=="final" else 3) or not Assembly.number(o.get("coupled_at"),-1,time):
+		return false
+	for field: String in ["jet_side","jet_ahead","translation"]:
+		if not Assembly.number(o.get(field),-1,1): return false
+	for field: String in ["level","cross"]:
+		if not Assembly.number(o.get(field),-5,5): return false
+	for field: String in ["slide","demand","drift","lateral"]:
+		if not Assembly.number(o.get(field),-0.25,0.25): return false
+	if o.target!="harbor" or o.state not in ["approach","hold","ready","final","backing"]:
+		if o.level!=0 or o.slide!=0 or o.demand!=0 or o.centering or o.cross!=0 or o.drift!=0 or o.lateral!=0:
+			return false
+	if o.state in ["locking","docked","releasing"] and (o.target!="harbor" or o.coupled_at<0 or o.gap>0.12):
+		return false
+	if (o.target!="" and not o.link) or (o.state!="" and o.target==""):
+		return false
+	if (o.target=="harbor" and "port" not in o.kits) or (o.target=="kite" and "arm" not in o.kits):
+		return false
+	if o.state=="grappled" and o.target!="kite":
+		return false
+	if o.operation!="" and (o.arm_at<0.0 or "arm" not in o.kits):
+		return false
+	if o.operation=="unload" and (o.state!="docked" or not o.open or o.delivered or o.cargo not in ["food","medical"]):
+		return false
+	if o.operation=="grapple" and (o.state!="capture" or o.target!="kite"):
+		return false
+	if o.operation=="release_sat" and o.state!="grappled":
+		return false
+	if (o.operation=="grapple" or o.state=="grappled") and (not o.open or (o.cargo!="empty" and not o.delivered and o.deployed.is_empty())):
+		return false
+	if o.power!=(o.wing_at>=0.0) or (o.open and o.door_at<0.0):
+		return false
+	if (o.power and "solar" not in o.kits) or (o.link and (not o.power or "radio" not in o.kits)):
+		return false
+	if (o.open and "bay" not in o.kits) or (o.lander_gone and ("lander" not in o.kits or not o.link or "port" not in o.kits)):
+		return false
+	if o.delivered and (o.cargo not in ["food","medical"] or "arm" not in o.kits):
+		return false
+	var sat: Variant = o.get("deployed")
+	if not sat is Dictionary or not o.get("packet") is Dictionary:
+		return false
+	if not sat.is_empty():
+		if sat.get("body")!=Orbit.HOME or o.cargo not in ["relay","imager"] or not o.link:
+			return false
+		if not Assembly.number(sat.get("time"),0,time):
+			return false
+		for k: String in ["x","y","z","vx","vy","vz"]:
+			if not Assembly.number(sat.get(k),-1e7,1e7):
+				return false
+		if Orbit.distance(sat)<Orbit.R or not Orbit.stable(sat):
+			return false
+	if o.signal:
+		if sat.is_empty() or not Assembly.number(o.packet.get("time"),sat.time,time):
+			return false
+		if not Assembly.number(o.packet.get("range"),3.0,1e6) or not Assembly.number(o.packet.get("flux"),0,2000):
+			return false
+		if not Assembly.number(o.packet.get("lat"),-90,90) or not Assembly.number(o.packet.get("lon"),-180,180):
+			return false
+	elif not o.packet.is_empty():
+		return false
+	return true

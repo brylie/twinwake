@@ -1,0 +1,446 @@
+# SPDX-License-Identifier: Apache-2.0
+extends "res://game/ui/surface.gd"
+
+const Studio := preload("res://game/world/studio.gd")
+const Program := preload("res://game/model/program.gd")
+const MissionMap := preload("res://game/ui/program_map.gd")
+const BAY := Rect2(286, 104, 604, 624)
+
+var scene := Studio.new()
+var dragging := false
+var panning := false
+var drag_distance := 0.0
+var confirm := ""
+var confirm_at := 0.0
+var choice := ""
+var selected := {}
+var sockets := {}
+var lessons := MissionMap.new()
+var browsing := false
+var modules := false
+var current := ""
+var fit_once := false
+
+
+func _ready() -> void:
+	super()
+	add_child(scene)
+	scene.setup(Vector2i(BAY.size))
+	current = link.state.assignment
+	if link.show_program:
+		link.show_program = false
+		open_program(true)
+	if current!="":
+		prepare_hangar()
+
+
+func open_program(next: bool = false) -> void:
+	browsing = true
+	dragging = false
+	focus_id = ""
+	lessons.open(link.state,next)
+
+
+func prepare_hangar() -> void:
+	choice = ""
+	current = link.state.assignment
+	modules = false
+	if current!="":
+		for kind: String in Program.FLIGHTS[current].parts:
+			if kind in Assembly.MODULES and (Assembly.kit(link.state.design,kind).is_empty() or kind=="bay"):
+				modules = true
+		var rear: bool = "bay" in Program.FLIGHTS[current].parts or "lander" in Program.FLIGHTS[current].parts
+		scene.yaw = PI-0.42 if rear else 0.30
+		scene.orbit_camera()
+	fit_once = true
+	focus_id = ""
+
+
+func _gui_input(event: InputEvent) -> void:
+	if browsing:
+		super(event)
+		return
+	if event is InputEventMouseButton:
+		if event.pressed and BAY.has_point(event.position):
+			if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				scene.magnify(1.10 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.10)
+				return
+			dragging = true
+			panning = event.shift_pressed or event.button_index in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]
+			drag_distance = 0.0
+		elif not event.pressed:
+			dragging = false
+	elif event is InputEventMouseMotion and dragging:
+		drag_distance += event.relative.length()
+		if drag_distance > 4:
+			pressed_id = ""
+			if panning:
+				scene.pan_bay(event.relative.y)
+			else:
+				scene.orbit_drag(event.relative)
+	super(event)
+
+
+func _draw() -> void:
+	if link.state.is_empty():
+		return
+	begin()
+	if current!=link.state.assignment:
+		prepare_hangar()
+		browsing = false
+	if browsing:
+		lessons.draw(self)
+		return
+	if clock - confirm_at > 4.0:
+		confirm = ""
+	header("")
+	button("program",Rect2(248,19,195,41),"Missions    %d / 14    P" % link.state.records.size(),SEA,true,16)
+	var design: Dictionary = link.state.design
+	var shape := Assembly.geometry(design)
+	selected = {}
+	for p: Dictionary in design.parts + design.kits:
+		if link.state.locks.get(str(p.id)) == link.seat:
+			selected = p
+	palette()
+	blueprint(design, shape)
+	inspector(design, shape)
+	footer("Select a part to reserve it. Your crewmate can work on a different part." if current=="" else Program.FLIGHTS[current].crew)
+
+
+func palette() -> void:
+	var design: Dictionary = link.state.design
+	label(30, 123, "Core parts", 20, PAPER, true)
+	if choice != "":
+		button("cancel", Rect2(162, 97, 103, 32), "Cancel", FIELD, true, 14)
+	else:
+		label(157, 122, "Pick a socket", 14, MUTED)
+	for i in range(Assembly.KINDS.size()):
+		var kind: String = Assembly.KINDS[i]
+		var y := 139.0 + i * 44.0
+		var rect := Rect2(28, y, 237, 39)
+		var focus := hot("add:" + kind, rect, "Select a + on the drawing to insert and snap this part.")
+		var active := choice == kind
+		box(rect, FIELD if active or focus else PANEL, 7, GOLD if active else (SKY if focus else EDGE))
+		var h := 26.0 if kind == "tank" else (9.0 if kind == "decoupler" else 20.0)
+		Art.part(self, kind, Rect2(44, y + 20 - h * 0.5, 21, h))
+		label(82, y + 25, Assembly.NAMES[kind], 15, GOLD if active else PAPER, true)
+		label(234, y + 26, "×" if active else "+", 20, GOLD if active else MUTED)
+	button("equipment",Rect2(28,364,118,31),"Equipment",FIELD if modules else SKY,true,14)
+	button("modules",Rect2(151,364,114,31),"Modules",SKY if modules else FIELD,true,14)
+	var list := Assembly.MODULES if modules else Assembly.STANDARD
+	for i in range(list.size()):
+		var kind: String = list[i]
+		var item := Assembly.kit(design, kind)
+		var y := 400.0 + i * (31.7 if modules else 37.0)
+		var rect := Rect2(28, y, 237, 29 if modules else 34)
+		var ready := current=="" or Program.allowed(kind,link.state.records)
+		var focus := ready and hot("kit:" + kind, rect, description(kind)[0])
+		var owner := int(link.state.locks.get(str(item.get("id", -1)), 0))
+		var needed: bool = current!="" and kind in Program.FLIGHTS[current].parts and item.is_empty()
+		var tone := (GOLD if owner == 1 else SEA) if owner else (SKY if focus else (GOLD if needed else EDGE))
+		box(rect, FIELD if focus or owner else PANEL, 7, tone)
+		if modules: y -= 2.5
+		Art.equipment(self, kind, Vector2(54, y + 17))
+		label(82, y + 22, Assembly.NAMES[kind], 15, tone if owner or needed else (PAPER if ready else MUTED), true)
+		if not ready:
+			label(206,y+22,"Locked",12,MUTED)
+		elif owner:
+			label(211, y + 24, "You" if owner == link.seat else "Crew", 13, tone, true)
+		elif item.is_empty():
+			label(234, y + 25, "+", 20, MUTED)
+		else:
+			line(233, y + 19, 238, y + 24, SEA, 2)
+			line(238, y + 24, 246, y + 14, SEA, 2)
+	line(28, 627, 265, 627)
+	var host := link.seat == 1
+	button("load_design", Rect2(28, 640, 114, 39), "Confirm?" if confirm == "load_design" else "Load design", FIELD, host and link.state.has_design, 14)
+	button("resume", Rect2(150, 640, 115, 39), "Confirm?" if confirm == "resume" else "Resume", FIELD, host and link.state.has_campaign, 14)
+	button("record", Rect2(28, 688, 114, 40), "Confirm?" if confirm == "record" else "Oru record", FIELD, host and link.state.has_record, 14)
+	button("finish", Rect2(150, 688, 115, 40), "Confirm?" if confirm == "finish" else "Recovery", FIELD, host and link.state.has_finish, 14)
+
+
+func description(kind: String) -> Array:
+	match kind:
+		"radial":
+			return ["Twin boosters with radial decouplers.", "Edit the pair together."]
+		"chute":
+			return ["A drogue and three main canopies.", "Packs into the top of the pod."]
+		"shield":
+			return ["Ablative disk under the pod.", "Carries 36 kg of sacrificial material."]
+		"gravity":
+			return ["Measures local gravity in m/s².", "Restore power on a spacewalk."]
+		"light":
+			return ["Tracks sunlight and eclipses.", "Restore power on a spacewalk."]
+		"mapper":
+			return ["Maps terrain from low Ardin orbit.", "Press G to share sites and aim the beam."]
+		"radio":
+			return ["Sends commands and receives data.","Fit solar wings for radio power."]
+		"solar":
+			return ["Folding photovoltaic panels.","Power up in orbit with O."]
+		"bay":
+			return ["Carries one payload behind the tank.","Select a load and open it in orbit."]
+		"arm":
+			return ["Grapples Kite or unloads supplies.","Match velocity before reaching out."]
+		"port":
+			return ["Locks onto Harbor or the lander.","Approach from a lower orbit."]
+		"cabin":
+			return ["Adds two return seats to the pod.","A full cabin adds 160 kg of crew."]
+		"lander":
+			return ["Carries fuel for a landing on Oru.","Uses the cargo bay mount."]
+	return []
+
+
+func blueprint(design: Dictionary, shape: Dictionary) -> void:
+	scene.show_design(design, design.parts.size())
+	if fit_once:
+		scene.fit_bay()
+		fit_once = false
+	draw_texture_rect(scene.get_texture(), BAY, false)
+	draw_rect(BAY, EDGE, false)
+	box(Rect2(287, 105, 602, 44), Color("081222db"), 2)
+	label(303, 134, "R%03d" % design.revision, 14, SKY, true)
+	button("fit", Rect2(371, 111, 84, 32), "Fit   F", FIELD, true, 14)
+	label(711, 135, "%d / 12 CORE" % design.parts.size(), 14, MUTED, true, 158, HORIZONTAL_ALIGNMENT_RIGHT)
+	if link.seat == 1:
+		button("empty", Rect2(469, 111, 107, 32), "Confirm?" if confirm == "empty" else "Empty bay", FIELD, true, 14)
+		button("starter", Rect2(586, 111, 107, 32), "Confirm?" if confirm == "starter" else ("Starter" if current=="" else "Reset kit"), FIELD, true, 14)
+	var scale := BAY.size.y / scene.camera.size
+	var start := clampf(BAY.position.y + scene.socket(0).y, 150, 676)
+	var stop := clampf(BAY.position.y + scene.socket(design.parts.size()).y, 150, 676)
+	line(405, start, 405, stop, MUTED)
+	line(399, start, 411, start, MUTED)
+	line(399, stop, 411, stop, MUTED)
+	label(315, 421, "%.1f m" % shape.height, 16, MUTED, true, 78, HORIZONTAL_ALIGNMENT_RIGHT)
+	var next_label := 169.0
+	for i in range(design.parts.size()):
+		var p: Dictionary = design.parts[i]
+		var w := Assembly.width_m(p) * scale
+		var y := BAY.position.y + scene.socket(i).y
+		var h := scene.socket(i + 1).y - scene.socket(i).y
+		var center := clampf(y + h * 0.5, 151, 675)
+		var owner := int(link.state.locks.get(str(p.id), 0))
+		var color := (GOLD if owner == 1 else SEA) if owner else MUTED
+		var text_y := clampf(center, next_label, 662.0 - 34.0 * (design.parts.size() - i - 1))
+		next_label = text_y + 34.0
+		var visible := Rect2(288, 150, 600, 526)
+		var hitbox := Rect2(490, y, 174, h).intersection(visible)
+		var caption := Rect2(678, text_y - 15, 194, 31)
+		var focus := false
+		if choice == "":
+			focus = hot("part:%d" % p.id, hitbox)
+			focus = hot("label:%d" % p.id, caption) or focus
+		if focus or owner:
+			color = color if owner else PAPER
+			if hitbox.has_area():
+				draw_rect(Rect2(588 - w / 2 - 5, y - 2, w + 10, h + 4).intersection(visible), color, false, 2.0)
+			box(caption, Color(color, 0.14), 5)
+		line(594 + w / 2, center, 675, text_y, Color(color, 0.55))
+		var name_text: String = Assembly.NAMES[p.kind]
+		if owner:
+			name_text += " · " + ("You" if owner == link.seat else "Crew")
+		label(688, text_y + 6, name_text, 15, color, owner != 0 or focus)
+	sockets.clear()
+	if choice != "":
+		var next_y := 168.0
+		for i in range(shape.ports.size()):
+			var y := clampf(BAY.position.y + scene.socket(i).y, 151, 675)
+			var socket_y := clampf(y, next_y, 666.0 - 34.0 * (shape.ports.size() - 1 - i))
+			next_y = socket_y + 34
+			var id := "socket:%d" % i
+			line(470, socket_y, 581, y, GOLD, 1.5)
+			draw_circle(Vector2(588, y), 5, GOLD, true, -1.0, true)
+			sockets[id] = {"op": "insert", "kind": choice, "revision": design.revision, "slot": i}
+			button(id, Rect2(437, socket_y - 15, 34, 30), "+", GOLD, true, 21)
+		centered(Rect2(301, 683, 574, 34), "Choose a + to snap in your " + Assembly.NAMES[choice].to_lower(), 16, GOLD)
+	elif design.parts.is_empty():
+		centered(Rect2(305, 443, 560, 36), "Choose a part to begin.", 18, SEA)
+	else:
+		box(Rect2(287, 681, 602, 46), Color("081222d0"), 2)
+		var caption := "Free flight    /    Drag to orbit    /    Shift-drag to pan    /    Scroll to zoom"
+		if current!="":
+			caption = "Mission "+Program.number(current)+"    /    "+Program.FLIGHTS[current].name+"          ·          P   Briefing"
+		centered(Rect2(301,685,574,34),caption,14,MUTED if current=="" else GOLD,current!="")
+
+
+func inspector(design: Dictionary, shape: Dictionary) -> void:
+	var color := GOLD if link.seat == 1 else SEA
+	box(Rect2(910, 104, 342, 342), PANEL, 12, EDGE)
+	label(930,136,"FLIGHT BRIEF" if selected.is_empty() and current!="" else "INSPECTOR",14,MUTED,true)
+	if selected.is_empty() and current!="":
+		var item: Dictionary = Program.FLIGHTS[current]
+		label(930,175,Program.number(current)+"   "+item.name,21,GOLD,true)
+		paragraph(930,209,302,item.goal,16,PAPER,21)
+		label(930,304,"WHAT TO WATCH",13,SKY,true)
+		paragraph(930,332,302,item.why,15,MUTED,20)
+	elif selected.is_empty():
+		label(930, 182, "Select a part", 23, PAPER, true)
+		label(930, 218, "Choose a fuel tank in the drawing", 16, MUTED)
+		label(930, 243, "to change its size and capacity.", 16, MUTED)
+		line(930, 282, 1232, 282)
+		label(930, 325, "Host reservation", 16, GOLD, true)
+		label(930, 362, "Guest reservation", 16, SEA, true)
+		label(930, 405, "Only the holder can edit a part.", 15, MUTED)
+	else:
+		label(930, 179, "%s  #%d" % [Assembly.NAMES[selected.kind], selected.id], 22, color, true)
+		if selected.kind in ["tank", "radial"]:
+			stepper(197, "Length", "length", Assembly.MIN_LENGTH, Assembly.MAX_LENGTH)
+			stepper(249, "Diameter", "diameter", Assembly.MIN_DIAMETER, Assembly.MAX_DIAMETER)
+			label(930, 329, "%.0f kg fuel   /   %.0f kg dry" % [Assembly.fuel_kg(selected), Assembly.dry_kg(selected)], 16, PAPER)
+		elif selected.kind=="bay":
+			label(930,214,"LOAD   /   %.0f kg payload" % Assembly.LOAD_MASS[selected.payload],15,MUTED,true)
+			for j in range(Assembly.PAYLOADS.size()):
+				var key_name: String = Assembly.PAYLOADS[j]
+				var fitted: bool = selected.payload==key_name
+				button("cargo:"+key_name,Rect2(930+j%2*157,230+floori(j/2.0)*44,145,37),Assembly.LOAD_NAMES[key_name],SEA if fitted else FIELD,true,14)
+		elif selected.kind in Assembly.KITS:
+			var notes := description(selected.kind)
+			label(930, 226, notes[0], 16, MUTED)
+			label(930, 253, notes[1], 16, MUTED)
+			label(930, 308, "%.0f kg   /   Mounted on #%d" % [Assembly.dry_kg(selected), Assembly.anchor(design.parts, selected.kind)], 16, PAPER, true)
+		else:
+			label(930, 230, "%.2f m long   /   %.2f m wide" % [Assembly.length_m(selected), Assembly.width_m(selected)], 16, MUTED)
+			label(930, 267, "%.0f kg dry mass" % Assembly.dry_kg(selected), 16, PAPER, true)
+			label(930, 320, "This part has a fixed size.", 15, MUTED)
+		if selected.kind in Assembly.PAINTABLE:
+			var finish: String = selected.get("finish", "Porcelain")
+			label(930, 360, "Finish   ·   " + finish, 14, MUTED)
+			for i in range(Assembly.FINISHES.size()):
+				var nameplate: String = Assembly.FINISHES[i]
+				var paint: Color = [Color("eef1ed"), Color("a4b1bf"), Color("364556"), Color("b55032")][i]
+				var swatch := Rect2(1089 + i * 37, 340, 32, 27)
+				var hover := hot("paint:" + nameplate, swatch, "Apply " + nameplate + " finish")
+				box(swatch, paint, 6, PAPER if hover else EDGE)
+				if finish == nameplate:
+					box(swatch.grow(2), Color.TRANSPARENT, 7, GOLD)
+		button("release", Rect2(930, 378, 145, 46), "Release")
+		button("delete", Rect2(1087, 378, 145, 46), "Remove", Color("542e39"))
+	label(912, 481, "Flight check", 22, PAPER, true)
+	label(912, 512, "Wet mass", 16, MUTED)
+	label(1080, 512, "%.2f t" % ((shape.dry + shape.fuel) / 1000), 16, PAPER, true, 169, HORIZONTAL_ALIGNMENT_RIGHT)
+	label(912, 539, "Fuel capacity", 16, MUTED)
+	label(1080, 539, "%.0f kg" % shape.fuel, 16, PAPER, true, 169, HORIZONTAL_ALIGNMENT_RIGHT)
+	var issue := Assembly.check(design)
+	var budget := Assembly.ideal_delta_v(design) if issue == "" else 0.0
+	label(912, 566, "Ideal Δv", 16, MUTED)
+	label(1080, 566, "%.0f m/s" % budget if issue == "" else "—", 16, PAPER, true, 169, HORIZONTAL_ALIGNMENT_RIGHT)
+	if issue=="":
+		issue = Program.preflight(current,design,link.state.records)
+	if issue != "":
+		paragraph(912,590,340,issue,14,GOLD,18)
+	elif current!="":
+		label(912,600,"Ready    /    "+Program.FLIGHTS[current].name,16,SEA,true)
+	elif Assembly.kit(design, "chute").is_empty() or Assembly.kit(design, "shield").is_empty():
+		label(912, 600, "Return needs a shield and chutes", 16, GOLD, true)
+	elif budget < 1300.0:
+		label(912, 600, "Low fuel margin for Oru", 16, GOLD, true)
+	else:
+		label(912, 600, "Ready   /   %d stages" % Assembly.stages(design).size(), 16, SEA, true)
+
+	var saved: bool = link.state.saved_revision == design.revision
+	button("save_design", Rect2(910, 621, 156, 40), "Saved" if saved else "Save design", FIELD, not saved, 15)
+	button("guidance", Rect2(1076, 621, 176, 40), "Ascent assist   " + ("ON" if link.state.guided else "OFF"), FIELD, link.state.pilot == link.seat and current not in Program.SUBORBITAL+["orbit"], 15)
+	var piloting: bool = link.state.pilot == link.seat
+	button("launch", Rect2(910, 673, 342, 55), "Go to launch pad" if piloting else "Waiting for pilot", GOLD, piloting and issue == "", 20)
+
+
+func stepper(y: int, title: String, field: String, low: float, high: float) -> void:
+	if current!="":
+		var limit := Program.limits(link.state.records)
+		high = limit.x if field=="length" else limit.y
+	label(930, y + 27, title, 16, MUTED)
+	button("minus:" + field, Rect2(1052, y, 40, 40), "−", FIELD, selected[field] > low, 21)
+	centered(Rect2(1092, y, 100, 40), "%.1f m" % selected[field], 16, PAPER)
+	button("plus:" + field, Rect2(1192, y, 40, 40), "+", FIELD, selected[field] < high, 21)
+
+
+func press(id: String) -> void:
+	var param := id.get_slice(":", 1)
+	match id.get_slice(":", 0):
+		"program":
+			open_program()
+		"hangar_view":
+			browsing = false
+		"prepare","free_flight":
+			var intended := lessons.selected if id=="prepare" else ""
+			link.send({"op":"assignment","id":intended})
+			if link.state.assignment==intended and not 2 in link.state.locks.values():
+				prepare_hangar()
+				browsing = false
+		"brief","need":
+			lessons.selected = param
+		"equipment","modules":
+			modules = id=="modules"
+		"cargo":
+			link.send({"op":"load_bay","payload":param,"id":selected.id})
+		"fit":
+			scene.fit_bay()
+		"load_design", "resume", "record", "finish", "empty", "starter":
+			if confirm != id:
+				confirm = id
+				confirm_at = clock
+				link.inform("Press again to replace the shared rocket. Unsaved changes will be lost.")
+			else:
+				confirm = ""
+				choice = ""
+				link.send({"op": id})
+		"save_design":
+			link.send({"op": id})
+		"guidance":
+			link.send({"op": "assist", "enabled": not link.state.guided})
+		"launch":
+			link.send({"op": "launch", "revision": link.state.design.revision, "guided": link.state.guided})
+		"leave":
+			link.stop()
+		"pass", "release":
+			link.send({"op": id})
+		"delete":
+			link.send({"op": "delete", "id": selected.id})
+		"paint":
+			link.send({"op": "finish_part", "id": selected.id, "finish": param})
+		"part", "label":
+			link.send({"op": "reserve", "id": int(param)})
+		"minus", "plus":
+			var cmd := {"op": "resize", "id": selected.id, "length": selected.length, "diameter": selected.diameter}
+			cmd[param] = roundf(cmd[param] * 10 + (1 if id.begins_with("plus") else -1)) / 10.0
+			link.send(cmd)
+		"kit":
+			choice = ""
+			var item := Assembly.kit(link.state.design, param)
+			if item.is_empty():
+				link.send({"op": "attach", "kind": param, "revision": link.state.design.revision})
+			else:
+				link.send({"op": "reserve", "id": item.id})
+		"add":
+			choice = param if choice != param else ""
+		"cancel":
+			choice = ""
+		"socket":
+			if id in sockets:
+				link.send(sockets[id])
+				choice = ""
+
+
+func key(code: Key, echo: bool) -> void:
+	if echo:
+		return
+	if browsing:
+		if code in [KEY_P,KEY_ESCAPE]:
+			browsing = false
+		elif code in [KEY_LEFT,KEY_RIGHT]:
+			var ids := Program.FLIGHTS.keys()
+			lessons.selected = ids[posmod(ids.find(lessons.selected)+(1 if code==KEY_RIGHT else -1),ids.size())]
+		return
+	if code==KEY_P:
+		open_program()
+		return
+	if code == KEY_F:
+		scene.fit_bay()
+	elif code == KEY_LEFT or code == KEY_RIGHT:
+		scene.orbit_drag(Vector2(24 if code == KEY_LEFT else -24, 0))
+	elif code == KEY_ESCAPE:
+		if choice != "":
+			choice = ""
+		else:
+			press("release")
+	elif code == KEY_DELETE and not selected.is_empty():
+		press("delete")

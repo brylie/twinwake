@@ -1,0 +1,541 @@
+# SPDX-License-Identifier: Apache-2.0
+extends "res://game/world/hardware.gd"
+## Local +Y points to the nose. A part begins at its upper socket.
+const Exhaust := preload("res://game/world/exhaust.gd")
+const Slipstream := preload("res://game/world/slipstream.gdshader")
+const FlightAir := preload("res://game/model/recovery.gd")
+const Trajectory := preload("res://game/model/orbit.gd")
+const Modules := preload("res://game/world/equipment.gd")
+const Station := preload("res://game/world/service_station.gd")
+const Work := preload("res://game/model/maintenance.gd")
+var switchboard: Station
+var equipment: Modules
+var condensation: Array[MultiMeshInstance3D] = []
+var parts: Array[Node3D] = []
+var ports: Array[float] = []
+var height := 0.0
+var radar_head: Node3D
+var flame: Exhaust
+var side_plumes: Array[Exhaust] = []
+var jets: Array[MeshInstance3D] = []
+var axial_jets: Array[MeshInstance3D] = []
+var panel: Node3D
+var latch: Node3D
+var panel_light: MeshInstance3D
+var disc: MeshInstance3D
+
+
+func clear_parts() -> void:
+	remove_meta(&"fittings_batched")
+	for child: Node in get_children():
+		child.free()
+	parts.clear()
+	ports.clear()
+	side_plumes.clear()
+	condensation.clear()
+	jets.clear()
+	axial_jets.clear()
+	panel = null
+	latch = null
+	panel_light = null
+	disc = null
+	radar_head = null
+	equipment = null
+	switchboard = null
+	surfaces.clear()
+	flame = null
+	height = 0.0
+
+
+func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
+	clear_parts()
+	var service_index := -1
+	ports.append(0.0)
+	for i in range(count):
+		height += Assembly.length_m(design.parts[i])
+		ports.append(-height)
+	for i in range(count + 1):
+		ports[i] += height * 0.5
+	for i in range(count):
+		var p: Dictionary = design.parts[i]
+		var piece := Node3D.new()
+		piece.name = "%s_%d" % [p.kind, p.id]
+		piece.position.y = ports[i]
+		add_child(piece)
+		parts.append(piece)
+		var r := Assembly.width_m(p) * 0.5
+		var h := Assembly.length_m(p)
+		coating = COATINGS[p.get("finish", "Porcelain")]
+		match p.kind:
+			"nose":
+				nose(piece, r, h, not Assembly.kit(design, "port").is_empty())
+			"command":
+				pod(piece, r, h)
+				pod_equipment(piece, design)
+			"tank":
+				tank(piece, r, h, "TW  /  %02d" % p.id)
+				if design.has("kits") and Assembly.anchor(design.parts, "gravity") == p.get("id", -2):
+					service_index = i
+					instruments(piece, design, r, h)
+			"decoupler":
+				separator(piece, r, h)
+			"engine":
+				engine(piece, r, h)
+				if i + 1 < count and design.parts[i + 1].kind == "decoupler":
+					shroud(piece, h, design.parts[i+1].get("finish","Porcelain"))
+	flame = plume(self, -height / 2.0)
+	var pair := Assembly.kit(design, "radial")
+	if with_pair and not pair.is_empty():
+		var shape := Assembly.geometry(design)
+		for side: int in [-1, 1]:
+			var unit := side_unit(pair, side)
+			unit.position = Vector3(side * shape.offset, -height / 2, 0)
+			var core_r := Assembly.width_m(Assembly.lookup(design, Assembly.anchor(design.parts, "radial"))) / 2.0
+			var gap: float = shape.offset - core_r - pair.diameter * 0.5
+			for y: float in [1.32, 0.94 + pair.length]:
+				var x: float = side * (core_r + gap * 0.5)
+				block(self, Vector3(x, y - height / 2, 0), Vector3(gap + 0.11, 0.33, 0.36), STEEL)
+				block(self, Vector3(x, y - height / 2, 0.17), Vector3(gap + 0.09, 0.1, 0.07), HONEY)
+	instance_fittings(self, [panel, panel_light, latch, radar_head])
+	if count>=2 and design.parts[0].kind=="nose" and design.parts[1].kind=="command":
+		switchboard = Station.new()
+		add_child(switchboard)
+		switchboard.position = Work.DESK+Vector3.UP*ports[0]-Vector3(0,0,0.093)
+		switchboard.board()
+		for aft: bool in [false,true]:
+			for who: String in ["1","2"]:
+				if aft and who=="2": continue
+				var walk := preload("res://game/model/spacewalk.gd")
+				var socket := walk.anchor(who,aft)+Vector3.UP*(ports[0]-walk.HATCH)
+				var axis := Vector3(socket.x,0,socket.z).normalized()
+				strut(self,socket-axis*0.148,socket,0.048,STEEL,18)
+				strut(self,socket-axis*0.036,socket+axis*0.008,0.038,BRASS,16)
+				strut(self,socket,socket+axis*0.013,0.026,SHADOW,16)
+	if service_index >= 0 and not Modules.Payload.initial(design).kits.is_empty():
+		var service: Dictionary = design.parts[service_index]
+		equipment = Modules.new()
+		add_child(equipment)
+		equipment.mount(design, (ports[service_index] + ports[service_index+1]) * 0.5,
+			ports[0], Assembly.width_m(service)*0.5, Assembly.length_m(service))
+
+
+func plume(parent: Node3D, y: float) -> Exhaust:
+	var jet := Exhaust.new()
+	parent.add_child(jet)
+	jet.position.y = y
+	jet.visible = false
+	return jet
+
+
+func fire(throttle: float, seconds: float, vacuum: float) -> void:
+	if not is_instance_valid(flame):
+		return
+	flame.burn(throttle if side_plumes.is_empty() else 0.0,seconds,vacuum)
+	for jet: Exhaust in side_plumes:
+		jet.burn(throttle,seconds+(0.0 if jet == side_plumes[0] else 7.916),vacuum)
+
+
+func nose(n: Node3D, r: float, h: float, docking: bool=false) -> void:
+	var cloud := MultiMesh.new()
+	cloud.transform_format = MultiMesh.TRANSFORM_3D
+	cloud.use_custom_data = true
+	cloud.mesh = QuadMesh.new()
+	cloud.instance_count = 132
+	for i in range(cloud.instance_count):
+		cloud.set_instance_transform(i,Transform3D.IDENTITY)
+		cloud.set_instance_custom_data(i,Color(fposmod(i*0.7351,1),fposmod(i*0.4167,1),fposmod(i*0.61803399,1),fposmod(i*0.176611,1)))
+	var shock := MultiMeshInstance3D.new()
+	shock.multimesh = cloud
+	shock.custom_aabb = AABB(Vector3(-2*r,-3.3*h,-2*r),Vector3(4*r,3.8*h,4*r))
+	n.add_child(shock)
+	var layer := ShaderMaterial.new()
+	layer.shader = Slipstream
+	layer.set_shader_parameter("height",h)
+	layer.set_shader_parameter("radius",r)
+	layer.set_shader_parameter("vapor",FinishNoise.volume())
+	layer.render_priority = 1
+	shock.material_override = layer
+	shock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shock.visible = false
+	condensation.append(shock)
+	if docking:
+		turn(n,[0.236,-0.022, 0.383,-0.024, 0.392,-0.057, 0.433,-0.16*h, r*0.76,-h*0.39,
+			r*0.93,-h*0.66, r*0.995,-h*0.91, r,-h+0.009, 0,-h+0.009],coating,1)
+		belt(n,-0.085,0.036,0.42,INCONEL)
+		belt(n,-h+0.045,0.064,r+0.005,ALLOY)
+		fasteners(n,30,-h+0.048,r+0.007,0.017,STEEL,true)
+		port(n,Vector3.UP*0.10)
+		for i in range(6):
+			var lug := pivot(n,Vector3.ZERO,i*TAU/6)
+			plate(lug,Vector3(0,0.049,0.376),Vector3(0.103,0.046,0.055),INCONEL,0.01)
+		return
+	var shape := [0.0,0.0]
+	for i in range(25):
+		var t := i/24.0
+		var radius := r*sqrt(1.0-pow(1.0-t,1.52))*(0.66+0.34*smoothstep(0.0,1.0,t))
+		shape.append_array([maxf(0.022,radius),-0.007-t*(h-0.014)])
+	turn(n,shape,coating,1)
+	turn(n,[0,0.009, 0.026,0.006, 0.081*r,-0.009, 0.158*r,-h*0.034],INCONEL)
+	belt(n,-h+0.043,0.068,r+0.005,ALLOY)
+	belt(n,-h+0.012,0.021,r+0.011,DARK)
+	fasteners(n,40,-h+0.043,r+0.005,0.015,STEEL,true)
+	# Lightning diverters follow the curvature of the fairing.
+	for i in range(6):
+		var a := i*TAU/6.0
+		var rail := pivot(n,Vector3.ZERO,a)
+		var prev := Vector3.ZERO
+		for j in range(1,25,2):
+			var t := j/24.0
+			var radius := r*sqrt(1.0-pow(1.0-t,1.52))*(0.66+0.34*smoothstep(0.0,1.0,t))
+			var p := Vector3(0,-0.007-t*(h-0.014),radius+0.002)
+			if j > 1:
+				strut(rail,prev,p,0.0045,SILVER,6)
+			prev = p
+
+
+func pod(n: Node3D, r: float, h: float) -> void:
+	# A tapered ceramic pressure shell covers a recessed window belt.
+	turn(n,[0,-0.012, 0.702,-0.012, 0.733,-0.027, 0.737,-0.235, 0.726,-0.274,
+		0.732,-0.95, 0.764,-1.021, r,-1.343, r,-h+0.024, 0.76,-h+0.012, 0,-h+0.012],coating,1)
+	turn(n,[0.715,-0.265, 0.744,-0.286, 0.758,-0.32, 0.773,-0.887, 0.756,-0.929, 0.731,-0.937],CARBON,1)
+	belt(n,-0.283,0.023,0.756,STEEL)
+	belt(n,-0.942,0.029,0.76,SILVER)
+	belt(n,-1.377,0.10,r+0.014,SHADOW,6)
+	fasteners(n,36,-1.354,r+0.013,0.026,SILVER,true)
+	port_glass.shader = PortGlass
+	port_glass.set_shader_parameter("vapor",FinishNoise.volume())
+	for i in range(6):
+		var mount := pivot(n,Vector3.ZERO,i*TAU/6)
+		var frame := pivot(mount,Vector3(0,-0.605,0.768))
+		frame.rotation.x = -0.024
+		var w := 0.465 if i in [0,3] else 0.382
+		plate(frame,Vector3.ZERO,Vector3(w+0.108,0.507,0.112),STEEL,0.112,0.85)
+		plate(frame,Vector3(0,0,0.057),Vector3(w+0.049,0.462,0.031),ALLOY,0.107,0.85)
+		plate(frame,Vector3(0,0,0.071),Vector3(w,0.419,0.031),SHADOW,0.089,0.85)
+		var glass := plate(frame,Vector3(0,0,0.085),Vector3(w-0.044,0.362,0.017),GLASS,0.081,0.85)
+		glass.material_override = port_glass
+		for side: int in [-1,1]:
+			for j in range(5):
+				var y := (j-2.0)*0.065
+				var x := ((w+0.084)*0.461-0.082*y)*side
+				strut(frame,Vector3(x,y,0.050),Vector3(x,y,0.064),0.008,INCONEL,6)
+			if i in [0,3]:
+				strut(mount,Vector3(side*0.202,-1.041,0.798),Vector3(side*0.202,-1.04,0.859),0.023,STEEL)
+		if i in [0,3]:
+			strut(mount,Vector3(-0.219,-1.04,0.859),Vector3(0.219,-1.04,0.859),0.023,BRASS)
+			# Leave the port side of the front hatch clear for the switchboard.
+			var badge := pivot(mount,Vector3.ZERO,0.13 if i==0 else 0.0)
+			stencil(badge,Vector3(0,-1.183,0.797),"TWINWAKE",0.049,SHADOW if coating != CARBON else WHITE)
+		else:
+			var vents := pivot(mount,Vector3(0,-1.13,0.779))
+			plate(vents,Vector3.ZERO,Vector3(0.25,0.155,0.041),STEEL)
+			for j in range(5):
+				block(vents,Vector3(0,j*0.023-0.046,0.023),Vector3(0.21,0.011,0.006),SHADOW)
+	for i in range(4):
+		var a := i * PI / 2.0 + PI / 4.0
+		var block_frame := pivot(n, Vector3.ZERO, a)
+		plate(block_frame,Vector3(0,-1.158,0.799),Vector3(0.216,0.242,0.113),STEEL,0.037)
+		var nozzle := pivot(block_frame,Vector3(0,-1.158,0.855))
+		nozzle.rotation.x = -PI / 2.0
+		turn(nozzle,[0.038,0, 0.062,-0.083, 0.074,-0.09, 0.076,-0.084, 0.048,0],INCONEL,0,24)
+		ring(nozzle,0,0.012,0.05,SHADOW)
+		var jet := cylinder(n, -1.158, 0.72, 0.070, 0.005, Color("9ddcff"), true, 12)
+		jet.position = Vector3(sin(a)*1.276,-1.158,cos(a)*1.276)
+		jet.rotation = Vector3(-PI / 2,a,0)
+		jet.visible = false
+		jets.append(jet)
+		for sign_y: float in [-1,1]:
+			var axial := pivot(block_frame,Vector3(0,-1.158+0.117*sign_y,0.812))
+			if sign_y>0: axial.rotation.x = PI
+			turn(axial,[0.024,0, 0.041,-0.057, 0.046,-0.057, 0.029,0],INCONEL,0,16)
+			var wisp := cylinder(axial,-0.31,0.52,0.045,0.003,Color("9ddcff"),true,10)
+			wisp.visible = false
+			axial_jets.append(wisp)
+
+
+func pod_equipment(n: Node3D, design: Dictionary) -> void:
+	if not Assembly.kit(design, "cabin").is_empty():
+		for side: int in [-1,1]:
+			var badge := pivot(n,Vector3.ZERO,side*PI/2)
+			plate(badge,Vector3(0,-0.604,0.764),Vector3(0.318,0.344,0.046),CERAMIC,0.044)
+			stencil(badge,Vector3(0,-0.512,0.789),"CREW  4",0.051,CARBON)
+			for j in range(4):
+				block(badge,Vector3((j-1.5)*0.065,-0.645,0.791),Vector3(0.049,0.118,0.012),OXIDE)
+	if not Assembly.kit(design, "chute").is_empty():
+		belt(n,-0.098,0.184,0.775,coating,1,0.051)
+		for i in range(12):
+			var a := TAU*i/12
+			radial(n,a,-0.106,0.778,Vector3(0.056,0.14,0.032),INCONEL)
+			radial(n,a,-0.079,0.793,Vector3(0.041,0.06,0.012),SILVER)
+		belt(n,-0.211,0.045,0.773,DARK,0,0.05)
+		belt(n,-0.237,0.018,0.764,OXIDE)
+	if not Assembly.kit(design,"shield").is_empty():
+		belt(n,-1.455,0.061,0.83,ALLOY,0,0.052)
+		disc = turn(n,[0.78,-1.483, 0.852,-1.483, 0.863,-1.522, 0.85,-1.605,
+			0.805,-1.674, 0.704,-1.729, 0.581,-1.764, 0.36,-1.794, 0,-1.821],Color("58382e"),6)
+		belt(n,-1.511,0.023,0.865,INCONEL)
+		fasteners(n,44,-1.462,0.831,0.018,STEEL,true)
+
+
+func build_capsule(design: Dictionary) -> void:
+	clear_parts()
+	coating = COATINGS[design.parts[1].get("finish","Porcelain")]
+	height = 1.65
+	var piece := pivot(self,Vector3.UP*0.825)
+	pod(piece,0.8,height)
+	pod_equipment(piece,design)
+	turn(piece,[0,0.329, 0.426,0.329, 0.462,0.298, 0.48,0.173, 0.722,0.036, 0.742,-0.024],ALLOY,1)
+	belt(piece,0.244,0.089,0.491,DARK)
+	belt(piece,0.302,0.052,0.473,INCONEL)
+	ring(piece,0.333,0.022,0.37,SHADOW)
+	turn(piece,[0,0.367, 0.187,0.365, 0.259,0.36, 0.279,0.38, 0.314,0.38, 0.323,0.364, 0.327,0.336],ALLOY,4)
+	fasteners(piece,18,0.38,0.298,0.024,DARK)
+	for x: float in [-0.121,0.121]:
+		strut(piece,Vector3(x,0.364,-0.096),Vector3(x,0.385,0.082),0.014,STEEL)
+	strut(piece,Vector3(-0.129,0.387,0.05),Vector3(0.129,0.387,0.05),0.017,INCONEL)
+	fasteners(piece,24,0.34,0.402,0.027,STEEL)
+	for i in range(8):
+		var brace := radial(piece,i*PI/4,0.124,0.586,Vector3(0.056,0.25,0.042),STEEL)
+		brace.rotate_object_local(Vector3.RIGHT,-1.04)
+	instance_fittings(piece)
+
+
+func side_unit(pair: Dictionary, side: int) -> Node3D:
+	coating = COATINGS[pair.get("finish","Porcelain")]
+	var unit := pivot(self)
+	var r: float = pair.diameter*0.5
+	var motor := pivot(unit,Vector3.UP*1.15)
+	engine(motor,r,1.15)
+	var casing := pivot(unit,Vector3.UP*(1.15+pair.length))
+	tank(casing,r,pair.length,"R  /  01" if side < 0 else "R  /  02")
+	var cap := pivot(unit,Vector3.UP*(casing.position.y+1.08))
+	nose(cap,r,1.08)
+	for edge: float in [1.32,casing.position.y-0.21]:
+		belt(unit,edge,0.081,r+0.035,STEEL,0,0.042)
+		block(unit,Vector3(-side*r,edge,0),Vector3(0.14,0.33,0.29),INCONEL)
+		block(unit,Vector3(-side*r,edge,0.14),Vector3(0.14,0.081,0.052),OXIDE)
+	var jet := plume(unit,0.0)
+	jet.scale.x = r/0.825
+	jet.scale.z = jet.scale.x
+	side_plumes.append(jet)
+	instance_fittings(unit)
+	return unit
+
+
+func shroud(n: Node3D, h: float, finish_name: String = "Porcelain") -> void:
+	# Hollow interstage stays with the departing core. The dark inward
+	# surface and rolled lips never cover the exposed pressure dome.
+	turn(n,[0.849,-0.008, 0.87,-0.010, 0.876,-0.028, 0.89,-h+0.036, 0.884,-h+0.012, 0.841,-h+0.007],COATINGS[finish_name],1)
+	turn(n,[0.884,-h+0.011, 0.84,-h+0.012, 0.839,-h+0.028, 0.813,-0.036, 0.821,-0.007, 0.85,-0.008],STEEL,1)
+	belt(n,-0.048,0.066,0.887,SILVER)
+	belt(n,-h+0.069,0.106,0.903,CARBON)
+	fasteners(n,48,-0.005,0.851,0.022,SILVER)
+	for i in range(32):
+		radial(n,i*TAU/32,-h*0.5,0.883,Vector3(0.024,h-0.22,0.027),ALLOY)
+	for i in range(8):
+		radial(n,i*TAU/8,-h*0.5,0.89,Vector3(0.078,h-0.2,0.034),STEEL)
+		radial(n,i*TAU/8,-h*0.5,0.825,Vector3(0.044,h-0.09,0.026),INCONEL)
+	instance_fittings(n)
+
+
+func instruments(n: Node3D, design: Dictionary, r: float, h: float) -> void:
+	panel = pivot(n,Vector3(0,-h/2,r+0.039))
+	plate(panel,Vector3.ZERO,Vector3(0.61,0.455,0.106),CARBON,0.051)
+	plate(panel,Vector3(0,0,0.048),Vector3(0.569,0.414,0.056),ALLOY,0.032)
+	plate(panel,Vector3(-0.063,-0.01,0.082),Vector3(0.279,0.31,0.023),STEEL,0.047)
+	plate(panel,Vector3(-0.063,-0.01,0.093),Vector3(0.226,0.262,0.021),SHADOW,0.061)
+	for side: int in [-1,1]:
+		for j in range(5):
+			var x := 0.254*side
+			var y := (j-2.0)*0.084
+			strut(panel,Vector3(x,y,0.074),Vector3(x,y,0.085),0.012,INCONEL,6)
+		var xx := side*0.354
+		for y: float in [-0.181,0.181]:
+			strut(panel,Vector3(xx,y,-0.174),Vector3(xx,y,0.063),0.024,STEEL)
+		strut(panel,Vector3(xx,-0.19,0.06),Vector3(xx,0.19,0.06),0.021,BRASS)
+	latch = pivot(panel,Vector3(-0.063,-0.01,0.118))
+	strut(latch,Vector3(0,0,-0.023),Vector3(0,0,0.026),0.066,SILVER)
+	strut(latch,Vector3(0,0,0.024),Vector3(0,0,0.038),0.044,STEEL,12)
+	strut(latch,Vector3(0,0,0.03),Vector3(0,0,0.045),0.034,INCONEL,6)
+	strut(latch,Vector3(0,0,0.032),Vector3(0,0,0.046),0.021,SHADOW,6)
+	block(latch,Vector3(0.052,0,0.028),Vector3(0.022,0.009,0.003),OXIDE)
+	stencil(panel,Vector3(0.152,0.128,0.083),"SCI",0.032,SHADOW)
+	plate(panel,Vector3(0.152,0,0.083),Vector3(0.102,0.165,0.027),CARBON)
+	panel_light = block(panel,Vector3(0.152,0.036,0.1),Vector3(0.067,0.054,0.014),MINT,true)
+	for j in range(3):
+		block(panel,Vector3(0.152,-0.019-j*0.019,0.098),Vector3(0.054,0.008,0.005),SILVER)
+	stencil(panel,Vector3(0.152,-0.134,0.083),"LOCK",0.022,SHADOW)
+	for side: int in [-1,1]:
+		if Assembly.kit(design,"gravity" if side < 0 else "light").is_empty():
+			continue
+		var package := pivot(n,Vector3(0,-h*0.5,0),side*0.96)
+		plate(package,Vector3(0,0,r),Vector3(0.322,0.464,0.18),STEEL,0.048)
+		plate(package,Vector3(0,0,r+0.108),Vector3(0.282,0.388,0.064),BRASS if side > 0 else SILVER,0.035)
+		if side > 0:
+			for i in range(6):
+				block(package,Vector3(0,-0.139+i*0.055,r+0.141),Vector3(0.234,0.048,0.015),Color("1a3656"))
+		else:
+			strut(package,Vector3(0,0,r+0.129),Vector3(0,0,r+0.172),0.108,DARK,36)
+			strut(package,Vector3(0,0,r+0.17),Vector3(0,0,r+0.18),0.075,INCONEL,36)
+			block(package,Vector3(0,0,r+0.18),Vector3(0.076,0.013,0.009),MINT,true)
+	if not Assembly.kit(design,"mapper").is_empty():
+		var radar := pivot(n,Vector3(0,-h*0.74,0),-2.12)
+		plate(radar,Vector3(0,0,r+0.022),Vector3(0.346,0.455,0.129),STEEL)
+		strut(radar,Vector3(0,0,r+0.08),Vector3(0,0,r+0.27),0.074,ALLOY)
+		radar_head = pivot(radar,Vector3(0,0,r+0.27))
+		radar_head.rotation.x = PI/2.0
+		turn(radar_head,[0,0.005, 0.09,0.014, 0.185,0.039, 0.248,0.081, 0.262,0.09,
+			0.26,0.067, 0.15,0.002, 0.046,-0.034, 0,-0.039],ALLOY,4,40)
+		belt(radar_head,0.083,0.023,0.267,INCONEL)
+		for j in range(3):
+			var a := j*TAU/3.0
+			strut(radar_head,Vector3(sin(a)*0.252,0.08,cos(a)*0.252),Vector3.UP*0.246,0.008,STEEL)
+		ring(radar_head,0.237,0.073,0.034,BRASS)
+		ring(radar_head,0.276,0.013,0.028,DARK)
+
+
+func work_point(suit: Dictionary, w: Dictionary) -> Vector3:
+	# Return the physical contact in ship coordinates. The hand, the
+	# carried tool and the local HUD all use the same point.
+	if suit.station=="desk" and switchboard:
+		return to_local(switchboard.lever.to_global(Vector3(0,0,0.091)))
+	if suit.station=="site":
+		match w.kind:
+			"wing": return to_local(equipment.hinge_lock.to_global(Vector3(0,0,0.035)))
+			"kite": return to_local(equipment.antenna_lock.global_position)
+			"panel": return to_local(latch.to_global(Vector3(0,0,0.046)))
+	return Vector3(suit.tx,suit.ty+height*0.5-preload("res://game/model/spacewalk.gd").HATCH,suit.tz)
+
+
+func animate_systems(s: Dictionary, seconds: float) -> void:
+	if switchboard:
+		switchboard.update(s.work)
+	if equipment:
+		equipment.animate(s)
+	var q := 0.0
+	if s.body == Trajectory.HOME:
+		q = 0.5*FlightAir.density(Trajectory.distance(s)-Trajectory.R)*Trajectory.speed(s)**2
+	for i in range(condensation.size()):
+		var cone := condensation[i]
+		cone.visible = q > 185.0 and not s.impacted
+		if cone.visible:
+			cone.material_override.set_shader_parameter("load",smoothstep(185.0,1260.0,q))
+			cone.material_override.set_shader_parameter("time",seconds+3.83*i)
+	if is_instance_valid(radar_head):
+		radar_head.rotation.x = PI/2.0 + s.beam*0.40 + 0.08*sin(s.time*0.65)
+	if is_instance_valid(panel):
+		var loose: bool = s.panel in ["loose","inspected"] and s.work.kind=="panel" and not s.work.fastened and s.training.id!="eva" and s.training.id!="service"
+		panel.rotation.x = -absf(Work.deflection(s.work)) if loose else 0.0
+		latch.rotation.z = Work.crank(s.work) if s.work.kind=="panel" else 0.0
+		panel_light.material_override = material(ORANGE if loose else MINT,true)
+	for i in range(jets.size()):
+		var strength: float = s.rcs.jet_pitch*(1 if i < 2 else -1) + s.rcs.jet_heading*(1 if i in [0,3] else -1)
+		strength += s.ops.translation*(1.0 if i<2 else -1.0)
+		strength += s.ops.jet_side*(1.0 if i in [1,2] else -1.0)
+		jets[i].visible = s.mode == "manual" and strength > 0.045 and sin(seconds*29) > -0.65
+		jets[i].scale.y = clampf(absf(strength),0.25,1.0)
+		var a := i*PI/2.0+PI/4.0
+		var radius := 0.943+0.36*jets[i].scale.y
+		jets[i].position = Vector3(sin(a)*radius,-1.158,cos(a)*radius)
+	for i in range(axial_jets.size()):
+		var kick: float = s.ops.jet_ahead*(1 if i%2==0 else -1)
+		axial_jets[i].visible = kick>0.04 and sin(seconds*26.0+PI*((i>>1)%2))>-0.53
+		axial_jets[i].scale.y = clampf(absf(kick),0.30,1.0)
+		axial_jets[i].position.y = -0.052-0.26*axial_jets[i].scale.y
+
+
+func tank(n: Node3D, r: float, h: float, code: String) -> void:
+	# Two turned surfaces meet below the split line. No cap shares a
+	# depth plane with a rim, even when the tank is seen axially.
+	var recess := minf(0.27,0.20*h)
+	turn(n,[r*0.928,-recess-0.053, r*0.935,-0.026, r*0.945,-0.005, r-0.021,-0.005,
+		r-0.004,-0.027, r,-0.044, r,-h+0.038, r-0.021,-h+0.011, 0,-h+0.011],coating,2,80)
+	turn(n,[0,-0.054, r*0.22,-0.058, r*0.42,-recess*0.29-0.029, r*0.64,-recess*0.5,
+		r*0.79,-recess*0.704, r*0.908,-recess*0.95, r*0.947,-recess-0.014],ALLOY,4,80)
+	belt(n,-0.044,0.066,r+0.014,STEEL,0,0.036)
+	belt(n,-h+0.068,0.098,r+0.016,STEEL,0,0.042)
+	belt(n,-0.088,0.021,r+0.009,ALLOY)
+	belt(n,-h+0.134,0.024,r+0.008,ALLOY)
+	fasteners(n,56,-0.004,r*0.965,0.022,SILVER)
+	fasteners(n,42,-h+0.068,r+0.016,0.024,ALLOY,true)
+	ring(n,-0.052,0.031,0.19,STEEL)
+	ring(n,-0.029,0.019,0.113,INCONEL)
+	fasteners(n,10,-0.036,0.151,0.026,SILVER)
+	for j in range(8):
+		var at := pivot(n,Vector3.ZERO,j*TAU/8)
+		strut(at,Vector3(0,-0.055,0.17),Vector3(0,-0.058,r*0.47),0.011,INCONEL)
+		strut(at,Vector3(0,-0.058,r*0.47),Vector3(0,-recess*0.75,r*0.9),0.012,INCONEL)
+		var connector := pivot(at,Vector3(0,-recess*0.71,r*0.832))
+		ring(connector,0,0.054,0.052,STEEL)
+		ring(connector,0.032,0.024,0.038,BRASS)
+	# Feed lines, paired cable trays and clamps. The same scale is kept
+	# when a player changes the length or diameter in the hangar.
+	for i in range(4):
+		var a := i*PI*0.5+0.666
+		var track := pivot(n,Vector3.ZERO,a)
+		var y1 := -0.117
+		var y2 := -h+0.16
+		strut(track,Vector3(0,y1,r+0.017),Vector3(0,y2,r+0.017),0.027,INCONEL)
+		strut(track,Vector3(0.046,y1,r+0.013),Vector3(0.046,y2,r+0.013),0.012,SILVER)
+		var clamps := maxi(2,roundi((h-0.3)/0.42))
+		for j in range(clamps):
+			var y := lerpf(y1-0.048,y2+0.043,float(j)/(clamps-1))
+			block(track,Vector3(0.015,y,r+0.024),Vector3(0.105,0.034,0.058),STEEL)
+			block(track,Vector3(0.015,y,r+0.053),Vector3(0.091,0.022,0.009),ALLOY)
+	for a: float in [0.0,PI]:
+		var decal := pivot(n,Vector3.ZERO,a)
+		var ink := CERAMIC if coating in [CARBON,OXIDE] else DARK
+		if h >= 2.85:
+			stencil(decal,Vector3(0,-h*0.49,r+0.006),"T W I N W A K E",minf(0.139,h*0.034),ink,PI/2)
+		if h > 1.58:
+			stencil(decal,Vector3(0,-h*0.746,r+0.009),code,0.044,ink)
+		if h > 1.25:
+			var tag := pivot(n,Vector3.ZERO,a+0.391)
+			plate(tag,Vector3(0,-h*0.24,r),Vector3(0.177,0.087,0.017),STEEL,0.013)
+			stencil(tag,Vector3(0,-h*0.24,r+0.012),"LOX",0.031,CERAMIC)
+
+
+func separator(n: Node3D, r: float, h: float) -> void:
+	turn(n,[r-0.085,-h, r-0.085,-0.02, r-0.073,-0.006, r-0.018,-0.006,
+		r,-0.024, r,-h+0.024, r-0.022,-h+0.011, r-0.087,-h+0.011],STEEL,1)
+	belt(n,-0.069,0.066,r+0.018,ALLOY)
+	belt(n,-h+0.069,0.066,r+0.018,ALLOY)
+	belt(n,-h*0.5,0.115,r+0.006,coating)
+	for i in range(16):
+		var a := i*TAU/16
+		radial(n,a,-h/2,r+0.016,Vector3(0.061,h*0.79,0.043),INCONEL)
+		radial(n,a,-h/2,r+0.037,Vector3(0.078,h*0.27,0.031),OXIDE)
+
+
+func engine(n: Node3D, r: float, h: float) -> void:
+	var barrel := pivot(n)
+	barrel.scale.x = r/0.825
+	barrel.scale.z = barrel.scale.x
+	turn(barrel,[0,-0.012,0.784,-0.012,0.817,-0.033,0.806,-0.104,0.65,-0.164,0.433,-0.208,0.395,-0.24,0,-0.247],coating,1)
+	belt(barrel,-0.068,0.073,0.829,STEEL)
+	fasteners(barrel,40,-0.057,0.83,0.026,ALLOY,true)
+	ring(barrel,-0.266,0.172,0.337,STEEL)
+	belt(barrel,-0.246,0.046,0.357,INCONEL)
+	belt(barrel,-0.332,0.031,0.352,BRASS)
+	var bell := [0.254,-0.287,0.222,-0.353,0.24,-0.409,0.298,-0.471,0.37,-0.538,
+		0.456,-0.647,0.532,-0.782,0.604,-0.943,0.652,-1.068,0.675,-h+0.015]
+	turn(barrel,bell,INCONEL,3)
+	var inner := []
+	for i in range(bell.size()-2,-1,-2):
+		inner.append_array([bell[i]-0.019,bell[i+1]])
+	inner.append_array([0,-0.286])
+	turn(barrel,inner,SHADOW,3)
+	for j in [6,10,14,16]:
+		belt(barrel,bell[j+1],0.023,bell[j]+0.019,ALLOY,0,0.036)
+	turn(barrel,[0.65,-h+0.059,0.688,-h+0.043,0.695,-h+0.009,0.684,-h,0.653,-h,0.646,-h+0.034],STEEL)
+	for i in range(12):
+		var a := i*TAU/12
+		var manifold := pivot(barrel,Vector3.ZERO,a)
+		var tint := BRASS if i%3 == 1 else ALLOY
+		strut(manifold,Vector3(0,-0.13,0.682),Vector3(0.043,-0.542,0.375),0.021,STEEL)
+		strut(manifold,Vector3(0,-0.155,0.49),Vector3(0,-0.32,0.49),0.037,tint)
+		strut(manifold,Vector3(0,-0.32,0.49),Vector3(0,-0.461,0.29),0.031,tint)
+		if i%2 == 0:
+			var pump := pivot(manifold,Vector3(-0.103,-0.289,0.543))
+			ring(pump,0,0.229,0.067,STEEL)
+			ring(pump,-0.074,0.046,0.076,ALLOY)

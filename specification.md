@@ -1,0 +1,46 @@
+# Twinwake 0.3.0
+
+## Scope and assumptions
+
+An original Apache-2.0 desktop space game for a parent and child. Standard
+Godot 4.8 and typed GDScript run the same 3D mission in solo or two-seat
+LAN play. The repository includes reproducible desktop exports, a
+two-client flight test and a versioned release workflow.
+
+One host owns the campaign. One pilot flies the shared ship at a time.
+Players build together and control separate views and astronauts. The
+starter can reach orbit, encounter Oru, capture into lunar orbit and
+return to a safe ocean splashdown. The first stable Oru orbit remains a
+separate checkpoint. Free flight makes every component available. The
+[flight program](mission-series.md) awards capabilities for successful
+missions and ends with a lunar landing, rendezvous and sample return.
+
+## Acceptance checks
+
+| Area | Playable result | Verification |
+| --- | --- | --- |
+| Construction | Two players reserve different parts, snap or remove equipment, and resize tanks or a matched side pair. Mass and Δv change. A tank length edit leaves apparent width unchanged. | `tests/checks.gd`, `tests/hangar.gd`, `tests/views.gd` |
+| Launch | The vehicle waits for ignition. Assisted ascent explains the turn, booster release, coast and insertion. Manual controls take over. Lateral and inline separations drop hardware. | `tests/ascent.gd`, `tests/views.gd` |
+| Flight | Engines consume fuel, steering has acceleration and braking, both seats see the same orbit and the pilot can hand over. The map previews actual conics. | `tests/orbit.gd`, `tests/mission.gd`, `scripts/smoke` |
+| Time | All connected seats must agree to a faster coast. Either can stop it. Burns, air, turning, staging, EVA and approaching events protect the clock. | `tests/checks.gd`, `tests/mission.gd` |
+| Flight program | The first four missions teach recovery, Δv, downrange flight and circularization. The other ten branch into observation, operations and lunar flight. Only a safe return with the current goals earns credit. | `tests/program.gd`, `tests/pilot.gd`, `tests/school.gd` |
+| Crew jobs | Pilot and engineer have complementary permissions. A player can review a burn set by the other. The signed entry exercise changes the actual finite burn. | `tests/operations.gd`, `tests/pilot.gd`, `tests/teamwork.gd` |
+| Spacewalk | Independent translation, pitch, yaw, roll, cameras, safety lines and boarding. Either player can drift away without steering the other. | `tests/attitude.gd`, `tests/lines.gd`, `tests/crew.gd`, `scripts/smoke` |
+| Repair | Balance the spring as the technician fits, turns and removes a portable crank. On Kite, position the arm, guide a cable through its clip with pliers, connect it, stow the tool and aim the dish. Solo works sequentially. | `tests/teamwork.gd`, `tests/views.gd`, `tests/operations.gd`, `tests/keyboard.gd` |
+| Character motion | Hands grip the equipment and return each tool to the belt. Sleeves clear the chest units through the stroke and optional mutual fist bump. | `tests/gloves.gd`, `tests/handling.gd`, `tests/crew.gd`, `tests/operations.gd` |
+| Survey | Six assisted headings, radar swaths, candidate sites, shared explored area and a plane change for the moon. | `tests/survey.gd`, `tests/survey_orbits.gd`, `tests/cartography.gd` |
+| Equipment | Deploy solar wings, power a link, load the bay, launch a relay or polar imager and confirm separation and downlink. | `tests/pilot.gd`, `tests/school.gd`, `tests/operations.gd` |
+| Proximity | Intercept and match velocity. Pilot controls closing speed while engineer steers on two axes. Recover from overspeed, soft capture, seat the six clamps, rescue two occupants and return. | `tests/pilot.gd`, `tests/operations.gd`, `tests/feedback.gd` |
+| Cargo | Open both doors. Use two fixed links, short wrist slide and jaws to move supplies to the receiving rail or capture, service and release Kite. | `tests/robot.gd`, `tests/operations.gd` |
+| Lander | Leave the orbiter on a moving trajectory, extend legs, land at ≤ 2.5 m/s, sample Oru, ascend, save and resume a timed rendezvous and return to the same craft. | `tests/pilot.gd`, `tests/operations.gd` |
+| Exploration | Flight fills the window. Orbit and roll pass through the poles. Five shared stops reveal sunrise, reefs, aurora, daytime storms and local night flashes. Flash settings are local and acceleration suppresses lightning. | `tests/views.gd`, `tests/weather.gd`, `tests/observations.gd`, `tests/checks.gd` |
+| Outbound | Finite departure and capture burns yield bounded, engines-off orbits. Ardin requires periapsis altitude ≥ 8 km and apoapsis radius < 395 km. Oru requires ≥ 2 km and < 85 km respectively. | `tests/transfer_windows.gd`, `tests/design_flights.gd`, `tests/mission.gd` |
+| Return | Preview, arm and fly a finite escape burn. Release the pod, consume ablator and deploy the drogue and mains. Recovery requires mains and speed ≤ 12 m/s. | `tests/recovery.gd`, `tests/mission.gd`, `tests/design_flights.gd` |
+| Continuity | Host saves retain design revision, flight, readings, work and log. Formats 1 and 2 upgrade. Survey and program survive rewinds. A returning guest gets a complete 1× refresh. Incompatible peers get an explanation. | `tests/archive.gd`, `tests/hangar.gd`, `tests/teamwork.gd`, `scripts/smoke` |
+| Distribution | Versioned desktop and source ZIPs can be built locally or via the Desktop builds workflow. The extracted Mac game can host a guest. | `scripts/export all`, `scripts/test-macos` |
+
+The end-to-end pass requires both processes to agree on the design, lunar
+orbit record, restored crew state, returned science readings and all six
+objectives through splashdown. The game has no account server, automatic
+updater, host migration, public matchmaking or browser build. See
+[architecture](architecture.md) for physics and rendering assumptions.

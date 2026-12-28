@@ -1,0 +1,534 @@
+# SPDX-License-Identifier: Apache-2.0
+extends "res://game/world/studio.gd"
+
+const LaunchSite := preload("res://game/world/launch_site.gd")
+const Suit := preload("res://game/world/suit.gd")
+const Spacewalk := preload("res://game/model/spacewalk.gd")
+const Orbit := preload("res://game/model/orbit.gd")
+const Solar := preload("res://game/model/solar.gd")
+const Skywatch := preload("res://game/model/skywatch.gd")
+const Recovery := preload("res://game/model/recovery.gd")
+const RecoveryRig := preload("res://game/world/recovery_rig.gd")
+const SkyShader := preload("res://game/world/sky.gdshader")
+const CloudShader := preload("res://game/world/clouds.gdshader")
+const Weather := preload("res://game/world/weather.gd")
+const Wake := preload("res://game/world/wake.gd")
+const Vehicle := preload("res://game/model/vehicle.gd")
+const Operations := preload("res://game/world/operations.gd")
+var operations := Operations.new()
+var wake := Wake.new()
+
+var sky_material := ShaderMaterial.new()
+var cloud_material := ShaderMaterial.new()
+var cloud_buffer := SubViewport.new()
+var view_mode := "horizon"
+var rotation_frame := Basis.IDENTITY
+var walkers := {}
+const Cable := preload("res://game/world/umbilical.gd")
+var lines := {}
+var walking := false
+var local_seat := ""
+var pad: LaunchSite
+var debris: Rig
+var spent_pair: Array[Node3D] = []
+var last_release := -1.0
+var separation_axis := Basis.IDENTITY
+var landing: RecoveryRig
+var time_seen := -1.0
+var sun := Vector3.UP
+var local_up := Basis.IDENTITY
+var tracked_body := ""
+var sunlit := 1.0
+var last_target := Vector3.ZERO
+var last_span := -1.0
+var weather := true
+var shake := true
+
+
+func start(dimensions: Vector2i) -> void:
+	setup(dimensions, false)
+	add_child(wake)
+	add_child(operations)
+	transparent_bg = false
+	camera.fov = 40
+	camera.near = 0.033
+	var sky := Sky.new()
+	sky_material.shader = SkyShader
+	sky.sky_material = sky_material
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	world_3d.environment.sky = sky
+	world_3d.environment.background_mode = Environment.BG_SKY
+	sky_material.set_shader_parameter("sun_radius", Solar.ANGLE)
+	sky_material.set_shader_parameter("vapor", Weather.volume())
+	# The cloud radiance and extinction vary much more slowly across the
+	# image than stars or coastlines. Integrate them on a separate grid.
+	cloud_buffer.disable_3d = true
+	cloud_buffer.transparent_bg = true
+	cloud_buffer.size = dimensions / 2
+	cloud_buffer.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
+	add_child(cloud_buffer)
+	cloud_material.shader = CloudShader
+	cloud_material.set_shader_parameter("vapor", Weather.volume())
+	var layer := ColorRect.new()
+	layer.material = cloud_material
+	cloud_buffer.add_child(layer)
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sky_material.set_shader_parameter("weather_map", cloud_buffer.get_texture())
+
+
+func orbit_drag(movement: Vector2) -> void:
+	# Accumulate about the viewer's own axes. At either pole the camera's
+	# previous up vector still defines the next drag unambiguously.
+	if view_mode!="work":
+		view_mode = "surface" if view_mode in ["surface", "storm"] else "free"
+	rotation_frame = (rotation_frame * Basis(Vector3.UP, -movement.x * 0.0065)
+		* Basis(Vector3.RIGHT, -movement.y * 0.0065)).orthonormalized()
+
+
+func roll(angle: float) -> void:
+	if view_mode!="work":
+		view_mode = "surface" if view_mode in ["surface", "storm"] else "free"
+	rotation_frame = (rotation_frame * Basis(Vector3.BACK, angle)).orthonormalized()
+
+
+func magnify(factor: float) -> void:
+	zoom = clampf(zoom * factor, 0.32, 3.2)
+
+
+func center_suit() -> void:
+	center_camera()
+
+
+func center_camera() -> void:
+	zoom = 1.0
+	view_mode = "horizon"
+	rotation_frame = Basis(Vector3.UP, -0.22) * Basis(Vector3.RIGHT, -0.13)
+	last_span = -1.0
+
+
+func can_watch_work(state: Dictionary) -> bool:
+	var suit: Dictionary = state.suits.get(local_seat,{})
+	return suit.get("ready",false) and suit.station=="desk" and state.vessel.work.reserve
+
+
+func watch_work(state: Dictionary) -> void:
+	if view_mode=="work":
+		center_camera()
+	elif can_watch_work(state):
+		center_camera()
+		view_mode = "work"
+		match state.vessel.work.kind:
+			"kite": rotation_frame = Basis(Vector3.UP,PI-0.89)*Basis(Vector3.RIGHT,-0.26)
+			"wing": rotation_frame = Basis(Vector3.UP,0.28)*Basis(Vector3.RIGHT,-0.34)
+			"panel": rotation_frame = Basis(Vector3.UP,-0.51)*Basis(Vector3.RIGHT,0.12)
+
+
+func sun_camera() -> void:
+	if view_mode == "sun":
+		center_camera()
+	else:
+		view_mode = "sun"
+		zoom = 1.0
+
+
+func surface_camera() -> void:
+	if view_mode == "surface":
+		center_camera()
+		return
+	view_mode = "surface"
+	zoom = 0.43
+	rotation_frame = Basis(Vector3.RIGHT, -1.07)
+
+
+func track_watch(kind: String) -> void:
+	match kind:
+		"sunrise":
+			view_mode = "sun"
+			zoom = 1.0
+		"storm", "lightning":
+			view_mode = "storm"
+			zoom = 0.51 if kind == "storm" else 0.41
+		"reefs":
+			view_mode = "surface"
+			rotation_frame = Basis(Vector3.RIGHT, -0.75)
+			zoom = 0.45
+		"aurora":
+			view_mode = "surface"
+			rotation_frame = Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.40)
+			zoom = 0.91
+
+
+func thrust_direction(input: Vector3) -> Vector3:
+	# Translate the stick through the current camera orientation once, at
+	# the input boundary. A subsequent camera rotation never rotates drift.
+	return (craft.basis.inverse() * camera.basis * input).limit_length()
+
+
+func update_world(state: Dictionary, seconds: float) -> void:
+	var s: Dictionary = state.vessel
+	var dt := clampf(seconds - time_seen, 0.0001, 0.12)
+	time_seen = seconds
+	var capsule := Recovery.capsule(s)
+	if capsule and not is_instance_valid(landing):
+		craft.build_capsule(state.design)
+		landing = RecoveryRig.new()
+		add_child(landing)
+		landing.setup(craft)
+	elif not capsule:
+		show_design(state.design, state.stages[s.stage].part_count, state.stages[s.stage].kind == "radial")
+	craft.basis = Basis(Vector3.UP, s.heading) * Basis(Vector3.BACK, s.pitch - PI * 0.5)
+	var m := Orbit.metrics(s)
+	craft.fire(s.throttle if s.lander.is_empty() else 0.0, seconds, smoothstep(1500, Orbit.AIR, m.alt) if s.body == Orbit.HOME else 1.0)
+	craft.animate_systems(s, seconds)
+	var latitude := atan2(s.z, Orbit.norm(s.x, s.y))
+	var a: float = m.angle
+	var previous_up := local_up
+	local_up = Basis(Vector3(-sin(a),cos(a),0), Vector3(cos(latitude)*cos(a),cos(latitude)*sin(a),sin(latitude)),
+		Vector3(sin(latitude)*cos(a),sin(latitude)*sin(a),-cos(latitude)))
+	if tracked_body != "" and tracked_body != s.body and view_mode == "free":
+		rotation_frame = (local_up.transposed() * previous_up * rotation_frame).orthonormalized()
+	tracked_body = s.body
+	var star := Solar.star(s)
+	sun = (local_up.transposed() * Vector3(star.x,star.y,star.z)).normalized()
+	sunlit = star.visible
+	key_light.basis = Basis.looking_at(-sun, Vector3.FORWARD if absf(sun.y) > 0.95 else Vector3.UP)
+	key_light.light_energy = 1.34 * sunlit
+	fill.light_energy = 0.62 + 0.075 * sunlit
+	world_3d.environment.ambient_light_energy = 0.45 + 0.064 * sunlit
+	operations.update_ship(s,craft,local_up,seconds)
+	if capsule:
+		landing.update(craft, s, m.alt, sun, seconds)
+	update_walk(state, seconds, dt)
+	place_camera(state, m, dt)
+	wake.update(state,craft,m.alt,local_up,camera.basis)
+	stage_visuals(state, m.alt)
+	update_sky(s, state.rate == 1)
+
+
+func update_sky(s: Dictionary, normal_time: bool) -> void:
+	# Subtract in the high-precision physics frame before projecting to
+	# camera-relative units. A change of gravity must not move either body.
+	var moon := Orbit.moon_at(s.time)
+	var sign_change := 1.0 if s.body == Orbit.HOME else -1.0
+	var axis := Vector3(moon.x * sign_change - s.x, moon.y * sign_change - s.y, -s.z)
+	var remote := local_up.transposed() * axis
+	var local := Vector3.DOWN * Orbit.distance(s)
+	var home: Vector3 = (local if s.body == Orbit.HOME else remote) - camera.position
+	var lunar: Vector3 = (remote if s.body == Orbit.HOME else local) - camera.position
+	if home.length() <= Orbit.R:
+		home = home.normalized() * (Orbit.R + 0.25)
+	cloud_buffer.size = size / 2
+	var centers := Skywatch.centers(s.time)
+	var skies: Array[ShaderMaterial] = [sky_material, cloud_material]
+	if craft.port_glass.shader:
+		craft.port_glass.set_shader_parameter("moon",lunar/Orbit.LUNAR_R)
+		craft.port_glass.set_shader_parameter("daylight",sunlit)
+		skies.append(craft.port_glass)
+	for model: Suit in walkers.values():
+		if is_instance_valid(model) and model.visible:
+			model.visor_material.set_shader_parameter("moon", lunar / Orbit.LUNAR_R)
+			skies.append(model.visor_material)
+	for mat: ShaderMaterial in skies:
+		mat.set_shader_parameter("lows", centers)
+		mat.set_shader_parameter("to_space", local_up)
+		mat.set_shader_parameter("home", home / Orbit.R)
+		mat.set_shader_parameter("sunlight", sun)
+		mat.set_shader_parameter("epoch", fmod(s.time, 500000.0))
+	sky_material.set_shader_parameter("moon", lunar / Orbit.LUNAR_R)
+	cloud_material.set_shader_parameter("storms", weather and normal_time)
+	cloud_material.set_shader_parameter("view", camera.basis)
+	cloud_material.set_shader_parameter("lens", Vector2(float(size.x) / size.y, -1.0) * 2.0 * tan(deg_to_rad(camera.fov) * 0.5))
+	sky_material.set_shader_parameter("atmosphere", 1.0 - smoothstep(0.0, Orbit.AIR, home.length() - Orbit.R))
+
+
+func update_walk(state: Dictionary, seconds: float, dt: float) -> void:
+	var celebration: float = state.vessel.time-state.greeting if state.get("greeting",-1.0)>=0.0 else -1.0
+	var w: Dictionary = state.vessel.work
+	for who: String in ["1", "2"]:
+		if who in walkers and not is_instance_valid(walkers[who]):
+			walkers.erase(who)
+		if who not in state.suits:
+			if who in walkers:
+				walkers[who].visible = false
+				walkers[who].initialized = false
+				lines[who].visible = false
+				lines[who].reset()
+			continue
+		if who not in walkers:
+			var model := Suit.new()
+			craft.add_child(model)
+			model.build_suit(who == "1")
+			walkers[who] = model
+			var line := Cable.new()
+			line.marker = model.stripe
+			craft.add_child(line)
+			lines[who] = line
+		walkers[who].visible = true
+		var other := "1" if who == "2" else "2"
+		var partner := Vector3.ZERO
+		if other in state.suits:
+			partner = Spacewalk.position(state.suits[other])+Vector3.UP*(craft.height*0.5-Spacewalk.HATCH)
+		var suit: Dictionary = state.suits[who]
+		var contact := craft.work_point(suit,w)
+		var model: Suit = walkers[who]
+		model.pose(suit,craft.height,seconds,contact,partner,state.vessel.panel!="fixed",celebration,dt,w)
+		var line: Cable = lines[who]
+		line.visible = true
+		var reel := Spacewalk.anchor(who,suit.aft)+Vector3.UP*(craft.height*0.5-Spacewalk.HATCH)
+		var end := model.transform*Suit.EYE
+		var wing := INF
+		if state.vessel.ops.power and craft.equipment:
+			wing = craft.equipment.wings[0].position.y
+		line.tether(reel,end,model.transform,dt,state.hull_radius,craft.height*0.5,wing,maxf(Spacewalk.LINE_LENGTH,craft.height+6.0))
+	for who: String in walkers:
+		walkers[who].update_visor(walkers.get("1" if who == "2" else "2"),sunlit)
+	# Another player leaving the hatch must never take over this lens.
+	var active: bool = local_seat in state.suits
+	if active != walking:
+		walking = active
+		center_camera()
+
+
+func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
+	var s: Dictionary = state.vessel
+	camera.near = 0.033
+	camera.fov = 40
+	if view_mode=="work" and not can_watch_work(state): center_camera()
+	if view_mode=="port":
+		if s.ops.target=="harbor" and s.ops.state in ["hold","ready","approach","final"]:
+			# Recess the lens inside the docking tunnel. Clip the near nose
+			# rim, keep Harbor at its actual position including both errors.
+			var depth := 0.69
+			camera.near = depth-0.004
+			camera.position = craft.basis.y*(craft.height*0.5+0.12-depth)
+			camera.basis = Basis.looking_at(craft.basis.y,-craft.basis.x)
+			var field := clampf(0.58+0.35*s.ops.gap,0.64,4.0)
+			camera.fov = clampf(rad_to_deg(2.0*atan(field/((depth+s.ops.gap)*zoom))),2.6,100.0)
+			return
+		center_camera()
+	if view_mode == "storm":
+		if state.watch.get("kind") in ["storm", "lightning"]:
+			var eye := Skywatch.storm(int(state.watch.sector), s.time) * Orbit.R
+			var direction: Vector3 = local_up.transposed() * eye - Vector3.UP * m.r
+			var horizon := Vector3.FORWARD if eye.z >= 0.0 else Vector3.BACK
+			rotation_frame = Basis.looking_at(direction.normalized(), horizon)
+		else:
+			view_mode = "surface"
+	if view_mode in ["surface", "storm"] and not walking and m.alt > 180:
+		# A nadir-facing observation port clear of the hull. Move the lens
+		# instead of the spacecraft when zooming toward a distant landscape.
+		camera.basis = rotation_frame
+		camera.position = rotation_frame * Vector3.FORWARD * (craft.height + 3.0)
+		camera.fov = clampf(40 / zoom, 10.0, 100.0)
+		return
+	if view_mode in ["surface", "storm"]:
+		center_camera()
+	var target := Vector3.ZERO
+	var span := maxf(4.4,craft.height * 2.45)
+	var pitch := acos(clampf(Orbit.radius(s.body) / m.r, 0.0, 1.0)) - 0.055
+	var home_frame := Basis(Vector3.UP, -0.33) * Basis(Vector3.RIGHT, -maxf(pitch,0.12))
+	if view_mode=="work":
+		# Reference the fixed hull and bearing, never the second suit.
+		# The operator sees their input move the load in this frame.
+		match s.work.kind:
+			"kite":
+				target = craft.equipment.box.to_global(Vector3(-0.15,0.31,1.78))
+				span = 4.84
+			"wing":
+				target = craft.equipment.hinge_lock.global_position+craft.basis*Vector3(-0.74,0.24,0.31)
+				span = 4.45
+			"panel":
+				target = craft.latch.global_position+craft.basis.z*0.25
+				span = 2.92
+		span *= maxf(1.0,1.48/size.aspect())
+	elif walking:
+		var who := local_seat
+		var at: Vector3 = walkers[who].position
+		var suit: Dictionary = state.suits[who]
+		var point := Vector3(suit.tx,suit.ty+craft.height*0.5-Spacewalk.HATCH,suit.tz)
+		if suit.station=="site" and s.work.kind=="kite" and craft.equipment:
+			point = craft.to_local(craft.equipment.relay.to_global(Vector3(0,-0.05,0.315)))
+		var weight := smoothstep(0.12,1.92,suit.range)
+		target = craft.basis*point.lerp(at,lerpf(0.42,1.0,weight))
+		span = 4.38+0.97*weight
+		var angle := 0.26 if suit.station=="desk" else -0.33
+		if s.work.kind=="kite":
+			angle += PI*smoothstep(-1.6,1.6,-at.z)
+		if suit.station=="meet":
+			target = craft.basis*point.lerp(at,0.19+weight*0.81)
+			angle = -0.22
+			span = 5.42
+		elif at.length()<8.0:
+			# Zooming out surveys a fixed area of the ship. A remote suit
+			# can never pull the local player's lens or change its scale.
+			var wide := (1.0-smoothstep(0.53,0.86,zoom))*(1.0-smoothstep(4.0,8.0,at.length()))
+			var focus := Vector3(-0.2,-0.41,-0.39) if s.work.kind=="kite" else Vector3(0.50,0,0.65)
+			target = target.lerp(craft.basis*focus,wide)
+		home_frame = Basis(Vector3.UP,angle)*Basis(Vector3.RIGHT,-0.13)
+	elif not s.lander.is_empty():
+		span = lerpf(7.85,9.3,smoothstep(3,60,m.alt))
+		var gap := operations.gap
+		if gap.length()<50.0:
+			var follow := 1.0-smoothstep(25,50,gap.length())
+			span = lerpf(span,maxf(span,6.0+1.12*gap.length()),follow)
+			target = gap*0.52*follow
+		target.y -= 0.20*(1.0-smoothstep(0.0,4.0,m.alt))
+		home_frame = Basis(Vector3.UP,0.34) * Basis(Vector3.RIGHT,-clampf(pitch,0.155,0.96))
+	elif Recovery.capsule(s):
+		var main := Recovery.inflation(s, "mains")
+		var drogue := Recovery.inflation(s, "drogue")
+		var fall := 0.0 if landing.splash_at < 0 else smoothstep(0.0,4.6,time_seen - landing.splash_at)
+		var approach := 1.0-smoothstep(1.0,34.0,m.alt)
+		var open := drogue*(1.0-fall)*(1.0-0.77*approach)
+		var hot := smoothstep(0.004,0.12,s.recovery.heat)
+		span = lerpf(6.6+hot*4.9,lerpf(22.0,42.0,main),open)
+		target = craft.basis*Vector3.UP*(lerpf(4.6,9.7,main)*open+hot*1.52)
+		home_frame = Basis(Vector3.UP, -0.25) * Basis(Vector3.RIGHT, -maxf(pitch,0.14))
+	elif s.mode == "pad" or m.alt < 150:
+		home_frame = Basis(Vector3.UP, -0.44) * Basis(Vector3.RIGHT, -0.085)
+		span = maxf(span, 20.0)
+	elif s.mode == "ascent":
+		span *= 1.04
+	elif s.ops.state!="" and not operations.gap.is_zero_approx():
+		var harbor: bool = s.ops.target=="harbor"
+		var reach := operations.gap
+		var wide := maxf(1.0,1.58/size.aspect())
+		var bay_mix := 1.0-smoothstep(2.1,10.5,s.ops.gap) if not harbor else 0.0
+		if harbor:
+			# Move continuously from the station silhouette to the actual
+			# gap. Leave both faces visible through spring compression.
+			var near := 1.0-smoothstep(7.5,31.0,s.ops.gap)
+			var tip := craft.basis.y*(craft.height*0.5+0.12)
+			target = ((reach+Vector3.RIGHT*11.4)*0.438).lerp((reach+tip)*0.5,near)
+			var span_wide := maxf(47.0,(reach.length()+20.0)*1.09)
+			var span_dock := 3.18+1.34*(reach-tip).length()
+			span = lerpf(span_wide,span_dock,near)*wide
+			home_frame = Basis(Vector3.UP,lerpf(-0.47,-0.18,near))*Basis(Vector3.RIGHT,-0.22)
+			if s.ops.door_at>=0.0:
+				var opening := smoothstep(0.0,Rig.Modules.Payload.DOOR_TIME,s.time-s.ops.door_at)
+				bay_mix = opening if s.ops.open else 1.0-opening
+		else:
+			target = reach*0.38+Vector3.UP*0.65
+			span = maxf(11.9,(reach.length()+4.0)*1.12)*wide
+			home_frame = Basis(Vector3.UP,0.31)*Basis(Vector3.RIGHT,-0.45)
+		if bay_mix>0 and craft.equipment.box:
+			var bay := craft.equipment.box
+			var transfer := 0.0
+			if s.ops.operation=="unload":
+				transfer = smoothstep(0.47,1.0,(s.time-s.ops.arm_at)/Rig.Modules.Payload.ARM_TIME)
+			elif s.ops.delivered:
+				transfer = 1.0
+			span = lerpf(span,(6.36+1.38*transfer)*wide,bay_mix)+sin(PI*bay_mix)*5.8
+			target = target.lerp(bay.to_global(Vector3(-0.15,0.89+transfer*2.37,1.15)),bay_mix)
+			home_frame = home_frame.slerp(Basis(Vector3.UP,2.79)*Basis(Vector3.RIGHT,0.61),bay_mix)
+	elif s.ops.open or (not operations.sat_offset.is_zero_approx() and operations.sat_offset.length()<16):
+		var reach := operations.sat_offset.limit_length(16)
+		target = reach*0.46
+		span = 10.6+reach.length()*0.72
+		home_frame = Basis(Vector3.UP,2.34)*Basis(Vector3.RIGHT,-0.43)
+	# A human drag takes precedence through every stage and frame transition.
+	if view_mode == "horizon":
+		rotation_frame = home_frame
+	elif view_mode == "sun":
+		# Aster stays close to the system's equatorial plane. Project its
+		# pole onto the lens to carry roll continuously across local zenith.
+		var north := local_up.transposed() * Vector3.BACK
+		var right := -north.slide(sun).normalized()
+		var solar_frame := Basis(right, (-sun).cross(right), -sun)
+		rotation_frame = solar_frame * Basis(Vector3.UP, -0.228) * Basis(Vector3.RIGHT, -0.077)
+	if last_span < 0.0:
+		last_span = span
+		last_target = target
+	var weight := 1.0 - exp(-dt * 3.2)
+	last_span = lerpf(last_span, span, weight)
+	last_target = last_target.lerp(target, 1.0 - exp(-dt * (14.0 if walking else 7.0)))
+	var frame := craft.basis * rotation_frame if walking and view_mode != "sun" else rotation_frame
+	camera.basis = frame
+	camera.position = last_target + frame.z * (last_span / zoom)
+	if not s.lander.is_empty() and m.alt<42.0 and camera.position.y<-m.alt-1.10:
+		camera.position.y = -m.alt-1.10
+		camera.basis = Basis.looking_at(last_target-camera.position,frame.y)
+	if shake and not walking and not s.impacted and state.rate == 1 and s.body == Orbit.HOME and m.alt < Orbit.AIR:
+		buffet(s,m,frame)
+
+
+func buffet(s: Dictionary, m: Dictionary, frame: Basis) -> void:
+	# All disturbance is applied after framing. Neither player orientation
+	# nor the vessel's attitude integrator ever receives camera noise.
+	var level := 0.0
+	if Recovery.capsule(s):
+		level = smoothstep(0.024,0.17,s.recovery.heat)
+		if landing.splash_at >= 0:
+			level = 0.47*exp(-5.4*(time_seen-landing.splash_at))
+	else:
+		var pressure: float = Recovery.density(m.alt)*m.speed*m.speed*0.5
+		level = 0.19*smoothstep(240,1390,pressure)+0.23*sqrt(s.throttle)*(1.0-smoothstep(0,43,m.alt))
+	if level <= 0.0001:
+		return
+	var t := time_seen
+	var pitch_noise := sin(t*37.4)+0.63*sin(t*58.81+1.79)+0.34*sin(t*14.15)
+	var yaw_noise := cos(t*31.7)+0.49*sin(t*57.17)+0.41*cos(t*16.42)
+	var roll_noise := sin(t*11.05+0.69*sin(t*5.0))+0.55*sin(t*18.6)
+	camera.basis = frame*Basis.from_euler(Vector3(pitch_noise*0.0025,yaw_noise*0.0019,roll_noise*0.0058)*level)
+	camera.position += frame*Vector3(0.009*yaw_noise,0.007*pitch_noise,0.026*roll_noise)*level
+
+
+func stage_visuals(state: Dictionary, altitude: float) -> void:
+	var s: Dictionary = state.vessel
+	if (s.mode in ["pad","spool"] or s.time - s.get("release_at",-1.0) < 45.0) and altitude < 180.0 and s.stage == 0:
+		if not is_instance_valid(pad):
+			pad = LaunchSite.new()
+			add_child(pad)
+			var shape := Assembly.geometry(state.design)
+			var pair := Assembly.kit(state.design, "radial")
+			pad.assemble(craft.height,shape.offset,pair.get("diameter",0.0)*0.5)
+		pad.position = Vector3(-s.y,-altitude-craft.height/2.0-0.18,s.z)
+		var elapsed: float = 0.0 if s.mode == "pad" else s.time-s.get("release_at",0)+Vehicle.HOLD
+		pad.update_site(elapsed,altitude,sun,time_seen,camera.basis)
+	elif is_instance_valid(pad):
+		pad.free()
+	var age: float = s.time - (s.cool_until - 2.0)
+	if s.cool_until == 0.0 or age > 5.0:
+		if is_instance_valid(debris):
+			debris.free()
+		return
+	var capsule := Recovery.capsule(s)
+	var pair: bool = not capsule and s.stage > 0 and state.stages[s.stage - 1].kind == "radial"
+	if not is_instance_valid(debris) or last_release != s.cool_until:
+		if is_instance_valid(debris):
+			debris.free()
+		spent_pair.clear()
+		debris = Rig.new()
+		add_child(debris)
+		last_release = s.cool_until
+		separation_axis = craft.basis
+		if pair:
+			for side: int in [-1, 1]:
+				spent_pair.append(debris.side_unit(Assembly.kit(state.design, "radial"), side))
+		else:
+			var first := 2 if capsule else part_count
+			var last: int = state.stages[s.stage if capsule else s.stage - 1].part_count
+			var lower: Array = state.design.parts.slice(first, last)
+			var released := {"parts": lower}
+			if capsule:
+				released.kits = state.design.kits
+			debris.build(released, lower.size(), false)
+			if debris.equipment:
+				debris.equipment.animate(s)
+			if not capsule:
+				var sleeve := Node3D.new()
+				debris.add_child(sleeve)
+				sleeve.position.y = debris.height * 0.5 + 1.15
+				debris.shroud(sleeve,1.15,lower[0].get("finish","Porcelain"))
+	if pair:
+		debris.basis = separation_axis
+		var lateral: float = Assembly.geometry(state.design).offset + age * 2.3
+		for i in range(2):
+			var side := 2 * i - 1
+			spent_pair[i].position = Vector3(side * lateral,-craft.height / 2 - age * (2.1 + 1.8 * age),0)
+			spent_pair[i].rotation.z = -side * 0.19 * age
+	else:
+		debris.basis = separation_axis * Basis(Vector3.BACK, age * 0.15)
+		var separation := (craft.height + debris.height) * 0.5 + 2.8 * age
+		debris.position = separation_axis * Vector3(0,-separation,0.24 * age)

@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: Apache-2.0
+extends Node3D
+## Visitors and separated modules share the pilot's near-field frame.
+## Subtract double-precision coordinates before converting to Vector3.
+const Asset := preload("res://game/world/orbiting_asset.gd")
+const Lark := preload("res://game/world/lunar_module.gd")
+const Orbit := preload("res://game/model/orbit.gd")
+const Lander := preload("res://game/model/lander.gd")
+const Rendezvous := preload("res://game/model/rendezvous.gd")
+const Payload := preload("res://game/model/payload.gd")
+const Rig := preload("res://game/world/rig.gd")
+const Terrain := preload("res://game/world/moon_surface.gd")
+const RANGE := 1800.0
+var station: Asset
+var visitor: Asset
+var satellite: Asset
+var module: Lark
+var site: Terrain
+var local := Basis.IDENTITY
+var gap := Vector3.ZERO
+var sat_offset := Vector3.ZERO
+var departing_at := -1.0
+var departure := Basis.IDENTITY
+
+
+func relative(s: Dictionary, other: Dictionary) -> Vector3:
+	return local*Vector3(other.x-s.x,other.y-s.y,other.z-s.z)
+
+
+func spawn(kind: String) -> Asset:
+	var asset := Asset.new()
+	add_child(asset)
+	asset.build(kind)
+	return asset
+
+
+func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float) -> void:
+	local = frame.transposed()
+	craft.position = Vector3.ZERO
+	craft.visible = true
+	if module: module.visible = false
+	if site: site.visible = false
+	if station: station.visible = false
+	if visitor: visitor.visible = false
+	if satellite: satellite.visible = false
+	gap = Vector3.ZERO
+	sat_offset = Vector3.ZERO
+	if not s.lander.is_empty():
+		lunar(s,craft,seconds)
+		return
+	if s.body!=Orbit.HOME:
+		return
+	var o: Dictionary = s.ops
+	var harbor := relative(s,Rendezvous.harbor_port(s.time))
+	if harbor.length()<RANGE:
+		if not station: station = spawn("harbor")
+		station.visible = true
+		station.transform = Transform3D(Basis(Vector3.BACK,-PI/2),harbor)
+		station.collar.update(s)
+		if craft.equipment and craft.equipment.rail:
+			craft.equipment.align_rail(station.global_transform)
+		if o.target=="harbor": gap = harbor
+	if o.target=="kite":
+		gap = relative(s,Rendezvous.target("kite",s.time))
+		if gap.length()<RANGE and o.state!="grappled" and o.operation not in ["grapple","release_sat"]:
+			if not visitor: visitor = spawn("relay")
+			visitor.visible = true
+			visitor.transform = Transform3D(Basis(Vector3.BACK,-PI/2)*Basis(Vector3.UP,PI),gap)
+			visitor.extend(smoothstep(1.0,6.0,o.gap))
+			visitor.cable(s.work,s.panel=="fixed" and s.work.kind=="kite")
+			visitor.status_lamp.visible = true
+			visitor.status_lamp.material_override = visitor.material(Asset.MINT if s.panel=="fixed" else Asset.HONEY,true)
+	if not o.deployed.is_empty():
+		sat_offset = relative(s,Payload.satellite(s))
+		if sat_offset.length()>RANGE: return
+		if not satellite or satellite.type!=o.cargo:
+			if satellite: satellite.free()
+			satellite = spawn(o.cargo)
+		var age: float = maxf(s.time-o.deployed.time,0.0)
+		var cradle := craft.equipment.stored if craft.equipment else Vector3.FORWARD*1.3
+		var point := craft.basis*(cradle+Vector3.FORWARD*age*0.64)
+		var drift := smoothstep(0.0,3.8,age)
+		satellite.position = point.lerp(sat_offset,drift)
+		var motion := local*Vector3(s.vx,s.vy,s.vz)
+		var normal := motion.cross(Vector3.UP).normalized()
+		var nadir := Basis(Vector3.UP.cross(normal),Vector3.UP,normal)
+		satellite.basis = (craft.basis*Basis(Vector3.UP,PI)).slerp(nadir*Basis(Vector3.UP,PI),drift)
+		satellite.visible = true
+		satellite.extend(smoothstep(0.75,3.9,age))
+
+
+func lunar(s: Dictionary, craft: Rig, seconds: float) -> void:
+	if not module:
+		module = Lark.new()
+		add_child(module)
+		module.build()
+	module.visible = true
+	module.basis = craft.basis
+	module.motion(s,seconds)
+	if not site:
+		site = Terrain.new()
+		add_child(site)
+	site.update(s,local,maxf(0,Orbit.distance(s)-Orbit.LUNAR_R))
+	var l: Dictionary = s.lander
+	var age: float = s.time-l.parked.time
+	var parked := Lander.orbiter(s,s.time)
+	gap = relative(s,parked)
+	craft.visible = gap.length()<RANGE
+	if not craft.visible: return
+	var aim := Lander.tangent(l.normal,parked)
+	var prograde := (local*Vector3(aim.x,aim.y,aim.z)).normalized()
+	if l.phase=="descent":
+		# The lander slides clear of its cradle before the braking burn
+		# has carried the orbiter several metres ahead.
+		if departing_at!=l.parked.time:
+			departing_at = l.parked.time
+			departure = module.basis
+		craft.basis = departure
+		var pivot := craft.equipment.cradle.position + craft.equipment.lander.position
+		var slide := smoothstep(0.24,2.4,age)
+		gap -= departure*(pivot+Vector3.FORWARD*age*0.55)*(1.0-slide)
+		module.basis = (departure*Basis(Vector3.UP,PI)).slerp(module.basis,slide)
+	else:
+		# Present the orbiter's forward port to the approaching lander.
+		var z := prograde.cross(Vector3.UP).normalized()
+		craft.basis = Basis((-prograde).cross(z),-prograde,z)
+	craft.position = gap

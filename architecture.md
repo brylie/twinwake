@@ -1,0 +1,325 @@
+# How Twinwake works
+
+## One authority
+
+`Session` owns the two seats, assembly, reservations, flight and host saves.
+Seat 1 also plays. The transport assigns seat 2 by connection. Both seats
+send intentions through `Session.command`. Only the host advances `Flight`.
+A client renders a snapshot, controls its own camera, and has no separate
+physics simulation to reconcile.
+
+`Link` uses protocol 3 on TCP 42821 for one guest on a trusted LAN. `Channel`
+frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
+partial reads and writes and times out silent peers after eight seconds.
+Idle seats send a heartbeat every second of wall time. Each poll checks
+for queued messages before the timeout, so slow frames can catch up.
+The host sends full snapshots on changes and at 20 Hz in flight. JSON uses
+full precision. Integer identifiers are restored on receipt. Display motion
+between successive snapshots uses a short interpolation, or an analytical
+coast for accelerated time. The display never feeds the simulation.
+
+Each seat can reserve one part. Resizing and removal require ownership.
+Placement names the observed revision and socket. Another player's adjacent
+reservation protects the connection. Disconnect releases the guest's locks,
+boards their suit and returns the pilot seat to the host. A departing pilot's
+manual thrust cuts. The computer retains automatic guidance. Crew changes
+clear votes and reset the clock to 1×. Rejoining gets a complete snapshot.
+
+## Program and seats
+
+`Program.FLIGHTS` defines 14 assignments, each with prerequisites,
+equipment, steps, a science question in `MissionPanel` and a reward.
+`Session` selects a blueprint and keeps the previous free-flight design
+while the group is in the program. It checks unlocks on edit and preflight.
+`Flight.measure` and the command handlers record real thresholds and
+operations. `Program.remaining` checks this attempt's events and recovery.
+Only `Session.award` after a safe splash can add a result to the ledger.
+The map, checklists and predictions are local presentations of that model.
+Answers have no effect on access to later assignments.
+
+The pilot controls flight. In paired assignments `Program.SYSTEMS`
+reserves navigation planning, equipment, chute deployment and port-height
+correction for the other seat. Passing control exchanges these roles.
+Free flight keeps equipment open to both players. EVA uses its own
+station assignments, fixed at first exit. A lone operator can perform all
+the commands. Gating runs at the same authority boundary in every mode.
+
+## Rocket and flight model
+
+`Assembly` format 3 stores a revision, increasing part IDs, the next ID, up
+to twelve inline parts, six equipment types, seven module types, finishes,
+cargo and explicit port connections.
+The nose starts at zero. Each lower port adds the preceding length in metres.
+The radial pair attaches to opposite sides of the last tank, sensors to the
+first tank, and recovery gear to the pod. Connections are regenerated and
+checked on load. `Rig` builds meshes at runtime. The hangar orthographic
+camera keeps a fixed world scale across edits.
+
+| Part | Length × diameter in metres | Dry kg |
+| --- | --- | ---: |
+| Nose | 1.35 × 1.55 | 60 |
+| Pod | 1.65 × 1.6 | 400 |
+| Engine | 1.15 × 1.65 | 200 |
+| Decoupler | 0.35 × 1.8 | 65 |
+| Tank | 1–5 × 1.2–2.6 in 0.1 m steps | 40 + 10% of capacity |
+| Side pair | Two matched tanks, noses, engines and separators | 730 + 10% of combined capacity |
+| Shield | Includes 36 kg of ablator | 72 |
+| Parachutes | Drogue and three mains | 44 |
+| Gravimeter and light sensor | Independently removable | 12 and 9 |
+| Surface radar | On the upper tank | 18 |
+| Radio and wings | Separate deployable parts | 14 and 46 |
+| Cargo bay and arm | Empty bay, optional articulated arm | 92 and 55 |
+| Cargo | Kite, Tern, food or medical kits | 95, 126, 210 or 142 |
+| Collar and rescue seats | Two additional occupants add 160 kg | 66 and 114 |
+| Lark | 445 kg dry plus 775 kg propellant | 1,220 loaded |
+
+Fuel in kg is 500 × π × (diameter / 2)² × length per tank. Each active engine
+delivers up to 220 kN with effective exhaust velocity 1,650 m/s. Flow is
+thrust divided by exhaust velocity. Only the active stage burns. Both side
+engines fire together, then the core fires, then the upper stage. Separation
+drops residual fuel and hardware, including the protective interstage sleeve.
+Ideal Δv sums 1,650 ln(loaded mass / burnout mass) for each stage, counting
+all carried payload. The 1,300 m/s warning is a rough design aid.
+
+`Orbit` stores position and velocity in six 64-bit scalar components, in SI
+units. The craft starts on +X at 0.5 m altitude. East is +Y and north is +Z.
+Pitch rises from the tangent. Heading turns from east toward north. The moon
+travels in the XY plane.
+
+| Quantity | Ardin | Oru |
+| --- | ---: | ---: |
+| Radius | 100,000 m | 14,000 m |
+| Gravitational parameter in m³/s² | 4 × 10¹⁰ | 6 × 10⁸ |
+| Minimum stable periapsis altitude | 8,000 m | 2,000 m |
+| Exclusive stable apoapsis radius limit | 395,000 m | 85,000 m |
+
+Stable orbits also require zero throttle and negative specific orbital energy.
+Oru's circular orbit has radius 480,000 m and longitude 2.45 + n t radians,
+where n = √(μ / radius³) using Ardin's μ. Its velocity is n times (−y, x, 0).
+At 85,000 m from Oru's centre the active gravity changes. Entering subtracts
+Oru's position and velocity at that epoch. Leaving adds both back. The two
+inertial frames have parallel axes. The thrust direction is expressed in
+the new local pitch and heading.
+
+Powered motion and flight below 6,500 m on Ardin use explicit midpoint
+integration in steps no longer than 1/60 s. Drag opposes velocity with force
+½ ρ v² Cd A, Cd = 0.32 and ρ = 0.11 exp(−altitude / 1350) kg/m³. The
+atmosphere is stationary. Frontal area uses the widest attached diameter
+plus the side pair's areas while attached. Unpowered vacuum motion at every
+rate uses a universal-variable Kepler solver with Stumpff functions and
+Lagrange coefficients.
+
+## Guidance and shared time
+
+The pad holds time at zero until ignition. The engine consumes propellant
+while the clamps hold for 2.8 seconds. Release power depends on loaded
+weight. Available thrust ramps up over another 6.5 seconds. Assisted
+orbital launch follows the selected course, coasts to a predicted apex
+and matches circular speed near 12 km. The introductory flights use
+lower cutoffs, a commanded turn and a queued insertion. `Attitude`
+accelerates and brakes toward a requested pitch and heading.
+Normal limits are 1.65 rad/s² and 1.03 rad/s per axis. Launch adds thrust
+vector authority. Actual orientation sets thrust. The jets use an abstract
+supply. Arming starts alignment and requires at least 5.5 seconds of lead.
+
+From an inclined orbit the planner first offers a finite plane change
+near a node. Departure requires a low eastward orbit with apoapsis altitude ≤ 25 km,
+eccentricity ≤ 0.035 and inclination ≤ 0.04 rad. `Planner` solves for 1.85 rad
+of lunar lead, targets a transfer ellipse and previews a finite burn using
+`Vehicle.integrate` on a copy. Capture targets circular speed at the inbound
+radial-velocity zero. Return searches two synodic periods for a lunar escape
+that aims back at Ardin, then refines a finite burn to a vacuum periapsis
+2 km below sea level. The atmosphere intercepts this path. The live flight
+always burns real fuel and resolves its own crossing times.
+
+The entry exercise predicts a tangential speed change 28 seconds ahead.
+It accepts a signed change of up to 60 m/s. A projected low altitude of
+−3,500 to −500 m, retrograde alignment and adequate fuel are required
+to send it for finite burn verification. The engineer's choice determines
+the actual burn. In other flights a local trial curve spends no fuel.
+
+Everyone must vote for the same higher rate. Either player can immediately
+restore 1×. A conflicting proposal starts a new vote. Thrust, air, turning,
+two seconds after staging, spacewalks and imminent events block acceleration.
+The host searches the analytical coast through the requested interval plus
+five seconds, tests for grazing passes and bisects crossings. It splits the
+clock at the guard and consumes remaining wall time at 1×. Maneuvers, stage
+exhaustion, atmospheric entry, impact and gravity changes split the step at
+the event. Powered crossings use the powered integrator to refine the time.
+
+## Payloads and rendezvous
+
+The host stores deployment times, cargo, passengers and activity in
+`s.ops`. Moving hardware blocks acceleration. Satellite ejection gives
+the payload an independent epoch state with 0.64 m/s normal separation
+velocity and charges the ship a recoil correction. A downlink tests
+distance and mutual line of sight. Later assignments start with reference
+orbits for Harbor and Kite, independent of any earlier launch time.
+
+`Rendezvous` predicts the moving target, solves departure and matching
+burns, then uses a local closing controller in the target frame. Harbor
+and Kite orbit 16 and 14.8 km above Ardin respectively. Harbor approaches
+start 1.2 m high, 1.6 m low or 2.4 m high depending on the assignment.
+The port sits 0.96 m off the approach plane. Two independent lateral
+velocity components control radial and cross-track offset. Engineer taps
+change each demand by 0.08 m/s, up to 0.24 m/s per axis. The stop
+prediction adds signed braking distance v²/(2a) using the controller's
+0.16 m/s² per axis. Fine centering engages on braking inside a 0.17 m
+circle. A 4 m drift guard protects the approach. The host charges for
+translation and inhibits the main engine nearby.
+
+The pilot controls closing speed, can hold at any range and stops at
+9 m before final approach. A wide miss or an approach faster than 0.12 m/s
+at contact triggers a recoverable hold. Harbor's 106 mm spring ring
+compresses and rebounds over 0.68 s. The engineer then starts a 1.85 s
+lock. Six clamp angles, the seal displays and the actual remaining gap
+use the host's contact clock. Unlocking takes 1.04 s. The optional port
+camera looks down the docking axis and preserves both real offsets.
+
+The arm base sits inside the payload bay. The two 1.47 m rigid links
+rotate about bearings in the bay's longitudinal plane. The elbow is
+on the aft branch of the two-link solution. A 46 mm wrist slide and
+opposed jaws close on a grapple pin. The 6.8 s motion lifts the pallet
+clear of the door frame before swinging toward Harbor's receiving rail.
+For Kite, the approach accounts for tank width and bay height. The
+free and captured relay use the same pickup transform. The operator
+can trim the held relay by up to 145 mm on each axis. Release reverses
+the path. Supply and rescue operations update the mass carried home.
+
+## Lunar excursion
+
+At detachment `Lander` keeps the return ship on its original conic
+and switches the active state to Lark in the same inertial frame.
+Automated throttle and steering integrate thrust, fuel use and gravity.
+The engine produces up to 19 kN with 2,240 m/s exhaust velocity. Landing
+requires deployed legs and speed ≤ 2.5 m/s. The drill takes 2.75 seconds.
+Ascent targets a 3.1 km parking orbit. A phase search finds a transfer
+to the moving orbiter. Two fuel-limited impulses at the timed endpoints
+model this small craft's rendezvous. The usual coast guards apply.
+The pilot commands final closure from a nominal 23 m hold. Collar offsets
+account for the assembled length. After docking the original orbiter and
+its remaining fuel resume the journey. There is no second flight clock.
+
+## EVA, science and recovery
+
+`Spacewalk` integrates each suit's Cartesian displacement and velocity relative
+to the hatch. The camera converts input to ship axes once. Pack acceleration
+is 1.85 m/s², braking is 2.8 m/s² and speed is limited to 3.2 m/s. A thrust
+command expires in 0.24 s. Release leaves the suit drifting. The hull and
+other astronaut provide collision clearance. Each pack integrates a unit quaternion and body-axis
+angular velocity, limited to 1.53 rad/s with 4.8 rad/s² counterthrust.
+Releasing a turn stabilizes the current attitude. No horizon is imposed.
+
+Each reel connects a separate pod fitting to its wearer's backpack.
+The host limits range to the greater of 26 m and hull length plus 6 m.
+A rescue burn accounts for stopping distance near that limit. Inside
+the limit the line exerts no force. A local damped Verlet chain renders
+slack and checks clearance at 90 Hz. Boarding and station assistance
+use braking distance and waypoints around the hull and deployed wings.
+The two cameras remain independent. Either player can board first.
+
+`Maintenance` assigns the pilot at first exit to the pod controls. It
+seeds the load, arm target and antenna heading once per job. Inspection
+shares marks with both seats. The host checks role, station, motion
+and sequence on every action. Work requires a position within 0.24 m,
+speed below 0.32 m/s, attitude error below 0.30 rad, spin below
+0.17 rad/s and no autopilot. The operator's work camera is local.
+
+The motor receives short velocity demands. The UI projects pointer input
+onto the actual tool plane, including camera roll. The host accepts a
+bounded sequence of turns or plug movements. It never trusts a pointer
+or completion flag. The solar spring unloads as the pin advances, so the
+operator must follow the mark to keep the crank free. A ratchet retains
+progress. On Kite the lead goes under the clip before the technician
+can plug it in. The arm must be locked for the final connection.
+The dish slews toward the requested angle. The signal peaks at the
+beacon heading. The operator tests power only after tool removal and,
+for Kite, stable aim.
+
+Thrust, spin, boarding or a crew change releases the tool without leaving
+a mesh on the workpiece. A solo brake holds between visits. Repair leaves
+both suits in place. A greeting needs two independent requests. Restoring
+power enables fitted sensors. Measurements store altitude, time, local
+gravity μ/r² and solar flux scaled by inverse square distance and
+occultation by both bodies.
+
+`Survey` maps stable Ardin coasts up to 45 km with surface radar. A
+240 × 120 bit mask stores 1.5° cells. Integrating a spherical strip
+between the cell's latitudes gives its fraction of total area. Side beams
+use the orbital normal, including over the poles. The atlas and globe use
+the same terrain functions. Up to six shared pins resolve to 0.1°.
+
+The detached capsule discards propulsion and tracks retrograde. Heat load
+is √(ρ / 0.11) × (speed / 800)³. Ablation consumes 2.25 times that load in
+kg/s. Depleting the shield above 0.025 load ends flight. Drogue and main
+deployment require altitude ≤ 4,000 m and speed < 760 m/s, then altitude
+≤ 1,300 m and speed < 155 m/s. Automatic triggers are 3,100 m and 510 m.
+The effective drag areas grow over 2.5 s and 4.5 s with line load limiting.
+Sea contact with mains deployed at ≤ 12 m/s records recovery. Other
+impacts end the flight. The model uses a spherical sea-level surface.
+
+## Rendering and weather
+
+The origin of the 3D world follows the ship. Local axes are east, up and
+south. A viewer-relative orthonormal basis permits unrestricted camera roll
+and orbit. The flight viewport matches the window aspect, with the pixel
+budget capped at 1920 × 1080. Overlays draw separately. The map projects
+sampled 3D conics. `Solar` places Ardin on an 84,000 km circular path about
+Aster with a 1,600,000 s year. Aster drives sunlight, eclipses, measurements
+and the system view. Flight uses the two local gravity frames.
+
+The sky shader intersects camera rays with the two spheres. Ardin has
+procedural relief normals, biome colors, a sea corridor, shelf depth,
+trenches and shallow reefs. Oru has crater rims, basins and reflected planet
+light. Optical path length, height and solar angle shape the atmospheric
+limb. A tilted auroral oval emits on the night side. A local wave mesh,
+wake and spray take over near the water.
+
+A half-width, half-height viewport integrates 19–68 samples along rays
+through a cloud shell from 400 to 3,500 m. A seeded 64³ noise texture,
+moisture, shear and four moving lows set the cloud base, height, density,
+eyewalls and rainbands. Extinction, sunward samples and the same density
+field on the ground produce self-shadow and ground shadow. Lightning
+illuminates local cells only at 1×. This is a procedural visual model.
+Weather does not exert forces or solve fluid or thermal dynamics.
+
+`Skywatch` predicts a future point on the current conic for a sunrise,
+coral shelf, aurora, sunlit cyclone or night flash. The host shares the
+stop time, keeps time voting intact and never moves the craft to a target.
+Local views and flashes remain independent.
+
+`Rig` generates machined profiles, closed end caps, thermal blankets and
+instanced fittings. The pressure suit uses blended skeletal weights and
+continuous limbs. Glove shapes interpolate through relaxed, grip and
+fist poses. A shoulder and elbow solver aligns the palm around the drive
+stick, crank handle or pliers. A suit carries its own tools between belt,
+glove and socket. Visors include an image of the nearby partner. Curved
+pressure glass on the pod and helmet shares the sky's planet and weather
+fields. Exhaust uses GPU particles and Godot 4.8 `Trail3D` paths. Airflow uses separate
+advected wisps. Ablator fragments, droplet trajectories and camera shake
+are visual effects with no influence on the host's trajectory.
+
+`Effects` generates short mechanical noises locally. Ratchet clicks
+follow host-accepted turns. A stalled handle produces no ticks. Pack
+flow follows the wearer's jets. The side-by-side preview mixes both
+packs and samples the same mechanical events once per recorded frame.
+It reads no microphone, system audio or unrelated application data.
+
+## Host archives
+
+`Objectives.STEPS` defines the six ordered milestones. Events retain time
+and design revision. `Archive` validates JSON before restoring and writes
+a temporary file before renaming. Host slots are `design.json`, `campaign.json`,
+`oru.json` and `recovery.json`. A safe flight checkpoint includes the design,
+vessel, fuel, stage, attitude, readings, panel, recovery equipment, maneuver
+and event history. Only clear 1× coasts qualify. The lunar and splashdown
+records are automatic. Restores start at 1× with the host piloting and no
+locks, votes, observation stops or suits outside. Version 1 upgrades add
+equipment and recompute burn duration for changed dry mass. Unsafe old plans
+are cleared with an event asking for a new plan. Format 3 imports versions
+1 and 2 as free flight with default program, work and payload state.
+New saves retain the active assignment, repair progress and lander
+epoch and rendezvous when present. `ardin.json` and `program.json`
+are separate host files. Rewinding a flight preserves survey coverage and
+earned qualifications. Invalid charts or ledgers are left on disk and
+the affected progress stays in memory with a warning.

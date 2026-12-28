@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Verify the actual extracted archive, then run its native game as a local host.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(sed -n 's/^config\/version="\([^"]*\)"/\1/p' project.godot)
+test "$(uname -s)" = Darwin
+work=$(mktemp -d "${TMPDIR:-/tmp}/twinwake-release.XXXXXX")
+unzip -q "build/Twinwake-$version-macos.zip" -d "$work"
+app="$work/Twinwake.app"
+codesign --verify --deep --strict --verbose=2 "$app"
+test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
+if lsof -nP -iTCP:42821 -sTCP:LISTEN; then
+    echo "Port 42821 already in use; close the running host before this check." >&2
+    exit 1
+fi
+"$app/Contents/MacOS/Twinwake" --audio-driver Dummy --quit-after 420 -- --host-local >"$work/game.log" 2>&1 &
+game_pid=$!
+failed=0
+./scripts/godot --headless --log-file "$work/engine.log" -s tests/package_peer.gd >"$work/guest.log" 2>&1 || failed=1
+wait "$game_pid" || failed=1
+cat "$work/game.log" "$work/guest.log"
+grep -q 'reconnect PASS' "$work/guest.log" || failed=1
+if grep -q 'ERROR:' "$work/game.log" "$work/guest.log"; then failed=1; fi
+exit "$failed"

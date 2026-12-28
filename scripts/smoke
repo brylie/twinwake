@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Two real processes and one loopback TCP listener, no fixed test port.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d "${TMPDIR:-/tmp}/twinwake-smoke.XXXXXX")
+echo "Smoke logs and host saves in $work"
+./scripts/godot --headless --log-file "$work/host-engine.log" -s tests/smoke.gd -- host "$work" >"$work/host.log" 2>&1 &
+host_pid=$!
+failed=0
+./scripts/godot --headless --log-file "$work/guest-engine.log" -s tests/smoke.gd -- guest "$work" >"$work/guest.log" 2>&1 || failed=1
+wait "$host_pid" || failed=1
+cat "$work/host.log" "$work/guest.log"
+grep -q 'host PASS' "$work/host.log" || failed=1
+grep -q 'guest PASS' "$work/guest.log" || failed=1
+if grep -q 'ERROR:' "$work/host.log" "$work/guest.log"; then failed=1; fi
+exit "$failed"

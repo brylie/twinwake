@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Requires a desktop and a GPU. Pass one or more suite names to run a subset.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d "${TMPDIR:-/tmp}/twinwake-visuals.XXXXXX")
+echo "Native screenshots and logs in $work"
+mode=window
+if [[ ${1:-} == --minimize ]]; then
+    mode=minimized
+    shift
+fi
+if [[ $# -eq 0 ]]; then
+    set -- views school partners operations keyboard launch crew entry weather cartography
+fi
+for test in "$@"; do
+    case "$test" in
+        views|school|partners|operations|keyboard|launch|crew|entry|weather|cartography) ;;
+        *) echo "Unknown visual test $test" >&2; exit 2 ;;
+    esac
+    log="$work/$test.log"
+    if ! ./scripts/godot --audio-driver Dummy --fixed-fps 30 --quit-after 5000 \
+        --log-file "$work/$test-engine.log" -s "tests/$test.gd" -- "$work/$test" "$mode" >"$log" 2>&1 ||
+        grep -Eq 'ERROR:|^FAIL' "$log" ||
+        ! grep -Eq '(views|weather|keyboard frames): 0 failures$' "$log"; then
+        cat "$log" >&2
+        exit 1
+    fi
+    tail -1 "$log"
+done
