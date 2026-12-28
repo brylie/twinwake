@@ -440,10 +440,10 @@ func press(id: String) -> void:
 			section.show_cabin(param)
 		"fit_close":
 			close_section()
+		"fit_load":
+			if section: section.preview_freight()
 		"fit_top":
-			section.yaw = 0.0
-			section.elevation = 1.535 if section.elevation<1.32 else 0.19
-			section.orbit_camera()
+			section.toggle_overhead()
 		"campus","campus_home":
 			open_campus()
 		"research":
