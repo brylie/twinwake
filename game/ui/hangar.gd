@@ -27,6 +27,8 @@ var browsing := false
 var modules := false
 var current := ""
 var fit_once := false
+var cover := false
+var had_lark := false
 
 
 func _ready() -> void:
@@ -87,10 +89,11 @@ func prepare_hangar() -> void:
 		for kind: String in Program.FLIGHTS[current].parts:
 			if kind in Assembly.MODULES and (Assembly.kit(link.state.design,kind).is_empty() or kind in ["bay","lander"]):
 				modules = true
-		var rear: bool = "bay" in Program.FLIGHTS[current].parts or "lander" in Program.FLIGHTS[current].parts
+		var rear: bool = "bay" in Program.FLIGHTS[current].parts
 		scene.yaw = PI-0.42 if rear else 0.30
 		scene.orbit_camera()
 	fit_once = true
+	cover = false
 	focus_id = ""
 
 
@@ -166,7 +169,7 @@ func _draw() -> void:
 	var design: Dictionary = link.state.design
 	var shape := Assembly.geometry(design)
 	selected = {}
-	for p: Dictionary in design.parts + design.kits:
+	for p: Dictionary in design.parts + Assembly.fittings(design):
 		if link.state.locks.get(str(p.id)) == link.seat:
 			selected = p
 	palette()
@@ -254,12 +257,18 @@ func description(kind: String) -> Array:
 		"cabin":
 			return ["Adds two return seats to the pod.","A full cabin adds %d kg of crew." % Assembly.Size.CREW_PAIR]
 		"lander":
-			return ["Carries fuel for a landing on Oru.","Uses the cargo bay mount."]
+			return ["Fits above the orbiter’s nose.","Keeps the cargo bay free."]
 	return []
 
 
 func blueprint(design: Dictionary, shape: Dictionary) -> void:
 	scene.show_design(design, design.parts.size())
+	var lark := "lander" in design
+	if lark and not had_lark:
+		fit_once = true
+		cover = false
+	had_lark = lark
+	if lark: scene.craft.fairing.visible = cover
 	if fit_once:
 		scene.fit_bay()
 		fit_once = false
@@ -274,21 +283,30 @@ func blueprint(design: Dictionary, shape: Dictionary) -> void:
 		button("empty",Rect2(435,111,95,32),"Confirm?" if confirm=="empty" else "Empty bay",FIELD,true,14)
 		button("starter",Rect2(539,111,95,32),"Confirm?" if confirm=="starter" else ("Starter" if current=="" else "Reset kit"),FIELD,true,14)
 	var scale := BAY.size.y / scene.camera.size
-	var start := clampf(BAY.position.y + scene.socket(0).y, 150, 676)
+	var extra: float = shape.fore if cover or not lark else Assembly.Size.LARK_FORE
+	var top := scene.socket(0).y-extra*scale*cos(scene.elevation)
+	var start := clampf(BAY.position.y + top, 150, 676)
 	var stop := clampf(BAY.position.y + scene.socket(design.parts.size()).y, 150, 676)
 	line(405, start, 405, stop, MUTED)
 	line(399, start, 411, start, MUTED)
 	line(399, stop, 411, stop, MUTED)
-	label(315, 421, "%.1f m" % shape.height, 16, MUTED, true, 78, HORIZONTAL_ALIGNMENT_RIGHT)
+	label(315, 421, "%.1f m" % (shape.carrier+extra), 16, MUTED, true, 78, HORIZONTAL_ALIGNMENT_RIGHT)
 	var next_label := 169.0
-	for i in range(design.parts.size()):
-		var p: Dictionary = design.parts[i]
+	if lark:
+		button("fairing",Rect2(302,161,146,34),"Expose Lark" if cover else "Show fairing",FIELD,true,14)
+		label(308,218,"Launch cover" if cover else "Cruise view",13,SKY,true)
+		if cover:
+			label(308,239,"Ø %.2f m" % Assembly.width_m(design.lander),13,PAPER)
+			label(308,260,"%.0f kg" % Assembly.FAIRING_KG,13,PAPER)
+			label(308,281,"Off at 6.5 km",13,MUTED)
+	for i in range(-1 if lark else 0,design.parts.size()):
+		var p: Dictionary = design.lander if i<0 else design.parts[i]
 		var w := Assembly.width_m(p) * scale
-		var y := BAY.position.y + scene.socket(i).y
-		var h := scene.socket(i + 1).y - scene.socket(i).y
+		var y := BAY.position.y + (top if i<0 else scene.socket(i).y)
+		var h := BAY.position.y + scene.socket(i+1).y-y
 		var center := clampf(y + h * 0.5, 151, 675)
 		var owner := int(link.state.locks.get(str(p.id), 0))
-		var color := (GOLD if owner == 1 else SEA) if owner else MUTED
+		var color := (GOLD if owner == 1 else SEA) if owner else (SKY if i<0 else MUTED)
 		var text_y := clampf(center, next_label, 662.0 - 34.0 * (design.parts.size() - i - 1))
 		next_label = text_y + 34.0
 		var visible := Rect2(288, 150, 600, 526)
@@ -305,6 +323,7 @@ func blueprint(design: Dictionary, shape: Dictionary) -> void:
 			box(caption, Color(color, 0.14), 5)
 		line(594 + w / 2, center, 675, text_y, Color(color, 0.55))
 		var name_text: String = Assembly.NAMES[p.kind]
+		if p.kind=="nose" and lark: name_text = "Nose adapter"
 		if owner:
 			name_text += " · " + ("You" if owner == link.seat else "Crew")
 		label(688, text_y + 6, name_text, 15, color, owner != 0 or focus)
@@ -363,7 +382,7 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 				button("cargo:"+key_name,Rect2(930+j%2*157,230+floori(j/2.0)*44,145,37),Assembly.LOAD_NAMES[key_name],SEA if fitted else FIELD,true,14)
 		elif selected.kind=="lander" and "manifest" in selected:
 			var plan: Dictionary = selected.manifest
-			label(929,209,"LARK XL    /    TWIN BAY" if Program.Cargo.wide(plan) else "LARK    /    SINGLE BAY",14,SKY,true)
+			label(929,209,("XL   ·   Twin racks" if Program.Cargo.wide(plan) else "Single rack")+"   ·   %.0f kg fuel" % shape.reserve,14,SKY,true)
 			for j in range(plan.slots.size()):
 				var item: Dictionary = plan.slots[j]
 				var destination: String = Program.Cargo.ROUTE_NAMES[Program.Cargo.ROUTES.find(item.route)]
@@ -379,7 +398,7 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 				var key_name: String = Assembly.FREIGHT[posmod(idx+j,Assembly.FREIGHT.size())]
 				button("freight:"+key_name,Rect2(930 if j<0 else 1191,217,41,38),"‹" if j<0 else "›",FIELD,true,20,Assembly.MANIFEST[key_name])
 			centered(Rect2(975,217,212,38),Assembly.MANIFEST[cargo],16,SEA)
-			label(930,283,"Lark   ·   Ø %.2f m   ·   %d kg loaded" % [Assembly.Size.LARK_RADIUS*2,Assembly.dry_kg(selected)],14,PAPER,true)
+			label(930,283,"%.2f m stage   ·   %d kg fuel   ·   %d kg wet" % [Assembly.length_m(selected),shape.reserve,Assembly.dry_kg(selected)+shape.reserve],14,PAPER,true)
 			if cargo in Program.Outpost.SUPPLIES:
 				var pack: Dictionary = Program.Outpost.SUPPLIES[cargo]
 				label(930,313,"Food %.0f kg    ·    Water %.0f L" % [pack.food,pack.water],15,MUTED)
@@ -388,8 +407,8 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 				label(930,313,"Trail    %.2f × %.2f m deployed" % [Assembly.Size.ROVER_LENGTH,Assembly.Size.ROVER_WIDTH],15,MUTED)
 				label(930,339,"2 seats    ·    %.2f m wheels" % (2*Assembly.Size.TYRE),15,MUTED)
 			else:
-				label(930,313,"Two seats    ·    775 kg propellant",15,MUTED)
-				label(930,339,"Pallet    %.2f × %.2f × %.2f m" % [Assembly.Size.PALLET.x,Assembly.Size.PALLET.y,Assembly.Size.PALLET.z],15,MUTED)
+				label(930,313,"Twin engines    ·    19 kN combined",15,MUTED)
+				label(930,339,"Separates above the return pod.",15,MUTED)
 			if current=="":
 				var hint := "Fly Lark in Oru orbit"
 				if cargo!="empty": hint = "Free survey   ·   Choose a site" if cargo=="scout" else "Trial delivery   ·   Copper Ridge"
@@ -423,11 +442,12 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 	label(912, 481, "Flight check", 22, PAPER, true)
 	label(912, 512, "Wet mass", 16, MUTED)
 	label(1080, 512, "%.2f t" % ((shape.dry + shape.fuel) / 1000), 16, PAPER, true, 169, HORIZONTAL_ALIGNMENT_RIGHT)
-	label(912, 539, "Fuel capacity", 16, MUTED)
-	label(1080, 539, "%.0f kg" % shape.fuel, 16, PAPER, true, 169, HORIZONTAL_ALIGNMENT_RIGHT)
+	label(912, 539, "Fuel   ·   Ship / Lark" if shape.reserve>0 else "Fuel capacity", 16, MUTED)
+	var fuel_text := "%.0f / %.0f kg" % [shape.fuel-shape.reserve,shape.reserve] if shape.reserve>0 else "%.0f kg" % shape.fuel
+	label(1080, 539, fuel_text, 16, PAPER, true, 169, HORIZONTAL_ALIGNMENT_RIGHT)
 	var issue := Assembly.check(design)
 	var budget := Assembly.ideal_delta_v(design) if issue == "" else 0.0
-	label(912, 566, "Ideal Δv", 16, MUTED)
+	label(912, 566, "Carrier Δv" if shape.reserve>0 else "Ideal Δv", 16, MUTED)
 	label(1080, 566, "%.0f m/s" % budget if issue == "" else "—", 16, PAPER, true, 169, HORIZONTAL_ALIGNMENT_RIGHT)
 	if issue=="":
 		issue = Program.preflight(current,design,link.state.records,link.state.outpost)
@@ -437,10 +457,12 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 		label(912,600,"Ready    /    "+Program.FLIGHTS[current].name,16,SEA,true)
 	elif Assembly.kit(design, "chute").is_empty() or Assembly.kit(design, "shield").is_empty():
 		label(912, 600, "Return needs a shield and chutes", 16, GOLD, true)
+	elif "lander" in design and (Assembly.kit(design,"radio").is_empty() or Assembly.kit(design,"solar").is_empty()):
+		label(912, 600, "Lark needs radio and solar wings", 16, GOLD, true)
 	elif budget < 1300.0:
 		label(912, 600, "Low fuel margin for Oru", 16, GOLD, true)
 	else:
-		label(912, 600, "Ready   /   %d stages" % Assembly.stages(design).size(), 16, SEA, true)
+		label(912, 600, "Ready   /   %d stages" % Assembly.stages(design).size()+(" + Lark" if shape.reserve>0 else ""), 16, SEA, true)
 
 	var saved: bool = link.state.saved_revision == design.revision
 	button("save_design", Rect2(910, 621, 156, 40), "Saved" if saved else "Save design", FIELD, not saved, 15)
@@ -537,6 +559,8 @@ func press(id: String) -> void:
 			link.send({"op":"load_bay","payload":param,"id":selected.id})
 		"fit":
 			scene.fit_bay()
+		"fairing":
+			cover = not cover
 		"load_design", "resume", "record", "finish", "empty", "starter":
 			if confirm != id:
 				confirm = id

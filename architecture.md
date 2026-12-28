@@ -8,7 +8,7 @@ send intentions through `Session.command`. Only the host advances `Flight`.
 A client renders a snapshot, controls its own camera, and has no separate
 physics simulation to reconcile.
 
-`Link` uses protocol 6 on TCP 42821 for one guest on a trusted LAN. `Channel`
+`Link` uses protocol 7 on TCP 42821 for one guest on a trusted LAN. `Channel`
 frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
 partial reads and writes and times out silent peers after eight seconds.
 Idle seats send a heartbeat every second of wall time. Each poll checks
@@ -76,15 +76,23 @@ The camera scale is independent of part length.
 
 ## Rocket and flight model
 
-`Assembly` format 4 stores a revision, increasing part IDs, the next ID, up
-to twelve inline parts, six equipment types, seven module types, finishes,
-cargo and explicit port connections. A lander without a freight field
-loads with its original empty manifest.
+`Assembly` format 5 stores a revision, increasing part IDs, the next ID, up
+to twelve carrier parts, equipment, finishes, cargo and explicit connections.
+The optional `lander` owns its own ID, payload and freight plan. Its bottom
+socket connects to the top of the nose adapter. The cargo bay mounts on
+the first tank and has its own reservation. `Assembly.fittings` includes
+Lark when enumerating selectable modules. Carrier burn order and part
+indices stay unchanged.
+
 The nose starts at zero. Each lower port adds the preceding length in metres.
 The radial pair attaches to opposite sides of the last tank, sensors to the
 first tank, and recovery gear to the pod. Connections are regenerated and
 checked on load. `Rig` builds meshes at runtime. The hangar orthographic
-camera keeps a fixed world scale across edits.
+camera keeps a fixed world scale across edits. Carrier height and diameter
+set the engine positions, booster spacing and EVA anchors. The launch
+envelope adds the fairing to height and accounts for booster span. While
+the cover is fitted, drag uses its projected area plus the two side
+boosters when present.
 
 | Part | Length × diameter in metres | Dry kg |
 | --- | --- | ---: |
@@ -102,11 +110,12 @@ camera keeps a fixed world scale across edits.
 | Cargo bay and arm | Empty bay, optional articulated arm | 92 and 55 |
 | Cargo | Kite, Tern, food, medical kits or Waystation | 95, 126, 210, 142 or 318 |
 | Collar and rescue seats | Two additional occupants add 212 kg | 66 and 114 |
-| Lark | 2.42 m cabin diameter | 445 plus 775 propellant |
+| Lark | 4.019 m between seals, 2.42 m cabin diameter | 445 plus 775 propellant |
+| Lark fairing | 7.26 m above nose, 3.98 m diameter or 4.82 m for freight | 68 |
 | Surface hardware | Rover, grid, habitat or greenhouse | 226, 202, 285 or 168 |
 | Resupply | Mixed, water, food or cells | 108, 142, 92 or 133 |
-| Lark XL | Extra cargo cradle and tank | 142 plus 280 propellant |
-| Waystation habitat | Expansion hull, rack and rail | 298 |
+| Lark XL | Second freight rack and tank | 142 plus 280 propellant |
+| Waystation habitat | Expansion hull, rack and guides | 298 |
 | Field laboratory | Pressure hull and bench | 252 and 184 |
 | Surface propellant | One canister | 36 plus 120 propellant |
 | Sample return | One or two sealed cases | 32 each |
@@ -122,6 +131,14 @@ delivers up to 220 kN with effective exhaust velocity 1,650 m/s. Flow is
 thrust divided by exhaust velocity. Only the active stage burns. Both side
 engines fire together, then the core fires, then the upper stage. Separation
 drops residual fuel and hardware, including the protective interstage sleeve.
+
+The carrier lifts a fully fuelled lunar stage. Its engines cannot consume
+the lunar reserve. The assembly estimate for carrier Δv includes the
+fairing throughout the calculation. In flight, crossing Ardin's 6.5 km
+atmosphere releases two shell halves and subtracts 68 kg once. The
+exposed lander has a transfer tunnel between two bells and a forward
+collar for station visits. If a flight skips the surface, Lark remains
+on the nose adapter until the capsule separates for reentry.
 Ideal Δv sums 1,650 ln(loaded mass / burnout mass) for each stage, counting
 all carried payload. The 1,300 m/s warning is a rough design aid.
 
@@ -251,8 +268,12 @@ velocity match. A residual over 1 m or 0.12 m/s prevents local capture.
 
 Both ports use the same two-axis docking controls. During proximity
 operations the offsets and velocities are expressed in the moving
-station's radial, along-track and normal frame. A locked transfer takes
-3.2 s per pallet. Undocking waits for every scheduled transfer. The
+station's radial, along-track and normal frame. Waystation meets the
+forward port of the attached Lark stage. A station arm with two rigid
+2.56 m links removes each pallet along its rack normal. It clears the
+folded legs before turning, then sets the pallet into storage. Pickups
+reverse the path. Each operation takes 6.4 s, including gripping and
+retraction. Undocking waits for every scheduled transfer. The
 rack is limited to four berths and the first habitat stays on the relay.
 A serviceable track has periapsis at least 5 km, apoapsis at most 25 km,
 eccentricity at most 0.03 and inclination at most 0.12 radians. Mission
@@ -260,17 +281,44 @@ eccentricity at most 0.03 and inclination at most 0.12 radians. Mission
 
 ## Lunar excursion
 
+The pilot can separate Lark on the final carrier stage at 1× in a stable
+Oru orbit with periapsis ≥ 4.6 km, apoapsis ≤ 26 km and eccentricity ≤ 0.04.
+The radio link must be live. Shipments also check for unfinished orbital
+transfers and a current landing fix. Both the HUD and host use these gates.
+The pilot sends a distinct `detach` operation so a late carrier staging
+command cannot start a descent.
+
 At detachment `Lander` keeps the return ship on its original conic
-and switches the active state to Lark in the same inertial frame.
-Automated throttle and steering integrate thrust, fuel use and gravity.
-The engine produces up to 19 kN with 2,240 m/s exhaust velocity. Landing
+and moves the active origin along its current axis to Lark's cabin.
+The aft face sits 1.92 m behind that origin at the orbiter's 0.12 m
+collar. A 1.28 m/s spring release opens the joint. Nine seconds of
+relative guidance arrest the separation speed, translate radially by
+18 m and remove the cross-track offset. RCS demand drives the jets
+and consumes Lark fuel. The craft slews to retrograde while moving
+clear. The camera follows the two origins through the change of frame.
+
+Assisted descent and ascent integrate thrust, fuel use and gravity.
+The two engines produce up to 19 kN combined with 2,240 m/s exhaust velocity. Landing
 requires deployed legs and speed ≤ 2.5 m/s. The drill takes 2.75 seconds.
 Ascent targets a 3.1 km parking orbit. A phase search finds a transfer
 to the moving orbiter. Two fuel-limited impulses at the timed endpoints
 model this small craft's rendezvous. The usual coast guards apply.
-The pilot commands final closure from a nominal 23 m hold. Collar offsets
-account for the assembled length. After docking the original orbiter and
-its remaining fuel resume the journey. There is no second flight clock.
+
+The intercept targets a point 23 m aft and 0.84 m above the orbiter's
+track. At arrival the actual offset sets the lateral controls. The
+pilot can fly the approach with the engineer or select docking assist
+at the hold or in motion. Both modes use the station translation and
+closure model, with the control state on Lark. Only Lark expends fuel.
+The host resolves the actual radial, transverse and normal offsets in
+the moving return ship's orbital frame. The docking display meters the
+distance to contact. The orbital range measures between ship origins.
+
+The two forward collars meet nose first. Lark's forward seal is 2.099 m
+from its origin. The spring ring extends 106 mm beyond the seal and
+requires contact at 0.12 m/s or less. Six clamps draw it in. The ships
+stay coupled for 3.2 s during transfer. Control returns to the original
+orbiter with its remaining fuel. The empty lander departs on its own
+conic and remains on the Oru chart. Both ships use the same clock.
 
 ## Oru field and research
 
@@ -360,11 +408,10 @@ limits and pause before a shortage. Closing the game uses no resources.
 
 ### Persistent freight and research
 
-`Cargo` describes a single bay or an XL pair. Each slot contains a
+`Cargo` describes one Lark rack or an XL pair. Each slot contains a
 pallet kind and one route. `direct` stays aboard until landing, `store`
 leaves at the dock and `fetch` starts empty. Checks cover every intermediate
-load, including the instant between transfers. Carrier stages treat
-the wet lander as payload. `Payload.mass_change` accounts for each orbital
+load, including the instant between transfers. `Payload.mass_change` accounts for each orbital
 exchange, removes Lark on separation and adds sealed cases on reunion.
 The return capsule keeps that case mass through entry. Only the pallet
 on Trail leaves Lark's mass budget during a surface traverse.
@@ -374,7 +421,7 @@ and the outpost revision at dispatch. A guest can replace an unlocked
 manifest on the current assignment. The host can reuse a saved vehicle,
 change projects or prepare a different stack. Career equipment and tank
 limits apply again when importing a design from Free flight.
-When both bays are in use, the desk also constructs two one-bay designs
+When both racks are in use, the desk also constructs two single-rack designs
 to compare aggregate liftoff mass and the lower of their two Δv budgets.
 Orbital pickups contribute to the descent mass. The ledger counts each
 pallet only once, at launch from Ardin.
@@ -393,7 +440,7 @@ the entire candidate and its earned records before replacing the program.
 The field laboratory fits to the habitat. Its first part waits in storage
 and the second enables two joints, two welds and calibration at 105 °C and
 589 nm. Commissioning prepares one case. A successful shift produces one
-more up to a total of six in storage. Carrying supplies in two bays still
+more up to a total of six in storage. Carrying supplies on two racks still
 attempts only one shift. The reserve award records reaching 240 kg before
 refuelling. Power generation and electrolysis use deliberately simplified
 game recipes. Converting in both directions costs resources overall.
@@ -523,14 +570,19 @@ and event history. Only clear 1× coasts qualify. The lunar and splashdown
 records are automatic. Restores start at 1× with the host piloting and no
 locks, votes, observation stops or suits outside. Version 1 upgrades add
 equipment and recompute burn duration for changed dry mass. Unsafe old plans
-are cleared with an event asking for a new plan. Format 6 imports versions
+are cleared with an event asking for a new plan. Format 7 imports versions
 1 and 2 as free flight with default program, work and payload state. It
 updates the collar clearance of version 3 landers. A rescue with two
 passengers already aboard keeps its earlier 160 kg allowance through
 recovery, including after saving again. Version 4 expeditions retain the
 original building coordinates, with both crew seats accounted for and
 no hand samples or field instruments added by migration. Format 5
-keeps its existing surface work and single-pallet state.
+keeps its existing surface work and single-pallet state. Flight format
+6 retains its itineraries, transfers and return cases. The loader checks
+the original design graph and equipment list before remapping a legacy
+lander from its tank mount to the nose. Existing saves start with the
+fairing already released, preserving mass, fuel, trajectory and burn
+times. The current format also saves the departed lander's orbit.
 
 New saves retain the assignment, repair progress, expedition, lander
 epoch and rendezvous when present. `ardin.json` and `program.json`

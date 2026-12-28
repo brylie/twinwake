@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 extends "res://game/world/hardware.gd"
-## Four folding outriggers, insulated descent deck and a two-seat cabin.
+## Two docking faces, twin descent engines and a two-seat cabin.
 ## The foot contact plane is FEET metres below the vehicle origin.
 const Exhaust := preload("res://game/world/exhaust.gd")
 const Freight := preload("res://game/world/freight.gd")
 const Cargo := preload("res://game/model/cargo.gd")
+const Rendezvous := preload("res://game/model/rendezvous.gd")
 const FEET := Size.FEET
+const ENGINE_X := 0.873
+const BELL_Y := -1.726
 var legs: Array[Node3D] = []
-var plume: Exhaust
+var plumes: Array[Exhaust] = []
+var wisps: Array[MeshInstance3D] = []
 var sample_drill: Node3D
 var sample_lamp: MeshInstance3D
 var rack: Node3D
 var berths: Array[Node3D] = []
 var inventory := []
+var ring_slide: Node3D
+var dogs: Array[Node3D] = []
 
 
 func build(load: String="empty", manifest: Dictionary={}) -> void:
@@ -25,10 +31,7 @@ func build(load: String="empty", manifest: Dictionary={}) -> void:
 	insulate(deck)
 	belt(pallet,-0.116,0.071,0.856,CARBON)
 	ring(pallet,-0.749,0.047,0.786,STEEL)
-	turn(pallet,[0.19,-0.662,0.173,-0.807,0.214,-0.878,0.356,-1.147,0.36,-1.181,
-		0.325,-1.182,0.121,-0.851,0,-0.843],INCONEL,3)
-	belt(pallet,-1.163,0.028,0.367,STEEL)
-	ring(pallet,-0.815,0.069,0.18,SHADOW)
+	drive_section()
 	var r := Size.LARK_RADIUS
 	turn(self,[0,Size.LARK_TOP, 0.41,Size.LARK_TOP, 0.93,1.89, r-0.017,1.771, r,1.61,
 		r,0.096,r-0.03,Size.LARK_FLOOR,0,-0.151],CERAMIC,1,24)
@@ -36,7 +39,18 @@ func build(load: String="empty", manifest: Dictionary={}) -> void:
 	belt(self,0.154,0.071,r+0.007,OXIDE)
 	belt(self,1.722,0.045,r-0.003,ALLOY)
 	belt(self,1.856,0.026,1.035,CARBON)
-	port(self,Vector3(0,Size.PORT-0.02,0))
+	ring_slide = pivot(self,Vector3.UP*(Size.PORT-0.02))
+	belt(self,Size.PORT-0.111,0.158,0.302,INCONEL)
+	port(ring_slide,Vector3.ZERO)
+	instance_fittings(ring_slide)
+	for i in range(6):
+		var bracket := pivot(self,Vector3(0,Size.PORT-0.087,0),(i+0.5)*TAU/6.0)
+		var dog := pivot(bracket,Vector3(0,0,0.393))
+		dogs.append(dog)
+		strut(bracket,Vector3(0,-0.052,0.32),dog.position,0.024,STEEL)
+		block(dog,Vector3(0,0.061,0),Vector3(0.072,0.154,0.035),STEEL)
+		block(dog,Vector3(0,0.132,-0.024),Vector3(0.073,0.033,0.073),HONEY)
+	collar(0.0,0.0)
 	for d: float in [-1,1]:
 		var cabin := pivot(self,Vector3.ZERO,d*0.386)
 		var frame := pivot(cabin,Vector3(0,1.271,r-0.022))
@@ -62,6 +76,16 @@ func build(load: String="empty", manifest: Dictionary={}) -> void:
 			var nozzle := pivot(bank,Vector3(j*0.077,0,0.102))
 			nozzle.rotation.x = -PI/2.0
 			turn(nozzle,[0.026,0,0.059,-0.117,0.047,-0.12,0,-0.03],DARK,3,16)
+		for angle: float in [1.01,PI-1.01]:
+			var quad := pivot(self,Vector3.ZERO,angle*d)
+			plate(quad,Vector3(0,1.129,r+0.024),Vector3(0.201,0.205,0.163),STEEL,0.038)
+			for tilt: float in [-PI/2,0,PI]:
+				var motor := pivot(quad,Vector3(0,1.129,r+0.126))
+				motor.rotation.x = tilt
+				turn(motor,[0.031,0.006,0.029,-0.053,0.054,-0.17,0.047,-0.17,0.019,-0.05,0,-0.047],INCONEL,3,12)
+				var jet := cylinder(motor,-0.432,0.53,0.048,0.004,Color("98d6fd"),true,10)
+				jet.visible = false
+				wisps.append(jet)
 	var hatch := pivot(self,Vector3(0,0.886,-r+0.021),PI)
 	plate(hatch,Vector3.ZERO,Vector3(1.059,1.39,0.168),STEEL,0.176)
 	plate(hatch,Vector3(0,0,0.082),Vector3(0.961,1.288,0.085),CERAMIC,0.163)
@@ -116,19 +140,56 @@ func build(load: String="empty", manifest: Dictionary={}) -> void:
 				strut(mount,Vector3(k*0.482,-0.294,1.08),Vector3(k*0.482,-0.294,1.56),0.051,ALLOY)
 			var pack := Freight.new()
 			rack.add_child(pack)
-			pack.position = Vector3(d*(1.60 if load=="scout" else 1.729),-0.592,0)
+			pack.position = Vector3(d*(1.60 if load=="scout" else Size.RACK_X),Size.RACK_Y,0)
 			pack.rotation.y = d*PI/2
 			if load=="scout": pack.cassette(d)
 			else: pack.build(load)
-	instance_fittings(self,legs+[sample_drill,sample_lamp,rack])
+	instance_fittings(self,legs+wisps+dogs+[ring_slide,sample_drill,sample_lamp,rack])
+	sample_lamp.visible = false
 	gear(0.0)
+
+
+func collar(extension: float, locked: float) -> void:
+	ring_slide.position.y = Size.PORT-0.02+extension
+	for i in range(6):
+		dogs[i].rotation.x = lerpf(1.16,-0.11,smoothstep(0.65+i*0.034,0.82+i*0.034,locked))
+
+
+func drive_section() -> void:
+	# The pressure tunnel links the two cabins through the orbiter nose.
+	# The engine pair leaves its centre clear, including the bell lips.
+	turn(self,[0.42,-0.127,0.427,-1.133,0.544,-1.208,0.532,-1.302,
+		0.435,-1.378,0.422,-1.703,0.362,-1.781,0.263,-1.781,0.263,-0.127],ALLOY,1,48)
+	belt(self,-1.237,0.057,0.548,CARBON)
+	belt(self,-1.627,0.103,0.439,STEEL)
+	belt(self,-1.715,0.041,0.431,OXIDE)
+	port(self,Vector3.DOWN*(Size.LARK_AFT-0.02),true)
+	for z: float in [-1,1]:
+		for x: float in [-1,1]:
+			strut(self,Vector3(0.526*x,-1.118,0.809*z),Vector3(0.171*x,-1.653,0.365*z),0.041,STEEL)
+			strut(self,Vector3(0.29*x,-1.16,0.997*z),Vector3(0.171*x,-1.653,0.365*z),0.021,BRASS)
+		var bell := pivot(self,Vector3(ENGINE_X*z,BELL_Y,0))
+		bell.name = "EngineLeft" if z<0 else "EngineRight"
+		turn(bell,[0.19,0.666,0.194,0.531,0.121,0.443,0.14,0.402,0.299,0.14,
+			0.348,0.032,0.351,0.0,0.33,0.0,0.297,0.088,0.102,0.392,0.078,0.453,0.0,0.461],INCONEL,3,48)
+		belt(bell,0.522,0.083,0.202,ALLOY)
+		belt(bell,0.033,0.042,0.355,STEEL)
+		belt(bell,0.427,0.024,0.153,BRASS)
+		for i in range(12):
+			var rib := pivot(bell,Vector3.ZERO,TAU*i/12.0)
+			strut(rib,Vector3(0,0.456,0.112),Vector3(0,0.068,0.334),0.008,ALLOY,6)
+		var jet := Exhaust.new()
+		bell.add_child(jet)
+		jet.visible = false
+		jet.scale = Vector3(0.508,0.603,0.508)
+		plumes.append(jet)
 
 
 func build_racks(manifest: Dictionary) -> void:
 	rack = pivot(self)
 	for i in range(manifest.slots.size()):
 		var d := 1.0 if i==0 else -1.0
-		var bay := pivot(rack,Vector3(d*1.729,-0.592,0),d*PI/2)
+		var bay := pivot(rack,Vector3(d*Size.RACK_X,Size.RACK_Y,0),d*PI/2)
 		berths.append(bay)
 		for k: float in [-1,1]:
 			strut(bay,Vector3(k*0.484,-0.314,-0.675),Vector3(k*0.484,-0.322,0.368),0.033,STEEL)
@@ -168,22 +229,44 @@ func stow(loads: Array) -> void:
 
 func gear(t: float) -> void:
 	for joint: Node3D in legs:
-		joint.rotation.x = 0.592*(1.0-t)
+		joint.rotation.x = 0.63*(1.0-t)
 
 
-func motion(s: Dictionary, seconds: float) -> void:
+func coast() -> void:
+	collar(0.0,0.0)
+	gear(0.0)
+	if not berths.is_empty(): stow(["empty","empty"].slice(0,berths.size()))
+	elif rack: rack.visible = false
+	sample_lamp.visible = false
+	for jet: MeshInstance3D in wisps: jet.visible = false
+	for plume: Exhaust in plumes: plume.burn(0.0,0.0,1.0)
+
+
+func motion(s: Dictionary, seconds: float, translation: Vector3=Vector3.ZERO) -> void:
 	var l: Dictionary = s.lander
+	if "approach" in l:
+		var o: Dictionary = l.approach
+		collar(Rendezvous.capture_extension(o,s.time),Rendezvous.lock_fraction(s))
+		translation = Vector3(-o.translation,o.jet_ahead,o.jet_side)
+	elif l.phase=="berth":
+		collar(Rendezvous.TRAVEL*smoothstep(0.0,0.74,s.time-l.burn_at),0.0)
+	else:
+		collar(0.0,0.0)
 	if not berths.is_empty(): stow(Cargo.aboard(s))
 	elif rack: rack.visible = l.cargo_kg>0
 	var slide := smoothstep(0.0,2.0,s.time-l.gear_at)
 	gear(slide if l.gear else (1.0-slide if l.gear_at>=0.0 else 0.0))
-	if not plume:
-		plume = Exhaust.new()
-		add_child(plume)
-		plume.position.y = -1.16*Size.DECK
-		plume.scale = Vector3(0.55,0.51,0.55)*Size.DECK
 	var flash := 1.0-smoothstep(0.0,0.82,s.time-l.burn_at) if l.burn_at>=0.0 else 0.0
-	plume.burn(maxf(s.throttle,flash),seconds,1.0)
+	for i in range(plumes.size()):
+		plumes[i].burn(maxf(s.throttle,flash),seconds+i*3.761,1.0)
+	var torque := Vector3(s.rcs.jet_heading,0,s.rcs.jet_pitch)
+	for jet: MeshInstance3D in wisps:
+		var motor := jet.get_parent() as Node3D
+		var socket: Transform3D = motor.get_parent().transform*motor.transform
+		var demand := socket.basis.y.dot(translation+torque.cross(socket.origin))
+		jet.visible = demand>0.042 and sin(seconds*27.0)>-0.57
+		jet.scale.y = clampf(demand,0.24,1.0)
+		jet.position.y = -0.162-jet.scale.y*0.265
 	sample_lamp.visible = l.sample
 	var time: float = s.time-l.sample_at
 	var dip := smoothstep(0,0.95,time)*(1.0-smoothstep(1.7,2.71,time))

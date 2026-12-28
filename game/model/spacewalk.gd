@@ -27,6 +27,8 @@ var inputs := {}
 var torques := {}
 var attitudes := {}
 var service := false
+var lark := false
+var freight := false
 var paths := {}
 var tank_length := 0.0
 var wings := false
@@ -39,7 +41,9 @@ func _init(design: Dictionary) -> void:
 	panel_radius = Assembly.width_m(design.parts[2]) * 0.5 + PANEL_OFFSET
 	tank_length = Assembly.length_m(design.parts[2])
 	hull_radius = shape.width * 0.5
-	height = shape.height
+	height = shape.carrier
+	lark = "lander" in design
+	freight = lark and ("manifest" in design.lander or design.lander.payload!="empty")
 
 
 func hatch(who: String, aft: bool) -> Vector3:
@@ -381,6 +385,12 @@ func commit(suit: Dictionary, p: Vector3, v: Vector3) -> void:
 		var n := offset.normalized() if not offset.is_zero_approx() else Vector3.BACK
 		p = axis + n * (radius + CLEARANCE)
 		v -= n * minf(0.0, v.dot(n)) * 1.04
+	if lark:
+		var clear := Size.clear_lark(p,HATCH,CLEARANCE,freight)
+		if clear!=p:
+			var n := p.direction_to(clear)
+			v -= n*minf(0.0,v.dot(n))
+			p = clear
 	if wings:
 		var side := -1.0 if p.x<0.0 else 1.0
 		var mid := HATCH-panel_at+minf(tank_length*0.272,0.39)

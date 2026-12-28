@@ -35,7 +35,7 @@ func update(design: Dictionary, seconds: float, aspect: float) -> void:
 	var t := seconds-start_time
 	var pixels := Vector2i(roundi(1000*aspect),1000)
 	if pixels!=size: size = pixels
-	var key := hash([design.parts,design.kits])
+	var key := hash([design.parts,Assembly.fittings(design)])
 	if key!=design_key:
 		design_key = key
 		if pad: pad.free()

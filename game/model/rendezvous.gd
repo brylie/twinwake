@@ -12,6 +12,7 @@ const Arm := preload("res://game/model/manipulator.gd")
 const Lunar := preload("res://game/model/lunar_meet.gd")
 const Cargo := Vehicle.Assembly.Cargo
 const PORTS := ["harbor","waystation"]
+const COLLARS := PORTS+["orbiter"]
 const TARGETS := {"waystation":[29000.0,0.0,"Waystation"],"harbor":[116000.0,0.07,"Harbor"],"kite":[114800.0,-0.01,"Kite"]}
 const START := 68.0
 const STANDOFF := 9.0
@@ -183,6 +184,14 @@ static func engage(s: Dictionary, events: Array, offset: float) -> bool:
 	return true
 
 
+static func controls(s: Dictionary) -> Dictionary:
+	return s.get("lander",{}).get("approach",s.ops)
+
+
+static func name_of(id: String) -> String:
+	return "Orbiter" if id=="orbiter" else TARGETS[id][2]
+
+
 static func aligned(o: Dictionary) -> bool:
 	return o.level==0.0 and o.cross==0.0 and o.slide==0.0 and o.drift==0.0 and o.demand==0.0 and o.lateral==0.0 and not o.centering
 
@@ -204,7 +213,7 @@ static func in_corridor(o: Dictionary) -> bool:
 
 
 static func remaining(o: Dictionary) -> float:
-	return maxf(0.0,o.gap-(TRAVEL if o.target in PORTS else 0.0))
+	return maxf(0.0,o.gap-(TRAVEL if o.target in COLLARS else 0.0))
 
 
 static func setting(o: Dictionary) -> float:
@@ -219,10 +228,10 @@ static func pulse(current: float, direction: float) -> float:
 
 
 static func command(s: Dictionary, _events: Array, op: String) -> String:
-	var o: Dictionary = s.ops
+	var o := controls(s)
 	if op in SIDE:
-		if o.target not in PORTS or o.state not in ["hold","ready","approach","final"] or o.centering or aligned(o):
-			return "Translation jets operate on the offset approach to a station."
+		if o.target not in COLLARS or o.state not in ["hold","ready","approach","final"] or o.centering or aligned(o):
+			return "Translation jets operate on the offset approach to a port."
 		match op:
 			"stop_slide":
 				o.demand = 0.0
@@ -259,7 +268,7 @@ static func command(s: Dictionary, _events: Array, op: String) -> String:
 			o.recheck = ""
 			o.pace = 2 if o.gap>=2.2 else 0
 		"dock":
-			if o.target not in PORTS or o.state!="capture" or not aligned(o) or s.time-o.coupled_at<SETTLE:
+			if o.target not in COLLARS or o.state!="capture" or not aligned(o) or s.time-o.coupled_at<SETTLE:
 				return "Wait for the soft ring to catch and settle before locking."
 			o.state = "locking"
 			o.coupled_at = s.time
@@ -288,7 +297,7 @@ static func trim_speed(distance_left: float) -> float:
 
 
 static func translate_ship(s: Dictionary, events: Array, dt: float) -> void:
-	var o: Dictionary = s.ops
+	var o := controls(s)
 	o.translation = 0.0
 	o.jet_side = 0.0
 	if aligned(o): return
@@ -313,11 +322,11 @@ static func translate_ship(s: Dictionary, events: Array, dt: float) -> void:
 		o.slide = 0.0
 		o.level = 0.0
 		o.centering = false
-		Objectives.record(events,s,"aligned_port","Braked on both axes at "+TARGETS[o.target][2]+"’s docking collar")
+		Objectives.record(events,s,"aligned_port","Braked on both axes at "+name_of(o.target)+"’s docking collar")
 
 
 static func lock_fraction(s: Dictionary) -> float:
-	var o: Dictionary = s.ops
+	var o := controls(s)
 	if o.state=="docked": return 1.0
 	if o.state=="locking": return clampf((s.time-o.coupled_at)/HARD_LOCK,0.0,1.0)
 	if o.state=="releasing": return 1.0-clampf((s.time-o.coupled_at)/OPEN_LOCK,0.0,1.0)
@@ -337,8 +346,8 @@ static func capture_extension(o: Dictionary, t: float) -> float:
 
 
 static func axial(s: Dictionary, events: Array, dt: float) -> void:
-	var o: Dictionary = s.ops
-	var harbor: bool = o.target in PORTS
+	var o := controls(s)
+	var harbor: bool = o.target in COLLARS
 	o.jet_ahead = 0.0
 	if harbor and o.state in ["capture","locking","docked","releasing"]:
 		var then: float = s.time+dt
@@ -347,14 +356,21 @@ static func axial(s: Dictionary, events: Array, dt: float) -> void:
 		o.gap = separation
 		if o.state=="locking" and then-o.coupled_at>=HARD_LOCK:
 			o.state = "docked"
-			Objectives.record(events,s,"dock",TARGETS[o.target][2]+" clamps locked and seals compressed")
+			if o.target!="orbiter":
+				Objectives.record(events,s,"dock",name_of(o.target)+" clamps locked and seals compressed")
 		elif o.state=="releasing" and then-o.coupled_at>=OPEN_LOCK:
 			o.state = "backing"
-			Objectives.record(events,s,"depart","Released "+TARGETS[o.target][2]+" docking collar")
+			Objectives.record(events,s,"depart","Released "+name_of(o.target)+" docking collar")
 		return
 	var before: float = o.closing
 	var speed := setting(o)
-	if o.state=="approach":
+	if o.target=="orbiter" and o.assisted:
+		# Fly the same hardware as the crew. Wait outside the inner
+		# metre until lateral motion stops and slow to contact speed.
+		var left := remaining(o)-(0.0 if aligned(o) else 1.4)
+		speed = minf(1.45,sqrt(maxf(0.0,1.66*ACCEL*left)))
+		if left<0.20: speed = minf(speed,0.10)
+	elif o.state=="approach":
 		speed = minf(speed,sqrt(maxf(0.0,1.74*ACCEL*(o.gap-STANDOFF))))
 	elif o.state=="final":
 		if harbor:

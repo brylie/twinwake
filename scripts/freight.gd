@@ -20,22 +20,6 @@ class CameraPilot extends Freight:
 		if op=="arm" and not f.s.plan.is_empty(): moment("armed-"+f.s.plan.kind)
 
 
-# A small lower third on exterior shots. Flight controls and desk text
-# are always the game's own. No external compositor or assets required.
-class Caption extends Control:
-	var section := ""
-	var title := ""
-
-	func _draw() -> void:
-		var font := ThemeDB.fallback_font
-		var length := maxf(font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x,
-			font.get_string_size(section,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)+48.0
-		draw_rect(Rect2(0,0,length,78),Color("08182be4"))
-		draw_rect(Rect2(0,0,4,78),Color("56e8d0"))
-		draw_string(font,Vector2(22,27),section,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("65e4d1"))
-		draw_string(font,Vector2(22,57),title,HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color("f6f7ed"))
-
-
 func cue_desk(id: String) -> void:
 	click(id)
 	await draw_frames(3)
@@ -139,7 +123,7 @@ func first_flight(office: Pilot.Session, stock: Pilot.Session) -> void:
 	check(Assembly.kit(office.design,"lander").manifest==shots_now.liftoff.vessel.ops.manifest,"Launch matches plan")
 	await cue_desk("kit:lander")
 	await desk("heavy",52)
-	mark("Launch a two-bay carrier")
+	mark("Launch Lark XL with two pallets")
 	await clip("liftoff",128,1,"454 kg of cargo bound for Oru",Vector3(-0.49,0.12,0.27),0.84,1.42)
 	mark("Arm the phasing burn and match speeds")
 	await clip("phase-plan",77)
@@ -148,8 +132,8 @@ func first_flight(office: Pilot.Session, stock: Pilot.Session) -> void:
 	await clip("approach",63,1,"Line up the two collars",Vector3(-0.38,0.29,0.13),0.81,2.4,7.5)
 	await clip("contact",64,2)
 	mark("Fit the habitat and store propellant")
-	await clip("rail-loft",104,2,"Install the orbital habitat",Vector3(2.57,0.52,0.31),0.875)
-	await clip("rail-fuel",104,2)
+	await clip("rail-loft",104,2,"Install the orbital habitat",Vector3(2.57,0.52,0.31),0.875,2.0)
+	await clip("rail-fuel",104,2,"",Vector3.ZERO,1.0,2.0)
 	await show_desk(stock)
 	await cue_desk("network")
 	await desk("stored",74,-0.003)
@@ -187,7 +171,7 @@ func third_flight(office: Pilot.Session, final_desk: Pilot.Session) -> void:
 	await desk("pickup",65)
 	await cue_desk("ship:review")
 	await desk("estimate",68)
-	await clip("rail-fuel",104,2,"Retrieve the pallet left on flight 01",Vector3(2.84,0.42,-0.38),0.894)
+	await clip("rail-fuel",104,2,"Retrieve the pallet left on flight 01",Vector3(2.84,0.42,-0.38),0.894,2.0)
 	await clip("start-fuel",79,1,"Deliver 120 kg of usable propellant",Vector3(-0.83,0.275,0.73),0.82,1.6)
 	mark("Collect research and fly home")
 	await clip("collect",55,2)

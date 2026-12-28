@@ -18,7 +18,7 @@ const DETAIL := {
 	"loft":"Install a pressurised module with four storage berths at Waystation. This stays in orbit.",
 	"shell":"Bring both lab parts in either order. The first waits in storage beside the habitat.",
 	"bench":"Deliver the instrument bench. Mount the completed lab on the habitat and calibrate it.",
-	"empty":"Reserve room for samples. With a single empty bay, choose at least one return case."
+	"empty":"With one empty rack, choose at least one case to bring home."
 }
 const INK := Color("102038ed")
 const TEAL := Color("123e4a")
@@ -105,7 +105,7 @@ func draw(c: UI) -> void:
 		c.footer("This forecast assumes a safe recovery. The pilot still flies the rocket and arms each planned burn.")
 	else:
 		editor(c)
-		c.footer("Pick a bay, choose its pallet and set a route. Open Flight review to see which projects and stores will change.")
+		c.footer("Load Lark’s racks and set a route for each pallet. The orbiter’s cargo bay stays free. Open Flight review to see the result.")
 	performance(c,state,cached)
 
 
@@ -128,7 +128,7 @@ func editor(c: UI) -> void:
 		var x := 54.0+357.0*i
 		var area := Rect2(x,183,346,75)
 		if i==1 and not wide:
-			c.button("ship:bay:add",area,"+   Add second bay   ·   Lark XL",UI.FIELD,true,16,"Adds a 142 kg rack and 280 kg of descent fuel.")
+			c.button("ship:bay:add",area,"+   Add second rack   ·   Lark XL",UI.FIELD,true,16,"Adds a 142 kg rack and 280 kg of descent fuel.")
 			continue
 		var item: Dictionary = p.slots[i]
 		var hover := c.hot("ship:bay:"+str(i),area)
@@ -136,8 +136,8 @@ func editor(c: UI) -> void:
 		c.label(x+17,212,"A" if i==0 else "B",20,UI.SEA,true)
 		c.label(x+48,212,Cargo.NAMES[item.kind],17,UI.PAPER,true)
 		c.label(x+49,238,Cargo.ROUTE_NAMES[Cargo.ROUTES.find(item.route)]+"    ·    %.0f kg" % Cargo.KG[item.kind],14,UI.MUTED)
-		if i==1: c.button("ship:bay:drop",Rect2(x+293,200,38,38),"×",UI.FIELD,true,20,"Remove bay B and the extra tank.")
-	c.label(55,295,"PALLET FOR BAY "+("A" if draft.bay==0 else "B"),13,UI.SKY,true)
+		if i==1: c.button("ship:bay:drop",Rect2(x+293,200,38,38),"×",UI.FIELD,true,20,"Remove rack B and the extra tank.")
+	c.label(55,295,"PALLET FOR RACK "+("A" if draft.bay==0 else "B"),13,UI.SKY,true)
 	c.label(320,295,"Maximum on board   ·   540 kg",14,UI.MUTED,false,436,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in range(ITEMS.size()):
 		var k: String = ITEMS[i]
@@ -158,12 +158,12 @@ func editor(c: UI) -> void:
 		var key: String = Cargo.ROUTES[i]
 		var enabled: bool = (key=="store" if line.kind=="loft" else key=="direct" or line.kind!="empty")
 		c.button("ship:route:"+key,Rect2(54+238*i,577,227,39),Cargo.ROUTE_NAMES[i],UI.SEA if line.route==key else UI.FIELD,enabled,15,
-			["Unload this pallet at the surface beacon.","Dock with Waystation and leave the pallet in lunar orbit.","Launch this bay empty and collect a stored pallet before descent."][i])
+			["Unload this pallet at the surface beacon.","Dock with Waystation and leave the pallet in lunar orbit.","Launch this rack empty and collect a stored pallet before descent."][i])
 	c.line(54,639,756,639)
 	c.label(55,670,"Sample cases home",16,UI.PAPER,true)
 	c.label(55,699,"32 kg each",14,UI.MUTED)
 	for i in range(3):
-		c.button("ship:back:"+str(i),Rect2(240+53*i,659,46,43),str(i),UI.SEA if i==p.back else UI.FIELD,i<=p.slots.size(),16,"Carry one sealed case in each empty bay after unloading.")
+		c.button("ship:back:"+str(i),Rect2(240+53*i,659,46,43),str(i),UI.SEA if i==p.back else UI.FIELD,i<=p.slots.size(),16,"Carry one sealed case in each empty rack after unloading.")
 	c.button("ship:pump",Rect2(436,659,321,43),"Refuel Lark at site    "+("ON" if p.top_up else "OFF"),UI.SEA if p.top_up else UI.FIELD,true,15,"Pump up to 120 kg from surface stock into Lark before ascent.")
 
 
@@ -213,7 +213,7 @@ func performance(c: UI, state: Dictionary, stats: Dictionary) -> void:
 	var landing := Cargo.landing(p)
 	c.box(Rect2(802,93,448,644),INK,16,UI.EDGE)
 	c.label(828,132,"Vehicle",21,UI.PAPER,true)
-	c.label(979,132,"Lark XL   ·   Twin bay" if Cargo.wide(p) else "Lark   ·   Single bay",15,UI.SEA,true,245,HORIZONTAL_ALIGNMENT_RIGHT)
+	c.label(979,132,"Lark XL   ·   Twin racks" if Cargo.wide(p) else "Lark   ·   Single rack",15,UI.SEA,true,245,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in range(3):
 		var key: String = Draft.STACKS[i]
 		var permitted: bool = c.link.seat==1
@@ -242,7 +242,7 @@ func performance(c: UI, state: Dictionary, stats: Dictionary) -> void:
 		c.label(829,y,rows[i][0],16,UI.MUTED)
 		c.label(1066,y,rows[i][1],17,UI.SEA if i==2 else UI.PAPER,true,157,HORIZONTAL_ALIGNMENT_RIGHT)
 	c.line(827,504,1224,504)
-	var tip := "These pallets cost %.0f m/s of launch Δv compared with empty bays on this rocket." % stats.cost
+	var tip := "These pallets cost %.0f m/s of launch Δv compared with empty racks on this rocket." % stats.cost
 	if stats.cost<0.5: tip = "An empty launch saves carrier fuel. Collecting stock later adds mass to the descent."
 	c.paragraph(829,531,392,tip,15,UI.SKY,21)
 	var issue: String = stats.problem
@@ -337,8 +337,8 @@ func review(c: UI, stats: Dictionary) -> void:
 		var x := 54.0+357.0*i
 		c.box(Rect2(x,185,346,75),UI.FIELD,10)
 		if i>=p.slots.size():
-			c.label(x+17,215,"Single bay",16,UI.MUTED,true)
-			c.label(x+17,239,"Add bay B to combine deliveries.",14,UI.MUTED)
+			c.label(x+17,215,"Single rack",16,UI.MUTED,true)
+			c.label(x+17,239,"Add rack B to combine deliveries.",14,UI.MUTED)
 			continue
 		var line: Dictionary = p.slots[i]
 		symbol(c,line.kind,Vector2(x+29,222),UI.SKY)
@@ -349,7 +349,7 @@ func review(c: UI, stats: Dictionary) -> void:
 	else:
 		c.label(55,324,"Check the itinerary",20,UI.RED,true)
 		c.paragraph(55,362,673,stats.problem,17,UI.PAPER,26)
-		c.paragraph(55,446,673,"The planner checks how much each leg weighs. For a transfer, place any pallet leaving the ship in bay A to make room before picking up bay B.",16,UI.SKY,23)
+		c.paragraph(55,446,673,"The planner checks how much each leg weighs. For a transfer, place any pallet leaving the ship on rack A to make room before filling rack B.",16,UI.SKY,23)
 	c.line(54,570,756,570)
 	var a: Dictionary = stats.compare.standard
 	var b: Dictionary = stats.compare.heavy

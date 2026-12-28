@@ -140,6 +140,12 @@ func air_sound(state: Dictionary, seat: int) -> void:
 	var s: Dictionary = state.vessel
 	var heat := smoothstep(0.008,0.23,s.recovery.heat) if not s.impacted else 0.0
 	var pulse := 0.0
+	var jets: Dictionary = s.lander.get("release",{}).get("jets",{})
+	if not jets.is_empty():
+		pulse = Vector3(jets.x,jets.y,jets.z).length()*0.72
+	if "approach" in s.lander:
+		var port: Dictionary = s.lander.approach
+		pulse = Vector3(port.translation,port.jet_side,port.jet_ahead).length()
 	# Monitor gas flow through the pack being worn. Seat zero mixes
 	# both packs in the side-by-side demonstration.
 	for who: String in state.suits:
@@ -177,8 +183,20 @@ func observe(state: Dictionary, seat: int=0) -> void:
 	elif engine.playing:
 		engine.stop()
 	if not previous.is_empty():
-		if previous.stage != vessel.stage or previous.impacted != vessel.impacted or previous.recovery.released!=vessel.recovery.released:
+		if previous.stage != vessel.stage or previous.impacted != vessel.impacted or previous.recovery.released!=vessel.recovery.released or previous.ops.get("fairing_at")!=vessel.ops.get("fairing_at"):
 			transient.stream = separation
+			strike(transient)
+		elif previous.lander.is_empty()!=vessel.lander.is_empty():
+			transient.stream = lock if vessel.lander.is_empty() else catch
+			strike(transient)
+		elif not vessel.lander.is_empty() and previous.lander.gear!=vessel.lander.gear:
+			transient.stream = latch
+			strike(transient)
+		elif vessel.lander.get("phase") in ["surface","handover"] and previous.lander.get("phase") in ["descent","docking"]:
+			transient.stream = lock if vessel.lander.phase=="handover" else catch
+			strike(transient)
+		elif vessel.lander.get("approach",{}).get("state") in ["capture","locking"] and vessel.lander.approach.state!=previous.lander.get("approach",{}).get("state"):
+			transient.stream = catch if vessel.lander.approach.state=="capture" else latch
 			strike(transient)
 		elif previous.recovery.phase!=vessel.recovery.phase and vessel.recovery.phase in ["drogue","mains"]:
 			transient.stream = catch

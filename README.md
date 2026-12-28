@@ -1,10 +1,14 @@
-# Twinwake 0.6.0
+# Twinwake 0.7.0
 
 A 3D space program for one or two people. Design a rocket, map Ardin,
 service a satellite, dock at Harbor and fly to Oru. Choose a research
 site together, build a lunar outpost and plan the next supply flight.
 Start with a short hop, open the hangar with every part available or
 step straight onto Oru to practise driving, sampling and building.
+
+**New in 0.7.0** · Fly [Lark as a rocket stage](#fly-lark-to-oru).
+Launch a satellite from the orbiter, take the lander down to Oru and
+return to the same ship in one flight.
 
 ## Connect
 
@@ -20,7 +24,7 @@ From a terminal, `./scripts/godot` finds `godot4`,
    You can fly alone.
 2. On the second computer choose **Join** with the host's LAN address.
    Use the Wi-Fi or Ethernet IPv4 address if the hangar suggests a VPN.
-   Both computers need the same build. This version uses protocol 6.
+   Both computers need the same build. This version uses protocol 7.
 3. Keep the host running. Rejoin it after a disconnect for a fresh
    snapshot at 1×. The host keeps the design, program, chart and saves.
 
@@ -146,8 +150,9 @@ Choose **Lunar start** again to resume. This save stays separate from
 Open **Stores and projects → Rehearse in Free flight**. The temporary
 site lets you fly the route without spending supplies or earning awards.
 
-1. Open **Flight review** with the array and habitat selected. Compare
-   the same 487 kg load on Standard and Heavy. Switch between them and
+1. Select the array on Lark's rack A and the habitat on rack B. Open
+   **Flight review**. Compare the same 487 kg load on Standard and Heavy.
+   Switch between them and
    watch launch mass, thrust to weight and available Δv change.
 2. Choose **Prepare in assembly**. Adjust the rocket, save the design
    if you like, and go to the pad. You still ignite the engines, fly the
@@ -226,16 +231,7 @@ Choose a part and a **+** socket. Build from the nose down through one pod,
 tanks and an engine. Add a decoupler, tanks and another engine for a second
 inline stage. The protective sleeve leaves with the core. Side boosters
 detach together. **Modules** adds a radio, solar wings, cargo bay, arm,
-docking collar, rescue seats and lander. Select the bay or Lark to choose
-its load. The mass appears in the vehicle budget.
-
-To try a lunar payload before earning it, add the docking collar, solar
-wings, radio and Lark to the starter. Select **Trail rover** to explore
-the field or load a pallet for a trial delivery at Copper Ridge. After
-capture, power the radio and choose **Fly lander**. Extend the legs,
-collect a rock, board Trail, complete the work and park at Lark.
-Free flight uses its own site. Only assigned missions change the
-outpost and its stores.
+docking collar, rescue seats and the Lark stage.
 
 Click to reserve one part. Gold and teal identify the two builders. Both
 can edit different parts. **Release** or Esc frees yours. Delete removes
@@ -253,6 +249,45 @@ during entry. Automatic chutes deploy when safe. The six milestones
 in **L** include lunar orbit and recovery. Free flight leaves the
 mission unlocks unchanged.
 
+### Fly Lark to Oru
+
+1. In **Free flight**, keep the starter. Open **Modules** and add
+   **Docking collar**, **Solar wings**, **Radio antenna** and **Lark stage**.
+   Lark connects above the nose. **Show fairing** previews the launch
+   cover. **Expose Lark** lets you inspect the stage. Both views launch
+   with the cover fitted.
+2. Leave Lark empty for a sample run or select **Trail rover** to explore.
+   Building kits, including the habitat, ride on Lark's freight racks.
+   You can also fit a **Cargo bay** on the orbiter and load a **Kite relay**.
+   Check **Fuel · Ship / Lark**. The second tank is reserved for the lunar trip.
+3. Ignite on the pad and follow the ascent prompts. The cover splits
+   automatically above Ardin's 6.5 km atmosphere. Lark stays attached.
+   In orbit, drop any remaining lower stage. At 1× open **O**, extend the
+   wings and connect the radio. If you brought Kite, open the bay, release
+   it, check the signal and close the doors.
+4. Fly the transfer and capture as above. In a nearly circular Oru orbit
+   around 15 km, settle at 1×. The pilot presses **Space** or chooses
+   **Separate Lark**. The orbiter keeps circling. Small jets move Lark
+   clear before its two engines brake. Choose **Extend legs** before
+   touchdown. Use **O** to watch the remaining fuel and vertical speed.
+5. **Take sample**. If you brought equipment, board Trail, finish the
+   field work and park at Lark. **Lift off** in the same lander and
+   **Plan reunion** from low orbit. Agree on fast coasts between burns.
+6. Once the ships match speeds, choose **Fly approach** or **Auto dock**.
+   To fly it yourself, press **R** for the port camera. The pilot chooses
+   **Approach** and the engineer taps **↓** to bring Lark down to the
+   port. Press **X** when the gold diamond reaches the green circle.
+   From the 9 m hold, select **Creep in**. At 4 m, tap **S** twice to
+   slow to 0.10 m/s. After contact the engineer selects **Lock clamps**.
+   The pilot can switch to **O → Auto dock** during the approach.
+7. Wait for the crew and samples to transfer. Check **M** to see the
+   empty Lark drift away. Plan the return from the orbiter and recover
+   the pod on Ardin.
+
+Solo players operate both seats. See [mission 14](mission-series.md)
+for the crew roles. Free flight uses its own site. Only assigned missions
+change the outpost and its stores.
+
 ## Controls
 
 | In flight | Keys and gestures |
@@ -266,7 +301,7 @@ mission unlocks unchanged.
 | Spacewalk | V exit or board. W/S up/down, A/D left/right, Q away from the camera, E toward it. Release to drift. Space or X brakes. |
 | Suit attitude | Arrows pitch and yaw. Comma and period roll. Release to stabilize at the new angle. |
 | Repairs | F approaches or interacts. Hover and click the workpiece. Drag the tool or use Shift + WASD. Shift + D turns the crank. R toggles the operator's work camera. |
-| Harbor | R port camera. The pilot adjusts closing speed with W/S and holds with Space. The engineer taps arrows to translate and X to brake both axes. |
+| Docking at Harbor, Waystation or the orbiter | R port camera. The pilot adjusts closing speed with W/S and holds with Space. The engineer taps arrows to translate and X to brake both axes. |
 | Trail | W/S drive, A/D steer, Space brake. Engineer uses 1–3 for sites and Q/E for the mast. F interacts. M shows survey results or a delivery route. T toggles the overhead camera. |
 | On foot | V step out or board. WASD walk, Shift bound, Space jump, Q/E turn. B site plan, F use tool, M field map. |
 | Commissioning | A/D and Q/E adjust one system per seat. Shift moves slowly. Release both inside their target bands. |
@@ -281,7 +316,9 @@ persist separately across flights. Each new save replaces its own slot.
 
 Godot stores these under `user://`. On macOS look in
 `~/Library/Application Support/Godot/app_userdata/Twinwake/`.
-Designs use format 4, flights use format 6 and the program uses format 4.
+Designs use format 5, flights use format 7 and the program uses format 4.
+Opening an older lander design moves Lark to the nose and preserves
+its load. Existing orbital checkpoints start with the fairing gone.
 The separate `building-lab.json` holds the construction lab. Reopening
 it puts both seats back aboard Trail and repeats an unfinished test.
 **Lunar start** keeps its own set of these files under `user://lunar-start/`.
@@ -304,6 +341,9 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   `./scripts/test-visuals --minimize fit campus_views field_views boots outpost_views`.
   Use `./scripts/test-visuals --minimize freight_views waystation_views` for
   planning, docking, shipment and return checks.
+- `./scripts/test-visuals --minimize lark_views` checks the fairing,
+  launch, relay deployment, separation, landing, port camera and clamps.
+  `./scripts/film lark` records this flight with a crew-flown docking.
 - `./scripts/film repair` records the crank close-up. Use `duet` for two
   live seats side by side, `preview` for the flight to Oru and home or
   `field` for a chaptered tour of the campus, crew measurements,
@@ -322,14 +362,14 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   downloads and verifies Godot 4.8 templates. Set `TWINWAKE_TEMPLATES`
   to an existing absolute TPZ path to reuse it.
 - `./scripts/test-macos` verifies the extracted archive, tests it as a
-  hangar host, loads two bays from the guest and checks the exported
-  guest takes the wheel twice during an Oru
-  build. Port 42821 must be free.
+  hangar host, loads the orbiter bay and both Lark racks from the guest
+  and checks that the exported guest takes the wheel twice during an
+  Oru build. Port 42821 must be free.
 - **Desktop builds** runs the headless game checks and a two-client flight
   on Linux for pull requests. To share a build with your crew, use
   **Actions → Desktop builds → Run workflow**, choose the branch and
   download its desktop artifact when the build finishes. A matching
-  version tag such as `v0.6.0` publishes the ZIPs on GitHub Releases in
+  version tag such as `v0.7.0` publishes the ZIPs on GitHub Releases in
   a repository with release permissions. There is no in-game updater.
 
 The Mac build is signed ad hoc and lacks notarization. On the Apple

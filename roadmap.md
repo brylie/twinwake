@@ -100,16 +100,32 @@
 - Try temporary shipments in Free flight. Design format 4, flight
   format 6 and program format 4 import earlier saves. LAN protocol 6.
 
+## Added in 0.7.0
+
+- Fit Lark above the orbiter. Inspect its launch fairing in assembly,
+  launch through Ardin's atmosphere and watch the shell halves separate.
+  The cargo bay remains available for a satellite or station delivery.
+- Separate Lark from the pilot seat in low Oru orbit. Watch small jets
+  move it clear before its twin engines light. Fly back in the same
+  lander and dock nose to nose to transfer the crew and samples.
+- Fly the reunion together. The engineer steers across the sight and
+  locks the clamps. The pilot controls the closing speed and can
+  enable docking assist during the approach.
+- Leave Lark attached on orbital delivery runs. The unused stage departs
+  with the nose adapter at capsule release.
+- Import earlier lander blueprints and flights. Design format 5, flight
+  format 7, program format 4 and LAN protocol 7.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
-one crew-controlled ship, one or two inline stages and one optional pair
-of liquid side boosters. The lander can leave its orbiter above Oru.
+one crew-controlled ship, one or two carrier stages, one optional pair
+of liquid side boosters and an optional lunar stage.
 The planner favors low equatorial orbits. Arbitrary designs can run out
 of propellant. The model omits planetary rotation, wind forces, lift,
-independent debris physics and finite suit or attitude-jet fuel. Flight
+independent booster debris physics and finite suit or attitude-jet fuel. Flight
 and landing use spherical surfaces. Trail drives on local terrain.
-Close approach translation and lander thrust use fuel.
+Close approach translation, Lark's separation jets and lander thrust use fuel.
 The sky and ocean are procedural scenery. There is no forecast simulation.
 
 Harbor and Kite use fixed initial target orbits. Deployed satellites
@@ -120,9 +136,10 @@ simulated residents. The crew flies one active ship at a time. Other
 rockets do not execute planned burns between launches.
 Rescue and supplies use mass and mission state. The passengers are not
 extra playable seats. Harbor assists fine centering after a good brake.
-The grapple and transfer mechanisms follow fixed paths. Lark's
-descent, ascent and final approach are assisted. Its two rendezvous
-burns are impulsive.
+The grapple and transfer mechanisms follow fixed paths. Lark's descent
+and ascent are assisted. Its two rendezvous burns are impulsive.
+The crew can fly the last approach. Fine centering and braking near
+the collar protect against an off-axis or fast contact.
 
 The three site choices share one local field with a 97 m radio radius.
 Later deliveries return to this field. Tracking shows the installed

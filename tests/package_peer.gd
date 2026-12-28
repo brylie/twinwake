@@ -24,12 +24,16 @@ func connect_guest() -> bool:
 
 
 func fitted() -> bool:
-	# All edits are temporary. Assemble a real two-bay Free flight on
-	# the exported host, then verify its authoritative manifest.
+	# All edits are temporary. Load Kite into the carrier and two
+	# pallets on an axial Lark stage in the exported game.
 	var revision: int = guest.state.design.revision
-	for kit: String in ["port","radio","solar","lander"]:
+	var bay_id: int = guest.state.design.next_id
+	for kit: String in ["bay","port","radio","solar","lander"]:
 		guest.send({"op":"attach","kind":kit,"revision":revision})
 		revision += 1
+		if kit=="bay":
+			guest.send({"op":"load_bay","id":bay_id,"payload":"relay"})
+			revision += 1
 	var plan := Assembly.Cargo.plan("loft","fuel")
 	plan.slots[0].route = "store"
 	guest.send({"op":"dispatch","id":"","stack":"keep","plan":plan,"revision":revision,"base":guest.state.outpost.revision})
@@ -38,7 +42,9 @@ func fitted() -> bool:
 		guest.tick(0.01)
 		if guest.state.get("design",{}).get("revision")==revision+1:
 			var design: Dictionary = guest.state.design
-			return Assembly.check(design)=="" and Assembly.kit(design,"lander").get("manifest")==plan
+			if Assembly.check(design)!="" or not "lander" in design: return false
+			if design.lander.get("manifest")!=plan or Assembly.kit(design,"bay").get("payload")!="relay": return false
+			return {"bottom_of":design.lander.id,"top_of":design.parts[0].id} in design.connections
 		OS.delay_msec(10)
 	return false
 
@@ -76,10 +82,10 @@ func exercise() -> void:
 		quit(1)
 		return
 	if not fitted():
-		printerr("Exported host did not load both bays. ",guest.notice)
+		printerr("Exported host did not load Lark and the orbiter bay independently. ",guest.notice)
 		quit(1)
 		return
-	print("Release guest two-bay assembly PASS")
+	print("Release guest lunar stage and cargo bay PASS")
 	guest.stop()
 	print("Release TCP edit and reconnect PASS")
 	quit()

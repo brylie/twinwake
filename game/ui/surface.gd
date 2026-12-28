@@ -77,19 +77,25 @@ func centered(rect: Rect2, text: String, px: int = 16, color: Color = PAPER, bol
 	label(rect.position.x, rect.get_center().y + px * 0.34, text, px, color, bold, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-func paragraph(x: float, y: float, width: float, copy: String, px: int = 16, tint: Color = PAPER, step: float = 22.0) -> float:
+func wrap_lines(copy: String, width: float, px: int) -> PackedStringArray:
+	var lines := PackedStringArray()
 	var row := ""
 	for word: String in copy.split(" "):
 		var next := word if row=="" else row+" "+word
 		if row!="" and font.get_string_size(next,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>width:
-			label(x,y,row,px,tint)
-			y += step
+			lines.append(row)
 			row = word
 		else:
 			row = next
-	if row!="":
-		label(x,y,row,px,tint)
-	return y+step
+	lines.append(row)
+	return lines
+
+
+func paragraph(x: float, y: float, width: float, copy: String, px: int = 16, tint: Color = PAPER, step: float = 22.0) -> float:
+	for row in wrap_lines(copy,width,px):
+		if row!="": label(x,y,row,px,tint)
+		y += step
+	return y
 
 
 func line(x1: float, y1: float, x2: float, y2: float, color: Color = EDGE, thickness: float = 1.0) -> void:

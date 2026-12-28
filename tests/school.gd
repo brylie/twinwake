@@ -1,6 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 extends "res://tests/views.gd"
 ## Real mouse / keyboard inputs, local throwaway campaign and native renderer.
+const Program := Flight.Program
+const Lessons := preload("res://game/ui/mission_panel.gd")
+
+
+func check_spacing() -> void:
+	# Measure the real font and word breaks, including a two-stop return flight.
+	var p := Assembly.Cargo.plan("grid","fuel",2)
+	p.slots[1].route = "fetch"
+	var longest := Program.steps({"ops":{"manifest":p}})
+	check(longest.size()==16,"Multistop checklist")
+	for id: String in Program.FLIGHTS:
+		var spec: Dictionary = Program.FLIGHTS[id]
+		var steps: Array = longest if id in ["heavy","depot","fuel","annex","returns"] else spec.steps
+		var top := 98.0+steps.size()*Lessons.row_pitch(steps.size())
+		var footer := Lessons.checklist_footer(steps.size())
+		var crew_lines: int = game.view.wrap_lines(spec.crew,359,14).size()
+		var reasons := [spec.why]
+		for step: String in steps: reasons.append(Program.STEPS[step][1])
+		for reason: String in reasons:
+			var rows: int = game.view.wrap_lines(reason,359,15).size()
+			var bottom := top+47+19*rows+7+18*(crew_lines-1)
+			check(bottom<=footer-14,id+" checklist fits: "+reason)
+		var award_lines: int = game.view.wrap_lines(spec.award,359,15).size()
+		check(top+47+19*(award_lines-1)<=footer-70,id+" award clears metrics")
+		check(99+footer+53<699,id+" checklist clears clock")
 
 
 func exercise() -> void:
@@ -29,6 +54,7 @@ func exercise() -> void:
 	await capture("training-pad",6)
 	key(KEY_P)
 	await capture("checklist")
+	check_spacing()
 	click("predict")
 	await draw_frames()
 	click("answer:0")

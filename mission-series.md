@@ -21,7 +21,7 @@ the pilot seat between flights so both players practise each job.
 | 10 Repair Kite | 06 and 07 | Satellite servicing |
 | 11 Supply run | 09 | Standby rescue assignment |
 | 12 Lifeboat | 11 | Four-seat recovery |
-| 13 Around Oru | 07 | Oru lander |
+| 13 Around Oru | 07 | Lark stage |
 | 14 Oru and back | 09 and 13 | Return a lunar sample |
 | 15 First tracks | 14 | Land Trail, compare sites and choose a beacon |
 | 16 Waystation | 14 and 06 | Deploy the relay and unlock 5.8 × 3.0 m tanks |
@@ -195,18 +195,45 @@ passage. Look for an engines-off orbit with its low point at least 2 km
 above Oru. The host saves a separate Oru record. Plan and arm the escape
 burn, coast toward Ardin, separate the capsule and recover.
 
-**14 Oru and back.** Bring the lander, docking collar, solar wings and
-radio. Power the link, fly the transfer and capture. The pilot detaches
-Lark. The engineer extends the legs. Oru has no air. The assisted descent
-burn removes horizontal speed first, then controls the vertical descent.
-Touch down at 2.5 m/s or less.
+**14 Oru and back.** The orbiter has the engine and fuel to take you
+home. Leave that mass in orbit. A lighter ship needs less propellant
+to land and climb back.
 
-The engineer collects a rock. Wait for the drill to retract before the
-pilot starts ascent. In the 3.1 km parking orbit, plot the rendezvous
-with the return ship. The original orbiter has been moving the whole time.
-Use **M** to compare paths, agree on the coasts and let the two timed
-maneuvers bring the ships together. The pilot completes docking. Bring
-the sample home using the return sequence from 13.
+1. In **Modules** fit **Lark stage** to the docking collar above the
+   nose. It has a separate fuel tank, two engines and two seats. Keep the
+   solar wings and radio. This flight needs no cargo bay. Choose **Show
+   fairing** to see how the launch cover shields the folded legs.
+2. Launch east. The cover splits above 6.5 km. Keep Lark attached.
+   Power the radio and fly the transfer and capture from 13. Aim for
+   a circular orbit near 15 km. Check both high and low points in **I**.
+3. At 1× the pilot chooses **Separate Lark** or presses **Space**.
+   Springs open the joint. Small jets move the lander sideways so the
+   exhaust will miss the ship. The engineer selects **Extend legs**.
+   The main engines start after nine seconds.
+4. Check **O** together. First lose sideways speed to avoid skidding.
+   With no air on Oru, only thrust can slow the fall. The landing computer
+   lets gravity pull you down before braking. The feet must lock at least
+   two seconds before touchdown. Aim for 2.5 m/s or less.
+5. The engineer chooses **Take sample**. Wait for the drill to retract.
+   The pilot selects **Lift off**. Lark climbs to a 3.1 km parking orbit.
+   It circles faster down here, so you can catch up with the orbiter.
+6. **Plan reunion** and compare paths in **M**. Agree on fast coasts
+   between the two timed burns. The first raises the high point. The
+   second matches velocity. The ships hold about 23 m apart. The port
+   camera shows a shorter distance because the collars project from
+   the two ships. Lark arrives slightly high so you have room to align.
+7. The pilot chooses **Fly approach** or **Auto dock**. To fly together,
+   use **R** to look through Lark's forward collar. Choose **Approach**.
+   The engineer taps **↓** to move toward Oru. Tap **X** when the gold
+   stop marker reaches the green circle. The pilot can hold with **Space**.
+   Use the same controls as at Harbor for any sideways correction.
+8. At the 9 m hold, choose **Creep in**. At 4 m, tap **S** to bring
+   the speed down to 0.25 m/s and again for 0.10 m/s. If you miss the
+   stop, the jets brake and you can retry. The pilot can also select
+   **O → Auto dock** to hand the controls to Lark's computer.
+9. After soft contact, the engineer chooses **Lock clamps**. Watch
+   all six indicators light up. Once the crew and rock have transferred
+   and Lark has drifted clear, fly home in the orbiter as in 13.
 
 ## 15–16 · Where should we settle?
 
@@ -339,7 +366,8 @@ unfinished project keeps its progress. The next launch can do other work.
 
 Press **J** in assembly or on campus. From the program map, select an
 available project and choose **Plan a shipment**. Pick a pallet for each
-bay and decide where it gets on and off the ship.
+Lark rack and decide where it gets on and off. The orbiter's cargo bay
+is separate. It can still carry a satellite or station supplies.
 
 | Route | On Ardin | At Waystation | At the outpost |
 | --- | --- | --- | --- |
@@ -347,7 +375,7 @@ bay and decide where it gets on and off the ship.
 | Ardin → orbit | Launch loaded | Install the habitat or store the pallet | Skip descent for this load |
 | Orbit → site | Launch empty | Pick up an existing pallet | Unload from Lark |
 
-The rack holds four pallets. Transfers run in bay order. If the rack
+Waystation holds four pallets. Transfers run in A then B order. If the station
 is full, collect first. If the ship is close to its 540 kg pallet limit,
 unload first. Check each leg, including the moment between transfers.
 A stored building kit is unique. Collect that kit to finish the job.
@@ -365,16 +393,16 @@ Bring the residents on a separate flight once the air system works.
   one to plan around. The stock forecast always describes your selected
   flight, since two separate supply returns may consume two shifts.
   The second rack adds 142 kg of hardware and 280 kg of lander fuel.
-  Even an empty second bay costs mass. Compare launch Δv with the same
+  Even an empty second rack costs mass. Compare launch Δv with the same
   vehicle empty. Compare Lark's Δv with each choice of descent cargo.
 - The pilot flies the stages and arms the lunar burns. Land as in 14.
   Only one pallet fits on Trail. At the beacon unload the first one,
   build and run any required test. Drive back to Lark, brake and press
   **F** to reload. Make the second trip before parking for ascent.
-- For the Heavy lift award, both bays must be loaded at launch. A
+- For the Heavy lift award, both racks must be loaded at launch. A
   pickup from Waystation saves launch mass but does not qualify as a
   second pallet lifted from Ardin. You can fly all supply and building
-  projects using the single bay if you prefer.
+  projects using the single rack if you prefer.
 
 **23 Orbital harbour.** Bring the 298 kg orbital habitat on **Ardin →
 orbit**. After capture near 15 km, turn on power and radio. The engineer
@@ -383,10 +411,10 @@ arms the phasing burn and then arms the velocity match separately.
 A shorter orbit lets you catch the station. A longer one lets it catch you.
 Both seats can vote for warp between burns. Approach as in 09. The pilot
 controls the closing rate and the engineer aligns the collars and locks
-the ring. Run the transfer rail once for each scheduled pallet before
+the ring. Run the station arm once for each scheduled pallet before
 departing. With no landing scheduled, plan the return when clear.
 
-Try storing a propellant pallet in bay B on the habitat flight. After
+Try storing a propellant pallet on rack B on the habitat flight. After
 recovery, view it in **Tracking**. Later set **Orbit → site** for the fuel,
 load mixed provisions on Ardin and carry both down. You can use Waystation
 for deliveries once you have placed the beacon and powered the pumps.

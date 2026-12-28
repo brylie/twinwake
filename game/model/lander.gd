@@ -9,17 +9,24 @@ const Cargo := Assembly.Cargo
 const Logistics := preload("res://game/model/logistics.gd")
 const Objectives := preload("res://game/model/objectives.gd")
 const Attitude := preload("res://game/model/attitude.gd")
-const DRY := 445.0
-const TANK := Assembly.KIT_MASS.lander-DRY
+const Rendezvous := preload("res://game/model/rendezvous.gd")
+const Payload := preload("res://game/model/payload.gd")
+const DRY := Assembly.LARK_DRY
+const TANK := Assembly.LARK_FUEL
 const THRUST := 19000.0
 const EXHAUST := 2240.0
 const PARK := 3100.0
 const MEET := 23.0
+const HIGH_LANE := 0.84
 const PORT := Assembly.Size.PORT
+const RELEASE_TIME := 9.0
+const HANDOVER := 3.2
+const SPRING_SPEED := 1.28
+const PLUME_CLEARANCE := 18.0
 const SPEED_LIMIT := 2.5
 const SAMPLE_TIME := 2.75
 const COAST := ["parking","window","transfer"]
-const PHASES := ["descent","surface","ascending","berth","docking"]+COAST
+const PHASES := ["descent","surface","ascending","berth","docking","handover"]+COAST
 
 
 static func orbital_normal(s: Dictionary) -> Dictionary:
@@ -58,16 +65,25 @@ static func hold_distance(l: Dictionary) -> float:
 	return maxf(MEET,l.contact+9.0)
 
 
+static func release_issue(s: Dictionary) -> String:
+	if s.ops.lander_gone or "lander" not in s.ops.kits or "port" not in s.ops.kits:
+		return "Fit the Lark stage and docking collar first."
+	if s.ops.fairing_at<0 or s.body!=Orbit.MOON or not Orbit.stable(s):
+		return "Keep Lark attached until you reach Oru orbit."
+	if not s.ops.link:
+		return "Power up the radio to track the parked orbiter."
+	var m := Orbit.metrics(s)
+	if m.pe<PARK+1500 or m.ap>26000.0 or m.e>0.04:
+		return "Start in a circular orbit 5–26 km above Oru."
+	return ""
+
+
 static func command(s: Dictionary, events: Array, op: String, orbiter_port: float) -> String:
 	var l: Dictionary = s.lander
 	if l.is_empty():
-		if op!="detach" or s.ops.lander_gone or "lander" not in s.ops.kits or "port" not in s.ops.kits:
-			return "Fit the lander and docking collar first."
-		if not s.ops.link:
-			return "Power up the radio to track the parked orbiter."
-		var m := Orbit.metrics(s)
-		if s.body!=Orbit.MOON or not Orbit.stable(s) or m.pe<PARK+1500 or m.ap>26000.0 or m.e>0.04:
-			return "Start in a circular orbit 5–26 km above Oru."
+		if op!="detach": return "Separate Lark first."
+		var issue := release_issue(s)
+		if issue!="": return issue
 		s.lander = {"phase":"descent","parked":Orbit.after(s,0.0),"normal":orbital_normal(s),"fuel":TANK,
 			"cargo_kg":Assembly.CARGO_KG[s.ops.get("freight","empty")],"remote":false,
 			"gear":false,"gear_at":-1.0,"sample":false,"sample_at":-1.0,"touch":0.0,"date":-1.0,"arrival":-1.0,
@@ -78,8 +94,18 @@ static func command(s: Dictionary, events: Array, op: String, orbiter_port: floa
 			s.lander.cargo_kg = Cargo.mass(Cargo.ground(s.ops.manifest))
 		s.ops.lander_gone = true
 		s.rcs = Attitude.initial(s.pitch,s.heading)
-		Objectives.record(events,s,"detach","Lander detached from the return ship")
+		begin_release(s,orbiter_port)
+		Objectives.record(events,s,"detach","Lark separated. The orbiter is holding its orbit.")
 		return ""
+	if l.phase=="docking":
+		if l.approach.assisted: return "Docking assist is flying the approach."
+		if op=="rejoin":
+			assist(l.approach)
+			return ""
+		if op not in Rendezvous.COMMANDS or op in ["breakaway","depart"]:
+			return "Use the approach controls or select Auto dock in Operations."
+		if Attitude.turning(s): return "Wait for Lark to face the orbiter."
+		return Rendezvous.command(s,events,op)
 	match op:
 		"gear":
 			if l.phase!="descent" or l.gear:
@@ -105,9 +131,13 @@ static func command(s: Dictionary, events: Array, op: String, orbiter_port: floa
 				return "No safe rendezvous window. Try again after a short coast."
 			l.phase = "window"
 			Objectives.record(events,s,"join_window","Return window computed")
-		"rejoin":
+		"rejoin","fly_join":
 			if l.phase!="berth" or l.gap>hold_distance(l)+0.5 or l.closing>0.1:
 				return "Match the orbiter first."
+			l.approach = Payload.proximity()
+			l.approach.merge({"target":"orbiter","state":"hold","level":l.lane,
+				"gap":l.gap-l.contact,"assisted":false},true)
+			if op=="rejoin": assist(l.approach)
 			l.phase = "docking"
 		_:
 			return "Follow the lander checklist to return to the orbiter."
@@ -120,15 +150,72 @@ static func fail(s: Dictionary, events: Array, reason: String) -> void:
 	Objectives.record(events,s,"lander_fault",reason)
 
 
+static func begin_release(s: Dictionary, orbiter_port: float) -> void:
+	# Switch the tracked origin from the carrier to Lark's cabin. The two
+	# collars are touching here. The orbiter keeps its own Kepler epoch.
+	var l: Dictionary = s.lander
+	var axis := Orbit.direction(s,s.pitch,s.heading)
+	var distance := orbiter_port+Assembly.Size.LARK_AFT
+	var cross_track: float = axis.x*l.normal.x+axis.y*l.normal.y+axis.z*l.normal.z
+	var side := 1.0 if sin(s.pitch)>=0 else -1.0
+	var radius := Orbit.distance(s)
+	l.depart_pitch = s.pitch
+	l.depart_heading = s.heading
+	l.release = {"axis":axis,"offset":distance,"side":{},"jets":{}}
+	# Translate to the clear side of the orbital plane's radial line.
+	# Remove any out-of-plane offset before starting the coplanar descent.
+	for k: String in ["x","y","z"]:
+		l.release.side[k] = side*PLUME_CLEARANCE*s[k]/radius - cross_track*l.normal[k]*(distance+SPRING_SPEED*RELEASE_TIME*0.5)
+		s[k] += axis[k]*distance
+		s["v"+k] += axis[k]*SPRING_SPEED
+	s.throttle = 0.0
+
+
+static func separate(s: Dictionary, events: Array, dt: float) -> void:
+	# Proximity guidance in metres relative to the moving return ship.
+	# A spring pushes along the docking axis. Opposing jet pulses arrest
+	# the push and translate radially, keeping both bells clear of the pod.
+	var l: Dictionary = s.lander
+	var move: Dictionary = l.release
+	var ship := orbiter(s,s.time+dt)
+	var age: float = minf(RELEASE_TIME,ship.time-l.parked.time)
+	var t := age/RELEASE_TIME
+	var along: float = move.offset + SPRING_SPEED*age*(1.0-0.5*t)
+	var acceleration2 := 0.0
+	for k: String in ["x","y","z"]:
+		var forward: float = move.axis[k]
+		var side: float = move.side[k]
+		s[k] = ship[k]+forward*along+side*t*t*(3.0-2.0*t)
+		s["v"+k] = ship["v"+k]+forward*SPRING_SPEED*(1.0-t)+side*6.0*t*(1.0-t)/RELEASE_TIME
+		var a := -forward*SPRING_SPEED/RELEASE_TIME+side*6.0*(1.0-2.0*t)/(RELEASE_TIME*RELEASE_TIME)
+		move.jets[k] = a
+		acceleration2 += a*a
+	if not consume(l,sqrt(acceleration2)*dt):
+		fail(s,events,"Insufficient propellant for separation")
+		return
+	s.time = ship.time
+	if age>=1.8:
+		var track := tangent(l.normal,s)
+		var aim := Orbit.attitude(s,-track.x,-track.y,-track.z)
+		Attitude.target(s,aim.pitch,aim.heading)
+	Attitude.advance(s,dt)
+	if age>=RELEASE_TIME-1e-8:
+		l.erase("release")
+		Objectives.record(events,s,"clear_orbiter","Lark clear. Starting the braking burn.")
+
+
 static func step(s: Dictionary, events: Array, dt: float) -> void:
 	var l: Dictionary = s.lander
+	if l.phase=="descent" and "release" in l:
+		separate(s,events,dt)
+		return
 	if l.phase=="surface":
 		s.time += dt
 		if not l.sample and l.sample_at>=0.0 and s.time-l.sample_at>=SAMPLE_TIME:
 			l.sample = true
 			Objectives.record(events,s,"sample_rock","Oru rock sealed in the return case")
 		return
-	if l.phase in ["berth","docking"]:
+	if l.phase in ["berth","docking","handover"]:
 		approach(s,events,dt)
 		return
 	var m := Orbit.metrics(s)
@@ -189,6 +276,8 @@ static func step(s: Dictionary, events: Array, dt: float) -> void:
 			s["v"+k] = 0.0
 		s.throttle = 0.0
 		l.phase = "surface"
+		l.erase("depart_pitch")
+		l.erase("depart_heading")
 		s.pitch = PI/2.0
 		s.heading = 0.0
 		s.rcs = Attitude.initial(s.pitch,s.heading)
@@ -222,7 +311,9 @@ static func find_window(s: Dictionary) -> bool:
 	for i in range(18):
 		var mid := Orbit.after(s,wait)
 		var destination := orbiter(s,mid.time+coast)
-		var axis := 0.5*(Orbit.distance(mid)+Orbit.distance(destination))
+		# Aim just above the return ship's flight path. A late stop
+		# leaves the crew at a safe offset instead of aimed at the port.
+		var axis := 0.5*(Orbit.distance(mid)+Orbit.distance(destination)+HIGH_LANE)
 		coast = PI*sqrt(axis**3/Orbit.LUNAR_MU)
 		var t := tangent(l.normal,mid)
 		var ahead: float = -(destination.x*t.x+destination.y*t.y+destination.z*t.z)
@@ -234,12 +325,13 @@ static func find_window(s: Dictionary) -> bool:
 	var launch := Orbit.after(s,wait)
 	var r := Orbit.distance(launch)
 	var end := orbiter(s,launch.time+coast)
-	var vt := sqrt(Orbit.LUNAR_MU*(2.0/r-2.0/(r+Orbit.distance(end))))
+	var vt := sqrt(Orbit.LUNAR_MU*(2.0/r-2.0/(r+Orbit.distance(end)+HIGH_LANE)))
 	var t := tangent(l.normal,launch)
 	var dv := Orbit.norm(t.x*vt-launch.vx,t.y*vt-launch.vy,t.z*vt-launch.vz)
 	l.date = launch.time
 	l.arrival = launch.time+coast
 	l.dv = dv
+	l.lane = HIGH_LANE
 	return dv+75.0<budget(l)
 
 
@@ -252,13 +344,21 @@ static func impulse(s: Dictionary, events: Array) -> void:
 	var parked := orbiter(s,l.arrival)
 	var r := Orbit.distance(s)
 	var t := tangent(l.normal,s)
-	var vt := sqrt(Orbit.LUNAR_MU*(2.0/r-2.0/(r+Orbit.distance(parked))))
+	# Pre-stage saves may already be on an intercept with zero offset.
+	var vt := sqrt(Orbit.LUNAR_MU*(2.0/r-2.0/(r+Orbit.distance(parked)+l.get("lane",0.0))))
 	if not start:
 		var gap := Orbit.norm(s.x-parked.x,s.y-parked.y,s.z-parked.z)
 		if absf(gap-hold_distance(l))>0.5:
 			fail(s,events,"Missed lunar rendezvous corridor")
 			return
-		l.gap = gap
+		# Resolve the actual arrival along and across the orbital track.
+		# The range gauge reads collar separation during the approach.
+		var axis := tangent(l.normal,parked)
+		l.lane = 0.0
+		l.gap = 0.0
+		for k: String in ["x","y","z"]:
+			l.gap += (parked[k]-s[k])*axis[k]
+			l.lane += (s[k]-parked[k])*parked[k]/Orbit.distance(parked)
 		l.closing = 0.0
 	var dv2 := 0.0
 	for k: String in ["x","y","z"]:
@@ -276,27 +376,73 @@ static func impulse(s: Dictionary, events: Array) -> void:
 		"Raised orbit to meet return ship" if start else "Matched return ship at %.1f m" % l.gap)
 
 
+static func assist(o: Dictionary) -> void:
+	o.assisted = true
+	if o.state in ["capture","locking"]: return
+	o.state = "final"
+	o.pace = 0
+	o.recheck = ""
+	o.lateral = 0.0
+	o.demand = 0.0
+	o.centering = not Rendezvous.aligned(o)
+
+
 static func approach(s: Dictionary, events: Array, dt: float) -> void:
 	var l: Dictionary = s.lander
 	var parked := orbiter(s,s.time+dt)
+	var level: float = l.lane
+	var slide := 0.0
+	var cross := 0.0
+	var drift := 0.0
 	if l.phase=="docking":
-		var goal := minf(1.45,sqrt(maxf(0.0,0.48*(l.gap-l.contact))))
-		var next := move_toward(l.closing,goal,0.28*dt)
-		if not consume(l,absf(next-l.closing)):
+		var o: Dictionary = l.approach
+		var free: bool = o.state not in ["capture","locking"]
+		if o.assisted and o.state=="capture" and s.time-o.coupled_at>=Rendezvous.SETTLE:
+			Rendezvous.command(s,events,"dock")
+		var old_slide: float = o.slide
+		var old_drift: float = o.drift
+		Rendezvous.translate_ship(s,events,dt)
+		Rendezvous.axial(s,events,dt)
+		# The spring ring and clamps do the work after soft capture.
+		var dv := Orbit.norm(o.closing-l.closing,o.slide-old_slide,o.drift-old_drift)
+		if free and not consume(l,dv):
 			fail(s,events,"Out of fuel at docking")
 			return
-		l.closing = next
-		l.gap = maxf(l.contact,l.gap-l.closing*dt)
+		l.closing = o.closing
+		l.gap = l.contact+o.gap
+		level = o.level
+		slide = o.slide
+		cross = o.cross
+		drift = o.drift
+	elif l.phase=="handover":
+		level = 0.0
 	var t := tangent(l.normal,parked)
+	var r := Orbit.distance(parked)
+	var rate: float = (t.x*parked.vx+t.y*parked.vy+t.z*parked.vz)/r
 	for k: String in ["x","y","z"]:
-		s[k] = parked[k]-l.gap*t[k]
-		s["v"+k] = parked["v"+k]+l.closing*t[k]
+		var up: float = parked[k]/r
+		s[k] = parked[k]-l.gap*t[k]+level*up-cross*l.normal[k]
+		s["v"+k] = parked["v"+k]+(l.closing+level*rate)*t[k]+(slide+l.gap*rate)*up-drift*l.normal[k]
 	s.time += dt
+	var aim := Orbit.attitude(s,t.x,t.y,t.z)
+	Attitude.target(s,aim.pitch,aim.heading)
 	Attitude.advance(s,dt)
-	if l.phase=="docking" and l.gap<=l.contact+0.001 and l.closing<0.08:
+	if l.phase=="docking" and l.approach.state=="docked":
+		l.phase = "handover"
+		l.gap = l.contact
+		l.closing = 0.0
+		l.latched_at = s.time
+		Objectives.record(events,s,"latch_lark","Lark docked. Transfer under way.")
+	elif l.phase=="handover" and s.time-l.latched_at>=HANDOVER:
 		s.merge(parked,true)
 		if "manifest" in s.ops:
 			s.ops.cases = int(s.ops.manifest.back)
+		# Transfer is complete. A gentle spring separates the empty stage
+		# from the front collar. It now coasts independently of the crew.
+		s.ops.spent = parked.duplicate()
+		for k: String in ["x","y","z"]:
+			s.ops.spent[k] -= t[k]*l.contact
+			s.ops.spent["v"+k] -= t[k]*SPRING_SPEED
 		s.lander = {}
 		# Take the controls in the return ship's existing attitude.
 		s.pitch = PI
@@ -332,12 +478,35 @@ static func valid(l: Variant, s: Dictionary) -> bool:
 		return false
 	if l.phase not in ["descent","surface"] and not l.sample:
 		return false
-	if l.phase in ["berth","docking"] and not Assembly.number(l.gap,l.contact,hold_distance(l)+0.5):
+	if l.phase in ["berth","docking","handover"] and not Assembly.number(l.gap,l.contact,hold_distance(l)+0.5):
 		return false
+	if "lane" in l and not Assembly.number(l.lane,-2,2): return false
+	if l.phase in ["berth","docking","handover"] and not "lane" in l: return false
+	if l.phase in ["docking","handover"]:
+		if not l.get("approach") is Dictionary: return false
+		var o: Dictionary = l.approach
+		if o.get("target")!="orbiter" or not o.get("assisted") is bool: return false
+		if o.get("state") not in ["hold","ready","approach","final","capture","locking","docked"]: return false
+		if not Payload.valid_proximity(o,s.time,true): return false
+		if (o.state=="docked")!=(l.phase=="handover") or absf(l.gap-l.contact-o.gap)>0.00001: return false
+	elif "approach" in l: return false
+	if l.phase=="handover" and (not Assembly.number(l.get("latched_at"),s.time-HANDOVER,s.time) or l.gap!=l.contact or l.closing!=0.0): return false
 	if l.sample_at>s.time or (l.sample and (l.sample_at<0.0 or s.time-l.sample_at<SAMPLE_TIME-0.001)):
 		return false
 	if not l.get("parked") is Dictionary or not l.get("normal") is Dictionary or l.parked.get("body")!=Orbit.MOON or not Assembly.number(l.parked.get("time"),0,s.time):
 		return false
+	if l.phase=="descent":
+		if not Assembly.number(l.get("depart_pitch"),-PI,PI) or not Assembly.number(l.get("depart_heading"),-PI,PI): return false
+		if ("release" in l)!=(s.time-l.parked.time<RELEASE_TIME-1e-8): return false
+	elif "release" in l or "depart_pitch" in l or "depart_heading" in l:
+		return false
+	if "release" in l:
+		if not l.release is Dictionary or not Assembly.number(l.release.get("offset"),2.0,36.0): return false
+		for field: String in ["axis","side","jets"]:
+			if not l.release.get(field) is Dictionary: return false
+			if field=="jets" and l.release.jets.is_empty(): continue
+			for key: String in ["x","y","z"]:
+				if not Assembly.number(l.release[field].get(key),-64,64): return false
 	for k: String in ["x","y","z"]:
 		if not Assembly.number(l.parked.get(k),-1e5,1e5) or not Assembly.number(l.parked.get("v"+k),-2000,2000) or not Assembly.number(l.normal.get(k),-1,1):
 			return false

@@ -5,13 +5,14 @@ extends "res://game/world/orbiting_asset.gd"
 const Relay := preload("res://game/world/orbiting_asset.gd")
 const Freight := preload("res://game/world/freight.gd")
 const Cargo := preload("res://game/model/cargo.gd")
+const Loader := preload("res://game/world/station_arm.gd")
+const LOFT := Transform3D(Basis(Vector3.UP,PI),Vector3(0,1.05,-1.02))
 var relay := Relay.new()
 var barrel: Node3D
 var storage: Array[Node3D] = []
 var pockets := []
 var moving: Freight
-var rails: Array[MeshInstance3D] = []
-var shoe: Node3D
+var loader := Loader.new()
 var last_target := -1
 
 
@@ -65,12 +66,9 @@ func construct() -> void:
 		stencil(berth,Vector3(0,0,-0.393),"BERTH   /   0"+str(i+1),0.103,WHITE)
 		instance_fittings(berth)
 	instance_fittings(barrel,storage)
-	# A translating carriage takes pallets around the outside of Lark.
-	shoe = pivot(self)
-	for i in range(2):
-		rails.append(block(shoe,Vector3.ZERO,Vector3.ONE,STEEL if i==0 else HONEY))
-	shoe.visible = false
-	instance_fittings(self,[relay,barrel,collar,shoe])
+	add_child(loader)
+	loader.build()
+	instance_fittings(self,[relay,barrel,collar,loader])
 
 
 func stocking(deployed: float, rack: Array, moving_index: int=-1) -> void:
@@ -96,8 +94,8 @@ func present(s: Dictionary, lark: Node3D) -> void:
 	var o: Dictionary = s.ops
 	var t: Dictionary = s.expedition.get("trip",s.expedition.get("stock",{}))
 	collar.update(s)
-	shoe.visible = false
 	if o.operation!="transfer_pallet" or not lark:
+		loader.park()
 		if moving:
 			moving.free()
 			moving = null
@@ -109,7 +107,7 @@ func present(s: Dictionary, lark: Node3D) -> void:
 	var loft: bool = order.kind=="loft"
 	var at: int = t.rack.find(order.kind) if fetching else t.rack.size()
 	var phase := clampf((s.time-o.arm_at)/Cargo.TRANSFER,0,1)
-	var open := smoothstep(0.64,0.99,phase) if loft else 1.0
+	var open := smoothstep(0.81,0.99,phase) if loft else 1.0
 	stocking(open,t.rack,at if fetching else -1)
 	if moving and moving.load_kind!=order.kind:
 		moving.free()
@@ -119,22 +117,7 @@ func present(s: Dictionary, lark: Node3D) -> void:
 		add_child(moving)
 		moving.build(order.kind)
 	var from_ship: Transform3D = global_transform.affine_inverse()*lark.berths[bay].global_transform
-	var to_station := Transform3D(Basis.IDENTITY,Vector3(0,0.83,-0.682)) if loft else barrel.transform*storage[at].transform
-	var a := from_ship.origin
-	var b := to_station.origin
-	var u := clampf(phase/0.64,0,1) if loft else 1.0-phase if fetching else phase
-	var f := smoothstep(0.16,0.78,u)
-	var pos := a.lerp(b,f)
-	pos.z = lerpf(pos.z,-4.78,smoothstep(0.0,0.21,u)*(1.0-smoothstep(0.77,1.0,u)))
-	var orient := from_ship.basis.orthonormalized().slerp(to_station.basis.orthonormalized(),f)
-	moving.transform = Transform3D(orient,pos)
+	var to_station := LOFT if loft else barrel.transform*storage[at].transform
+	moving.transform = Loader.pallet_pose(from_ship,to_station,phase,fetching,loft)
 	moving.visible = open<0.24 or not loft
-	shoe.visible = moving.visible
-	var fixed := Vector3(pos.x,0.57,-1.08)
-	var carriage := pos+Vector3.BACK*0.494
-	var pivot_at := Vector3(pos.x,0.57,carriage.z)
-	for i in range(2):
-		var a1 := fixed if i==0 else pivot_at
-		var b1 := pivot_at if i==0 else carriage
-		rails[i].position = (a1+b1)*0.5
-		rails[i].scale = (a1-b1).abs()+Vector3(0.095,0.075,0.082)
+	loader.handle(moving.transform,phase)

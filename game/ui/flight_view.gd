@@ -320,8 +320,9 @@ func _draw() -> void:
 		pack()
 		Worksite.overlay(self,link.state,link.seat)
 	else:
-		if drawer=="" and not mapping and Coach.Docking.visible(s.ops):
-			Coach.Docking.draw_panel(self,s.ops)
+		var docking := Flight.Rendezvous.controls(s)
+		if drawer=="" and not mapping and Coach.Docking.visible(docking):
+			Coach.Docking.draw_panel(self,docking)
 		else:
 			shared_time()
 	guidance()
@@ -385,7 +386,7 @@ func status() -> void:
 	else:
 		button("log", Rect2(350, 16, 132, 34), "Log   %d / %d    L" % [progress, Objectives.STEPS.size()], SEA if drawer == "log" else TILE, true, 14, "Milestones and timestamped flight events")
 	if link.state.crew.size() > 1:
-		var role := "You pilot" if link.seat==link.state.pilot else ("Engineer" if link.state.assignment!="" else "Crewmate pilots")
+		var role := "You pilot" if link.seat==link.state.pilot else ("Engineer" if Program.split_roles(s,link.state.crew.size()) else "Crewmate pilots")
 		var tip_text := "Use the menu to pass controls and exchange flight roles."
 		if outside:
 			role = "Operator" if s.work.operator==link.seat else "Technician"
@@ -420,7 +421,7 @@ func nav() -> void:
 
 
 func owns_systems() -> bool:
-	if link.state.assignment!="" and link.state.crew.size()==2:
+	if Program.split_roles(s,link.state.crew.size()):
 		return link.seat!=link.state.pilot
 	return pilot
 
@@ -428,7 +429,7 @@ func owns_systems() -> bool:
 func allowed_action(op: String) -> bool:
 	if op in Flight.Expedition.ENGINEER:
 		return FieldHUD.systems(self) and not outside
-	if op in Program.SYSTEMS and link.state.assignment!="" and link.state.crew.size()==2:
+	if op in Program.SYSTEMS and Program.split_roles(s,link.state.crew.size()):
 		return owns_systems() and not outside
 	return pilot or op in Coach.SHARED or op in Program.SLIDE or outside
 
@@ -445,17 +446,20 @@ func guidance() -> void:
 	if link.state.assignment!="" and not lessons.hints and op!="debrief":
 		detail = "P   ·   Open the checklist for a hint"
 	var width := maxf(330.0, maxf(heavy.get_string_size(guide.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x, font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)) + 33.0
-	width = minf(width, size.x - 562.0)
+	var choice := 151.0 if op=="rejoin" and pilot else 0.0
+	width = minf(width, size.x - 562.0 - choice)
 	var y := size.y - 88
-	plate(Rect2(16, y, width + (156.0 if has_action else 0.0), 72))
+	plate(Rect2(16, y, width + choice + (156.0 if has_action else 0.0), 72))
 	label(32, y + 29, guide.title, 17, RED if s.impacted else GOLD, true, width - 27)
 	label(32, y + 53, detail, 14, PAPER, false, width - 27)
 	if has_action:
-		var engineer: bool = op in Flight.Expedition.ENGINEER or (op in Program.SYSTEMS and link.state.assignment!="")
+		var engineer: bool = op in Flight.Expedition.ENGINEER or (op in Program.SYSTEMS and Program.split_roles(s,link.state.crew.size()))
 		var who := "Engineer" if engineer else "Pilot"
 		var hint := who+" operates this control." if not active else ""
 		if active:
-			button("guide:" + op, Rect2(width + 17, y + 14, 141, 44), guide.caption, FIELD if op in ["cut", "cancel"] else GOLD, true, 15, hint)
+			if choice>0:
+				button("guide:fly_join",Rect2(width+17,y+14,141,44),"Fly approach",SEA,true,15,"Pilot sets speed. Engineer aligns the collars and locks the clamps. O restores assist.")
+			button("guide:" + op, Rect2(width + choice + 17, y + 14, 141, 44), guide.caption, FIELD if op in ["cut", "cancel","rejoin"] else GOLD, true, 15, hint)
 		else:
 			label(width+18,y+28,who,13,SKY,true,136,HORIZONTAL_ALIGNMENT_CENTER)
 			label(width+18,y+50,guide.caption,14,PAPER,true,136,HORIZONTAL_ALIGNMENT_CENTER)
@@ -641,11 +645,20 @@ func instruments() -> void:
 	axis_row("Heading   Q / E", "heading", y + 357, active)
 	button("prograde", Rect2(x, y + 399, 142, 34), "Prograde", SEA if s.rcs.mode == "prograde" else FIELD, active, 14)
 	button("retrograde", Rect2(x + 150, y + 399, 142, 34), "Retrograde", SEA if s.rcs.mode == "retrograde" else FIELD, active, 14)
-	button("stage", Rect2(x, y + 442, 292, 35), "Separate stage   ·   Space", FIELD, active and s.stage + 1 < link.state.stages.size(), 14)
 	var hint := "Manual input overrides guidance."
 	if s.mode == "manual":
 		hint = "RCS   ·   " + s.rcs.mode.capitalize() + ("   ·   Turning" if Flight.Attitude.turning(s) else "   ·   Stable")
+	if lark_next():
+		var reason := Flight.lark_issue(link.state)
+		button("detach",Rect2(x,y+442,292,35),"Separate Lark   ·   Space",FIELD,active and reason=="",14)
+		if reason!="": hint = reason
+	else:
+		button("stage", Rect2(x, y + 442, 292, 35), "Separate stage   ·   Space", FIELD, active and s.stage + 1 < link.state.stages.size(), 14)
 	label(x, y + 504, hint, 13, MUTED)
+
+
+func lark_next() -> bool:
+	return s.stage+1==link.state.stages.size() and "lander" in s.ops.kits and not s.ops.lander_gone
 
 
 func axis_row(title: String, axis: String, y: float, enabled: bool) -> void:
@@ -791,8 +804,9 @@ func press(id: String) -> void:
 		scene.watch_work(link.state)
 		return
 	if id=="port_lens":
+		var port := Flight.Rendezvous.controls(s)
 		if scene.view_mode=="port": scene.center_camera()
-		elif s.ops.target in Flight.Rendezvous.PORTS and s.ops.state in Coach.Docking.LOCAL:
+		elif port.target in Flight.Rendezvous.COLLARS and port.state in Coach.Docking.LOCAL:
 			scene.center_camera()
 			scene.view_mode = "port"
 		return
@@ -928,6 +942,9 @@ func press(id: String) -> void:
 
 
 func fly(id: String) -> void:
+	# Send the explicit operation, so a delayed lower-stage command from
+	# either seat can never release the independently piloted lunar stage.
+	if id=="stage" and lark_next(): id = "detach"
 	match id:
 		"plan","deorbit","meet_harbor","meet_waystation","meet_kite":
 			if id.begins_with("meet_"):
@@ -940,9 +957,9 @@ func fly(id: String) -> void:
 				plan_map = true
 		"close_target":
 			link.send({"op":"close"})
-		"arm", "cancel", "ignite", "release_pod", "detach", "plot_join","rejoin","ascend":
+		"arm", "cancel", "ignite", "release_pod", "detach", "plot_join","rejoin","fly_join","ascend":
 			link.send({"op": id})
-			if id in ["ignite","detach","rejoin","ascend"]: toggle_drawer("")
+			if id in ["ignite","detach","rejoin","fly_join","ascend"]: toggle_drawer("")
 			if mapping:
 				show_map(false)
 		"auto_chutes":
@@ -1013,7 +1030,7 @@ func key(code: Key, echo: bool) -> void:
 	if outside and code==KEY_R and not echo and drawer=="":
 		if scene.can_watch_work(link.state): activate("work_lens")
 		return
-	if not outside and drawer=="" and not mapping and s.ops.state in Coach.Docking.LOCAL:
+	if not outside and drawer=="" and not mapping and Flight.Rendezvous.controls(s).state in Coach.Docking.LOCAL:
 		if code==KEY_R:
 			if not echo and not Flight.Attitude.turning(s): press("port_lens")
 			return

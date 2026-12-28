@@ -274,6 +274,7 @@ func spacewalk(player: int, cmd: Dictionary, paired: bool=false, pilot: int=1) -
 		Attitude.target(s, s.pitch, s.heading)
 		Maintenance.start(s,pilot)
 		eva.wings = s.ops.power
+		eva.lark = "lander" in s.ops.kits and not s.ops.lander_gone
 		eva.service = s.work.kind=="kite" and s.ops.state=="grappled"
 		eva.exit_pod(player,ports[stages[s.stage].part_count],stages[s.stage].diameter,
 			eva.service and Maintenance.station(s.work,player,paired)=="site")
@@ -323,6 +324,28 @@ func update_eva(dt: float) -> void:
 		mark("boarded")
 
 
+static func lark_issue(state: Dictionary) -> String:
+	var vessel: Dictionary = state.vessel
+	if vessel.stage+1<state.stages.size(): return "Release the lower stages first."
+	if state.rate!=1 or vessel.mode!="manual" or vessel.throttle>0 or vessel.time<vessel.cool_until or not vessel.plan.is_empty():
+		return "Settle at 1× before separating Lark."
+	if vessel.impacted or not state.suits.is_empty() or vessel.ops.state!="" or Payload.busy(vessel) or vessel.recovery.phase!="stowed":
+		return "Board and clear all operations first."
+	return landing_issue(vessel)
+
+
+static func landing_issue(vessel: Dictionary) -> String:
+	var issue := Lander.release_issue(vessel)
+	if issue!="": return issue
+	if "manifest" in vessel.ops:
+		if not Assembly.Cargo.landing(vessel.ops.manifest): return "This flight ends in orbit. Return the crew to Ardin."
+		if vessel.ops.exchanged<Assembly.Cargo.transfers(vessel.ops.manifest).size(): return "Finish the Waystation transfer first."
+	var e: Dictionary = vessel.expedition
+	if (e.get("job") in Program.Outpost.SURFACE or "trip" in e) and not Expedition.scouting(e) and not e.synced:
+		return "Download the site fix from Waystation first."
+	return ""
+
+
 func control(cmd: Dictionary) -> String:
 	if s.mode == "pad":
 		if cmd.op == "course":
@@ -364,11 +387,10 @@ func control(cmd: Dictionary) -> String:
 		if rate!=1 or s.mode!="manual" or not s.plan.is_empty() or s.throttle>0 or s.time<s.cool_until:
 			return "Settle at 1× before field operations."
 		return Expedition.command(s,events,cmd)
-	if cmd.op=="detach" and "manifest" in s.ops:
-		if not Assembly.Cargo.landing(s.ops.manifest): return "This flight ends in orbit. Return the crew to Ardin."
-		if s.ops.exchanged<Assembly.Cargo.transfers(s.ops.manifest).size(): return "Finish the Waystation transfer first."
-	if cmd.op=="detach" and (s.expedition.get("job") in Program.Outpost.SURFACE or "trip" in s.expedition) and not Expedition.scouting(s.expedition) and not s.expedition.synced:
-		return "Download the site fix from Waystation first."
+	if cmd.op=="detach":
+		if s.stage+1<stages.size(): return "Release the lower stages first."
+		var issue := landing_issue(s)
+		if issue!="": return issue
 	if cmd.op=="ascend" and not s.expedition.is_empty() and s.expedition.phase!="done":
 		return "Finish the field work and park Trail first."
 	if not s.lander.is_empty() or cmd.op=="detach":
@@ -544,14 +566,16 @@ func advance(real_seconds: float) -> void:
 
 
 func port_offset() -> float:
-	return ports[stages[s.stage].part_count]*0.5+0.12
+	return ports[stages[s.stage].part_count]*0.5+Assembly.Size.COLLAR
 
 
 func arrival_offset() -> float:
 	# Kite is met broadside at a pin reachable by the payload arm,
 	# whereas Harbor is met nose-first at the forward docking ring.
 	if s.ops.target=="kite":
-		return port_offset()-0.12-eva.panel_at+Payload.Arm.pickup_offset().y
+		return port_offset()-Assembly.Size.COLLAR-eva.panel_at+Payload.Arm.pickup_offset().y
+	if "lander" in s.ops.kits and not s.ops.lander_gone:
+		return port_offset()-Assembly.Size.COLLAR+Assembly.Size.LARK_FORE
 	return port_offset()
 
 
@@ -608,6 +632,9 @@ func tick(dt: float) -> void:
 	if s.panel == "intact" and s.body == Orbit.HOME and Orbit.distance(s) >= Orbit.R + Orbit.AIR:
 		s.panel = "loose"
 		Objectives.record(events, s, "panel", "Panel rattled loose during ascent")
+	if s.ops.get("fairing_at",0.0)<0.0 and (s.body==Orbit.MOON or Orbit.distance(s)>=Orbit.R+Orbit.AIR):
+		s.ops.fairing_at = s.time
+		Objectives.record(events,s,"fairing","Fairing clear. Lark stays coupled until Oru orbit.")
 	if s.mode == "ascent":
 		var phase: String = s.ascent
 		Vehicle.guide_ascent(s, stages)

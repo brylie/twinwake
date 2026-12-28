@@ -31,8 +31,13 @@ var site: Terrain
 var local := Basis.IDENTITY
 var gap := Vector3.ZERO
 var sat_offset := Vector3.ZERO
-var departing_at := -1.0
-var departure := Basis.IDENTITY
+
+
+static func horizon(s: Dictionary) -> Basis:
+	var a := atan2(s.y,s.x)
+	var latitude := atan2(s.z,Orbit.norm(s.x,s.y))
+	return Basis(Vector3(-sin(a),cos(a),0),Vector3(cos(latitude)*cos(a),cos(latitude)*sin(a),sin(latitude)),
+		Vector3(sin(latitude)*cos(a),sin(latitude)*sin(a),-cos(latitude)))
 
 
 func relative(s: Dictionary, other: Dictionary) -> Vector3:
@@ -63,11 +68,20 @@ func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float, pilot:
 		lunar(s,craft,seconds,pilot)
 		return
 	var o: Dictionary = s.ops
+	if s.body==Orbit.MOON and not o.get("spent",{}).is_empty():
+		var epoch := Orbit.after(o.spent,s.time-o.spent.time)
+		var offset := relative(s,epoch)
+		if offset.length()<RANGE:
+			show_lark(s,craft)
+			var track := (local*Vector3(epoch.vx,epoch.vy,epoch.vz)).normalized()
+			var z := track.cross(Vector3.UP).normalized()
+			module.transform = Transform3D(Basis(track.cross(z),track,z),offset)
+			module.coast()
 	if not o.deployed.is_empty() and o.deployed.body==s.body:
 		release(s,craft,o)
 	if s.body!=Orbit.HOME:
 		var epoch: Dictionary = s.get("expedition",{}).get("platform",{})
-		if not epoch.is_empty() and o.deployed.is_empty():
+		if not epoch.is_empty() and o.deployed.get("body")!=Orbit.MOON:
 			var offset := relative(s,Orbit.after(epoch,s.time-epoch.time))
 			if offset.length()<RANGE:
 				if "trip" in s.expedition or s.expedition.get("stock",{}).get("depot",false):
@@ -84,7 +98,7 @@ func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float, pilot:
 					if o.target=="waystation":
 						gap = hub.position
 						if o.state!="" and not Rendezvous.Attitude.turning(s): craft.basis = axis
-					hub.present(s,craft.equipment.lander if craft.equipment else null)
+					hub.present(s,craft.lander)
 					return
 				if not platform: platform = spawn("platform")
 				platform.position = offset
@@ -131,14 +145,24 @@ func release(s: Dictionary, craft: Rig, o: Dictionary) -> void:
 	satellite.extend(smoothstep(0.75,3.9,age))
 
 
-func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
+func show_lark(s: Dictionary, craft: Rig) -> void:
 	if not module:
 		module = Lark.new()
 		add_child(module)
+		module.port_glass = craft.port_glass
 		module.build(s.ops.freight,s.ops.get("manifest",{}))
 	module.visible = true
+
+
+func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
+	show_lark(s,craft)
+	module.position = Vector3.ZERO
 	module.basis = craft.basis
-	module.motion(s,seconds)
+	var jets: Dictionary = s.lander.get("release",{}).get("jets",{})
+	var force := Vector3.ZERO
+	if not jets.is_empty():
+		force = module.basis.transposed()*local*Vector3(jets.x,jets.y,jets.z)
+	module.motion(s,seconds,force)
 	if not site:
 		site = Terrain.new()
 		add_child(site)
@@ -176,7 +200,6 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
 				ground_crew[id].update_surface(site.ground,e.walkers[id],e,s.time)
 			site.terrain.set_shader_parameter("vehicle",Vector3(r.x,r.z,r.h-site.ground.elevation(Expedition.Rover.position(r))))
 	var l: Dictionary = s.lander
-	var age: float = s.time-l.parked.time
 	var parked := Lander.orbiter(s,s.time)
 	gap = relative(s,parked)
 	craft.visible = gap.length()<RANGE
@@ -184,16 +207,12 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
 	var aim := Lander.tangent(l.normal,parked)
 	var prograde := (local*Vector3(aim.x,aim.y,aim.z)).normalized()
 	if l.phase=="descent":
-		# The lander slides clear of its cradle before the braking burn
-		# has carried the orbiter several metres ahead.
-		if departing_at!=l.parked.time:
-			departing_at = l.parked.time
-			departure = module.basis
-		craft.basis = departure
-		var pivot := craft.equipment.cradle.position + craft.equipment.lander.position
-		var slide := smoothstep(0.24,2.4,age)
-		gap -= departure*(pivot+Vector3.FORWARD*age*0.55)*(1.0-slide)
-		module.basis = (departure*Basis(Vector3.UP,PI)).slerp(module.basis,slide)
+		# Each vehicle has its own local horizon. Preserve the inertial
+		# docking axis as the two origins part, then let Lark slew.
+		var release := Basis(Vector3.UP,l.depart_heading)*Basis(Vector3.BACK,l.depart_pitch-PI*0.5)
+		craft.basis = (local*horizon(l.parked)*release).orthonormalized()
+		if "release" in l:
+			module.basis = craft.basis.slerp(module.basis,smoothstep(0.0,1.8,s.time-l.parked.time))
 	else:
 		# Present the orbiter's forward port to the approaching lander.
 		var z := prograde.cross(Vector3.UP).normalized()

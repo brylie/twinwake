@@ -43,6 +43,17 @@ const DECK := 1.52
 const FEET := 1.53*DECK
 const LARK_TOP := 1.94
 const PORT := LARK_TOP+0.159
+# The two docking faces coincide in the assembled vehicle. Distances
+# along the carrier start at its nose, even after the stage has left.
+const COLLAR := 0.12
+const LARK_AFT := 1.92
+const LARK_ORIGIN := COLLAR+LARK_AFT
+const LARK_FORE := LARK_ORIGIN+PORT
+const FAIRING_TIP := LARK_ORIGIN+5.22
+const FAIRING_RADIUS := 1.99
+const FREIGHT_RADIUS := 2.41
+const RACK_X := 1.79
+const RACK_Y := -0.592
 const LEG_SPAN := (0.884+0.93+0.199)*DECK*2.0
 const CREW_PAIR := 2.0*(CREW_KG+SUIT_KG)
 const ROVER_KG := 226.0
@@ -74,3 +85,22 @@ static func seat(index: int, count: int=2) -> Transform3D:
 static func radius_at(depth: float, shaft: float) -> float:
 	# Round the step at the heat shield so an EVA can slide onto a narrower tank.
 	return lerpf(POD_RADIUS,shaft,smoothstep(JOINT-0.045,JOINT+0.45,depth))
+
+
+static func clear_lark(p: Vector3, top: float, margin: float, freight: bool) -> Vector3:
+	# Suits and their tethers use the same rounded envelope around the
+	# folded gear, descent deck, pressure barrel and optional side pallets.
+	if p.y<top-1.96 or p.y>top+LARK_FORE+1.18: return p
+	var axis := Vector3(0,clampf(p.y,top+0.36,top+LARK_FORE-1.02),0)
+	var delta := p-axis
+	var radius := margin+lerpf(1.78,1.58,smoothstep(1.15,2.24,p.y-top))
+	if delta.length_squared()<radius*radius:
+		p = axis+(delta.normalized() if not delta.is_zero_approx() else Vector3.BACK)*radius
+	if freight:
+		var rack := Vector3(signf(p.x)*RACK_X,top+LARK_ORIGIN+RACK_Y,0)
+		var extents := Vector3(0.44,0.51,0.80)+Vector3.ONE*margin
+		var depth := extents-(p-rack).abs()
+		if depth.x>0 and depth.y>0 and depth.z>0:
+			var i := depth.min_axis_index()
+			p[i] = rack[i]+extents[i]*(1 if p[i]>=rack[i] else -1)
+	return p

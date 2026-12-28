@@ -42,6 +42,25 @@ class Team extends Pilot:
 			poll(7)
 			check(guest.notice=="","guest action "+op+"  "+guest.notice)
 		check(guest.agreed and server.agreed,"link alive at "+op+" "+guest.notice)
+		if op=="detach" and not failures:
+			check(guest.state.vessel.lander.has("release") and guest.state.vessel.ops.lander_gone,"both seats see the same separation")
+			guest.stop()
+			poll(12)
+			check(host.crew==[1] and f.s.lander.phase=="descent","pilot retains the stage during a disconnect")
+			handshake()
+			# The wire format can change the last bit of a double. Compare
+			# the two measured frames in metres and metres per second.
+			var other: Dictionary = guest.state.vessel.lander
+			var here: Dictionary = f.s.lander
+			var error := Rendezvous.distance(other.parked,here.parked)
+			var delta := Rendezvous.relative_speed(other.parked,here.parked)
+			var axis := Rendezvous.distance(other.release.axis,here.release.axis)
+			var step := Rendezvous.distance(other.release.side,here.release.side)
+			print("Separation rejoin error (m, m/s, axis, m) ",[error,delta,axis,step])
+			check(error<1e-8 and delta<1e-8 and absf(other.parked.time-here.parked.time)<1e-8,"rejoin at the original carrier state")
+			check(axis<1e-10 and step<1e-8 and absf(other.release.offset-here.release.offset)<1e-8,"same release geometry on both seats")
+		if op=="gear" and not failures:
+			check(guest.state.vessel.lander.gear and not guest.state.vessel.lander.release.jets.is_empty(),"returning engineer deploys the legs during the RCS manoeuvre")
 
 	func moment(name: String) -> void:
 		server.sync()
@@ -59,6 +78,69 @@ class Team extends Pilot:
 			check(host.crew==[1] and f.s.ops.state=="docked","disconnect during handoff")
 			handshake()
 			check(guest.state.vessel.ops.exchanged==0,"rejoin keeps transfer pending")
+
+	func dock_lark() -> void:
+		var s := f.s
+		var l: Dictionary = s.lander
+		host.advance(3.0)
+		var before: Dictionary = s.ops.duplicate(true)
+		var reserve: float = l.fuel
+		check(l.phase=="berth" and absf(l.lane-Flight.Lander.HIGH_LANE)<0.08,"arrive in the high lane")
+		check(host.command(2,{"op":"fly_join"})!="","pilot chooses manual approach")
+		act("fly_join")
+		if failures: return
+		var o: Dictionary = l.approach
+		check(o.state=="hold" and o.target=="orbiter" and not o.assisted,"hand-flown reunion")
+		check(host.command(1,{"op":"dock"})!="" and host.command(1,{"op":"slide_in"})!="","engineer owns the jets and clamps")
+		check(host.command(2,{"op":"close"})!="" and host.command(2,{"op":"dock"})!="","no closure by engineer or premature latch")
+		act("close")
+		host.advance(10)
+		check(o.state=="ready" and absf(o.gap-Rendezvous.STANDOFF)<0.01,"brake at the inner gate")
+		check(host.command(1,{"op":"final"})!="","cannot close off-axis")
+		act("slide_in")
+		host.advance(3)
+		moment("translating")
+		check(guest.state.vessel.lander.approach.slide<0 and o.level>0.4,"guest sees the glide it commanded")
+		# Fly a second copy from this exact instant with assist taking
+		# over the existing motion. The manual run continues below.
+		var backup := Flight.new(host.design)
+		backup.s = s.duplicate(true)
+		var copy: Dictionary = backup.s.lander
+		check(backup.control({"op":"rejoin"})=="" and copy.approach.assisted and copy.approach.slide==o.slide,"assist inherits side drift")
+		check(backup.control({"op":"faster"})!="","assist takes the helm")
+		backup.advance(48.0)
+		check(backup.s.lander.is_empty() and not backup.s.ops.spent.is_empty() and Orbit.stable(backup.s),"assist completes an interrupted approach")
+		guest.stop()
+		poll(10)
+		check(host.crew==[1] and o.demand<0,"remain underway after disconnect")
+		check(host.command(1,{"op":"stop_slide"})=="","solo pilot can brake without the guest")
+		host.advance(1.0)
+		handshake()
+		check(guest.state.vessel.lander.approach.slide==0,"engineer sees solo pilot brake")
+		act("slide_in")
+		for i in range(120):
+			host.advance(0.1)
+			if Rendezvous.stopping_point(o).length()<=0.12: break
+		act("stop_slide")
+		host.advance(4.0)
+		check(Rendezvous.aligned(o),"engineer acquired centreline")
+		act("final")
+		host.advance(22)
+		check(o.state=="ready" and o.recheck=="fast" and o.closing==0 and o.gap>Rendezvous.TRAVEL,"recoverable overspeed hold")
+		act("final")
+		check(Rendezvous.setting(o)==0.10,"slow retry")
+		host.advance(7)
+		moment("soft_capture")
+		check(o.state=="capture" and guest.state.vessel.lander.approach.state=="capture","independent guest confirms soft contact")
+		act("dock")
+		host.advance(1)
+		moment("locking")
+		check(o.state=="locking" and o.gap>0 and o.gap<Rendezvous.TRAVEL,"spring compresses")
+		host.advance(1)
+		moment("crew_transfer")
+		check(l.phase=="handover" and o.state=="docked" and l.gap==l.contact,"latch at the same port")
+		check(l.fuel<reserve and s.ops==before,"only Lark consumed propellant while approaching")
+		check(host.command(2,{"op":"dock"})!="","no second transfer")
 
 	func conflicts() -> void:
 		host = server.authority

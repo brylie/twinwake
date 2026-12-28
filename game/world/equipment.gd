@@ -4,7 +4,6 @@ extends "res://game/world/hardware.gd"
 ## of the launch stack. Moving subassemblies keep independent pivots.
 const Payload := preload("res://game/model/payload.gd")
 const Asset := preload("res://game/world/orbiting_asset.gd")
-const Lark := preload("res://game/world/lunar_module.gd")
 const Work := preload("res://game/model/maintenance.gd")
 const Arm := preload("res://game/model/manipulator.gd")
 const Robot := preload("res://game/world/cargo_arm.gd")
@@ -19,8 +18,6 @@ var wings: Array[Node3D] = []
 var doors: Array[Node3D] = []
 var antenna: Node3D
 var cargo: Node3D
-var cradle: Node3D
-var lander: Lark
 var relay: Asset
 var hub := 0.0
 var radius := 0.8
@@ -31,7 +28,7 @@ var stored := Vector3.ZERO
 func mount(d: Dictionary, tank_center: float, nose_top: float, r: float, h: float) -> void:
 	hub = tank_center
 	radius = r
-	top = nose_top
+	top = nose_top + (Size.LARK_FORE-Size.COLLAR if "lander" in d else 0.0)
 	var o := Payload.initial(d)
 	if "solar" in o.kits: solar(h)
 	if "radio" in o.kits:
@@ -41,18 +38,7 @@ func mount(d: Dictionary, tank_center: float, nose_top: float, r: float, h: floa
 		strut(antenna,Vector3.ZERO,Vector3(0,0.249,0),0.036,SILVER)
 		receive_dish(antenna,Vector3(0,0.244,0),0.484,1.22)
 	if "bay" in o.kits: bay(o.cargo,"arm" in o.kits)
-	if "lander" in o.kits:
-		cradle = pivot(self,Vector3(0,hub,-r))
-		plate(cradle,Vector3(0,0,-0.091),Vector3(0.75,1.627,0.33),STEEL,0.08)
-		for y: float in [-0.61,0.562]:
-			for d1: float in [-1,1]:
-				strut(cradle,Vector3(d1*0.28,y,0),Vector3(d1*0.587,y,-1.18),0.079,ALLOY)
-		lander = Lark.new()
-		cradle.add_child(lander)
-		lander.position = Vector3(0,0,-2.16)
-		lander.rotation.y = PI
-		lander.build(o.freight,o.get("manifest",{}))
-	instance_fittings(self,wings+doors+[cargo,antenna,lander,arm,relay,rail,pallet,drive_pin])
+	instance_fittings(self,wings+doors+[cargo,antenna,arm,relay,rail,pallet,drive_pin])
 	unfold(0.0)
 
 
@@ -198,10 +184,6 @@ func animate(s: Dictionary) -> void:
 	if antenna:
 		antenna.rotation.x = 0.43 if o.link else -0.65
 		antenna.rotation.y = 0.39*sin(s.time*0.069) if o.link else 0.0
-	if lander:
-		lander.visible = not o.lander_gone
-		if lander.visible and "manifest" in o and "expedition" in s:
-			lander.stow(Payload.Cargo.aboard(s))
 	if not doors.is_empty():
 		var opened := smoothstep(0,Payload.DOOR_TIME,s.time-o.door_at) if o.door_at>=0 else 1.0
 		if not o.open: opened = 1.0-opened

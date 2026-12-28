@@ -22,13 +22,13 @@ const CAPACITY := 360.0
 const GOAL := 240.0
 const RACK := 4
 const CASES := 6
-# The second bay includes a wet descent tank. The carrier accelerates
+# The second rack includes a wet descent tank. The carrier accelerates
 # both the structure and propellant, Lark consumes the latter on Oru.
 const XL_DRY := 142.0
 const XL_FUEL := 280.0
 const XL_MASS := XL_DRY+XL_FUEL
 const MAX_LOAD := 540.0
-const TRANSFER := 3.2
+const TRANSFER := 6.4
 
 
 static func slot(kind: String, route: String="direct") -> Dictionary:
@@ -82,8 +82,8 @@ static func transfer_bay(p: Dictionary, exchanged: int) -> int:
 
 
 static func aboard(s: Dictionary) -> Array:
-	# Physical slots stay in place when only bay B goes down to the
-	# surface. Exclude loads in motion on Trail or on the station rail.
+	# Physical slots stay in place when only rack B goes down to the
+	# surface. Exclude loads in motion on Trail or in the station gripper.
 	var o: Dictionary = s.ops
 	var p: Dictionary = o.manifest
 	var result := loaded(p,o.exchanged)
@@ -139,7 +139,7 @@ static func capacity_issue(p: Dictionary) -> String:
 		return "Choose the first pallet or request a sample return."
 	for i in range(transfers(p).size()+1):
 		var kg := mass(loaded(p,i))
-		if kg>MAX_LOAD: return "Bay limit 540 kg. Remove %.0f kg or split the loads." % (kg-MAX_LOAD)
+		if kg>MAX_LOAD: return "Lark limit 540 kg. Remove %.0f kg or split the loads." % (kg-MAX_LOAD)
 	for line: Dictionary in p.slots:
 		if line.kind=="loft" and line.route!="store": return "Send the orbital habitat to Waystation."
 	if p.top_up and not landing(p): return "There is no landing on this route."

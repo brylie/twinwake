@@ -42,6 +42,14 @@ var answer := -1
 var hints := true
 
 
+static func row_pitch(count: int) -> float:
+	return minf(30.0,268.0/count)
+
+
+static func checklist_footer(count: int) -> float:
+	return 531.0 if count>=8 else 499.0
+
+
 func task_list(c: UI, state: Dictionary) -> void:
 	var s: Dictionary = state.vessel
 	var id: String = state.assignment
@@ -52,7 +60,8 @@ func task_list(c: UI, state: Dictionary) -> void:
 	var end: bool = s.impacted or s.recovery.phase=="splash"
 	var x := c.size.x-410.0
 	var y := 99.0
-	c.panel(x,y,394,552,Program.number(id)+"    "+spec.name)
+	var footer := y+checklist_footer(steps.size()) if not quiz else y+499.0
+	c.panel(x,y,394,footer-y+53,Program.number(id)+"    "+spec.name)
 	x += 17
 	if quiz:
 		predict(c,id,x,y)
@@ -60,7 +69,7 @@ func task_list(c: UI, state: Dictionary) -> void:
 	var current: String = "" if missing.is_empty() else missing.front()
 	c.label(x,y+78,"FLIGHT CHECKLIST" if not end else "FLIGHT RESULTS",13,UI.SKY,true)
 	c.label(x,y+78,"%d / %d" % [steps.size()-missing.size(),steps.size()],14,UI.SEA,true,358,HORIZONTAL_ALIGNMENT_RIGHT)
-	var pitch := minf(30.0,268.0/steps.size())
+	var pitch := row_pitch(steps.size())
 	for i in range(steps.size()):
 		var stage: String = steps[i]
 		var at := y+87.0+i*pitch
@@ -85,22 +94,22 @@ func task_list(c: UI, state: Dictionary) -> void:
 		if s.impacted:
 			note = state.events.back().title+". "+note
 		if state.program_error!="": note = state.program_error
-		c.paragraph(x,top+47,359,note,15,UI.PAPER,20)
-		c.metric(x,y+451,360,"From pad","%.1f km" % (s.training.range/1000.0))
-		c.metric(x,y+479,360,"Water contact","%.2f m/s" % s.recovery.speed if not s.impacted else "Not recovered")
+		c.paragraph(x,top+47,359,note,15,UI.PAPER,19)
+		c.metric(x,footer-48,360,"From pad","%.1f km" % (s.training.range/1000.0))
+		c.metric(x,footer-20,360,"Water contact","%.2f m/s" % s.recovery.speed if not s.impacted else "Not recovered")
 	else:
 		var key := focus if focus!="" else current
 		var reason: String = spec.why if key=="" else Program.cue(key,s.expedition)[1]
 		c.label(x,top+25,"WHY THIS STEP" if key!="" else "TAKEAWAY",13,UI.SKY,true)
 		if focus!="": c.button("follow_step",Rect2(x+230,top+6,127,25),"Follow flight",UI.FIELD,true,13)
-		c.paragraph(x,top+49,359,reason,15,UI.PAPER,20)
-		c.paragraph(x,y+448,359,spec.crew,14,UI.MUTED,18)
+		var line := c.paragraph(x,top+47,359,reason,15,UI.PAPER,19)
+		c.paragraph(x,line+7,359,spec.crew,14,UI.MUTED,18)
 	if end:
-		c.button("flight_program",Rect2(x,y+499,193,38),"Missions" if missing.is_empty() else "Back to hangar",UI.GOLD,c.link.seat==1,15,"The host brings both players back.")
-		c.button("log",Rect2(x+202,y+499,157,38),"Flight log    L",UI.FIELD,true,14)
+		c.button("flight_program",Rect2(x,footer,193,38),"Missions" if missing.is_empty() else "Back to hangar",UI.GOLD,c.link.seat==1,15,"The host brings both players back.")
+		c.button("log",Rect2(x+202,footer,157,38),"Flight log    L",UI.FIELD,true,14)
 	else:
-		c.button("predict",Rect2(x,y+499,183,38),"Test a prediction",UI.FIELD,true,14)
-		c.button("hints",Rect2(x+191,y+499,168,38),"Tips   "+("On" if hints else "Off"),UI.SEA if hints else UI.FIELD,true,14)
+		c.button("predict",Rect2(x,footer,183,38),"Test a prediction",UI.FIELD,true,14)
+		c.button("hints",Rect2(x+191,footer,168,38),"Tips   "+("On" if hints else "Off"),UI.SEA if hints else UI.FIELD,true,14)
 
 
 func predict(c: UI, id: String, x: float, y: float) -> void:
@@ -136,29 +145,53 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 		c.metric(x,y+113,354,"Delta-v","%.0f m/s" % Flight.Lander.budget(l))
 		c.metric(x,y+143,354,"Vertical speed","%+.2f m/s" % a.vr)
 		c.metric(x,y+173,354,"Horizontal speed","%.1f m/s" % a.vt)
-		c.metric(x,y+203,354,"Landing gear","Extended" if l.gear else "Stowed")
-		c.metric(x,y+233,354,"Orbiter range","%.2f km" % (Flight.Rendezvous.distance(parked,s)*0.001))
+		var gear := "Extending" if l.gear and s.time-l.gear_at<2.0 else ("Locked" if l.gear else "Stowed")
+		c.metric(x,y+203,354,"Landing gear",gear)
+		var distance := Flight.Rendezvous.distance(parked,s)
+		c.metric(x,y+233,354,"Orbiter range","%.1f m" % distance if distance<1000.0 else "%.2f km" % (distance*0.001))
 		c.metric(x,y+263,354,"Surface sample","Secured" if l.sample else "Empty")
 		c.metric(x,y+293,354,"Lunar touchdown","%.2f m/s" % l.touch if l.touch>0 else "Pending")
+		if l.phase in ["berth","docking","handover"]:
+			var moving: bool = l.phase=="docking"
+			var by_hand: bool = moving and not l.approach.assisted
+			var gap: float = Flight.Rendezvous.remaining(l.approach) if "approach" in l else l.gap-l.contact-Flight.Rendezvous.TRAVEL
+			c.metric(x,y+328,354,"To contact","%.2f m" % maxf(0.0,gap))
+			c.metric(x,y+358,354,"Closing speed","%.2f m/s" % maxf(0.0,l.closing))
+			if l.phase=="berth" or by_hand:
+				c.paragraph(x,y+402,350,"Pilot controls speed with W/S. Engineer steers with arrows, brakes with X and locks the clamps. R looks through the port.",14,UI.PAPER,20)
+				if l.phase=="berth":
+					c.button("fly_join",Rect2(x,y+480,173,39),"Fly approach",UI.SEA,pilot,15)
+				c.button("rejoin",Rect2(x+181,y+480,173,39),"Auto dock",UI.FIELD,pilot,15)
+			else:
+				var what := "Clamps locked. The crew can transfer safely." if l.phase=="handover" else "Docking assist is steering. The spring ring absorbs the last few centimetres of motion."
+				if l.remote and l.phase=="handover": what = "Clamps locked. The researchers stay on Oru."
+				c.paragraph(x,y+406,348,what,15,UI.PAPER,21)
+			return
 		if s.get("expedition",{}).is_empty():
 			c.paragraph(x,y+348,348,Program.FLIGHTS.land.why,16,UI.PAPER)
 		else:
 			c.metric(x,y+328,354,"Lark payload","%.0f kg" % l.cargo_kg)
 			c.metric(x,y+358,354,"Loaded mass","%.0f kg" % (Flight.Lander.dry(l)+l.fuel))
 			c.metric(x,y+388,354,"Crew","Remote return" if l.remote else "2 researchers" if state.assignment=="crew" else "2 flight seats")
-		c.paragraph(x,y+454,348,"P opens the flight checklist. Follow the controls below for each phase of the landing.",14,UI.MUTED)
+		c.paragraph(x,y+454,348,"M shows the return ship in its own orbit. Plan the reunion from low orbit after liftoff.",14,UI.MUTED)
 		return
 	var allow: bool = state.suits.is_empty() and not s.impacted and s.recovery.phase=="stowed" and s.mode=="manual" and Orbit.stable(s) and state.rate==1 and s.plan.is_empty() and not Flight.Payload.busy(s)
-	c.metric(x,y+82,354,"Ship mass","%.0f kg" % Flight.Vehicle.mass(s,state.stages))
-	c.metric(x,y+109,354,"Passengers","%d / %d" % [o.passengers,2 if "cabin" in o.kits else 0])
+	var mass_label := "Ship mass" if o.passengers==0 else "Ship + %d passengers" % o.passengers
+	c.metric(x,y+82,354,mass_label,"%.0f kg" % Flight.Vehicle.mass(s,state.stages))
+	if "lander" in o.kits:
+		var load: String = Assembly.MANIFEST[o.freight]
+		if "manifest" in o:
+			var racks := "2 racks" if Program.Cargo.wide(o.manifest) else "1 rack"
+			load = "%s   ·   %.0f kg" % [racks,Program.Cargo.mass(Program.Cargo.loaded(o.manifest,o.exchanged))]
+		if o.lander_gone:
+			load = "%.0f kg returned" % (o.cases*Program.Cargo.CASE_KG) if o.get("cases",0)>0 else "Released"
+		c.metric(x,y+109,354,"Lark stage",load,UI.SEA)
+	else:
+		c.metric(x,y+109,354,"Passengers","%d / %d" % [o.passengers,2 if "cabin" in o.kits else 0])
 	var cargo: String = Assembly.LOAD_NAMES[o.cargo] if "bay" in o.kits else "No bay"
 	if o.delivered: cargo = "Delivered"
-	if "lander" in o.kits: cargo = Assembly.MANIFEST[o.freight] if not o.lander_gone else "Lark released"
-	if "manifest" in o:
-		if o.lander_gone: cargo = "%.0f kg in cases" % (o.cases*Program.Cargo.CASE_KG) if o.cases>0 else "Lark released"
-		else: cargo = "%d bays   ·   %.0f kg" % [o.manifest.slots.size(),Program.Cargo.mass(Program.Cargo.loaded(o.manifest,o.exchanged))]
 	if not o.deployed.is_empty(): cargo += "   ·   Deployed"
-	c.metric(x,y+136,354,"Cargo",cargo,UI.SEA)
+	c.metric(x,y+136,354,"Orbiter bay",cargo,UI.SEA)
 	var keys := []
 	if "solar" in o.kits: keys.append(["power","Solar wings out" if o.power else "Extend wings",not o.power])
 	if "radio" in o.kits: keys.append(["link","Radio linked" if o.link else "Connect radio",o.power and not o.link])
@@ -184,7 +217,7 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 			if waiting: keys.append(["meet_waystation","Meet Waystation",planner and o.link])
 			elif Program.Cargo.landing(o.manifest) and not o.lander_gone:
 				if not s.expedition.synced: keys.append(["sync_base","Sync site",o.link])
-				else: keys.append(["detach","Separate lander",pilot and o.link])
+				else: keys.append(["detach","Separate Lark",pilot and Flight.lark_issue(state)==""])
 			keys.append(["plan","Plan return",planner])
 		elif o.state in ["hold","ready","approach","final","capture"]:
 			keys.append(["breakaway","Back away",pilot])
@@ -192,7 +225,7 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 		if "lander" in o.kits and not o.lander_gone:
 			if s.training.id in Program.Outpost.SURFACE and s.training.id!="scout" and not s.expedition.synced:
 				keys.append(["sync_base","Sync site",o.link])
-			else: keys.append(["detach","Separate lander",pilot and o.link])
+			else: keys.append(["detach","Separate Lark",pilot and Flight.lark_issue(state)==""])
 		keys.append(["plan","Plan return",planner])
 	elif o.state in ["hold","ready","approach","final","capture"]:
 		keys.append(["breakaway","Back away",pilot])
@@ -208,12 +241,33 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 			c.metric(x,y+424,354,"Last signal","%.1f° lat   %.1f° lon" % [o.packet.lat,o.packet.lon],UI.SEA)
 			c.metric(x,y+452,354,"Solar flux","%.1f W/m²" % o.packet.flux)
 			c.label(x,y+503,"The satellite is moving on its own orbit.",14,UI.MUTED)
-	elif o.target!="" and (s.body==Orbit.MOON)==(o.target=="waystation"):
+	elif o.target!="" and (s.body==Orbit.MOON)==(o.target=="waystation") and (o.state!="" or not "lander" in o.kits):
 		var target := Flight.Rendezvous.at(s,o.target,s.time)
 		c.metric(x,y+368,354,"Target",Flight.Rendezvous.TARGETS[o.target][2],UI.SEA)
 		c.metric(x,y+396,354,"Range","%.1f m" % Flight.Rendezvous.distance(s,target))
 		c.metric(x,y+424,354,"Relative speed","%.2f m/s" % Flight.Rendezvous.relative_speed(s,target))
 		c.paragraph(x,y+466,348,"Follow the prompts below. Approach on small jets and let the velocity settle before capture.",15,UI.MUTED)
+	elif "lander" in o.kits and not o.lander_gone:
+		var hardware: Dictionary = state.design.lander
+		var freight_kg: float = Assembly.CARGO_KG[o.freight]
+		if "manifest" in o: freight_kg = Program.Cargo.mass(Program.Cargo.ground(o.manifest))
+		var stage := {"xl":Program.Cargo.wide(o.get("manifest",{})),"fuel":Assembly.fuel_kg(hardware),"cargo_kg":freight_kg}
+		var landing: bool = not "manifest" in o or Program.Cargo.landing(o.manifest)
+		c.metric(x,y+368,354,"Lark propellant","%.0f kg reserved" % stage.fuel,UI.SEA)
+		if landing:
+			c.metric(x,y+396,354,"Mass at separation","%.0f kg with crew" % (Flight.Lander.dry(stage)+stage.fuel))
+			c.metric(x,y+424,354,"Lark Δv","%.0f m/s" % Flight.Lander.budget(stage))
+			var instruction := "Leave the return ship in orbit to save fuel. Lark will climb back to meet it after landing."
+			if s.body!=Orbit.MOON: instruction = "The carrier cannot burn this fuel. Keep Lark attached through capture at Oru."
+			elif Flight.lark_issue(state)!="": instruction = Flight.lark_issue(state)
+			c.paragraph(x,y+466,348,instruction,15,UI.MUTED,20)
+		else:
+			c.paragraph(x,y+410,348,"Orbital delivery. Transfer each pallet at Waystation. Keep Lark attached for the return burn.",15,UI.MUTED,21)
+	elif s.body==Orbit.MOON and not o.get("spent",{}).is_empty():
+		var spent := Orbit.after(o.spent,s.time-o.spent.time)
+		var range_m := Flight.Rendezvous.distance(spent,s)
+		c.metric(x,y+368,354,"Uncrewed Lark","%.1f m" % range_m if range_m<1000.0 else "%.2f km" % (range_m*0.001),UI.SEA)
+		c.paragraph(x,y+412,348,"Lark is in its own orbit. Look for its path on M. The return ship burns less fuel without the lunar stage.",15,UI.MUTED,21)
 	else:
 		var roles := "Engineer runs payloads and plans burns. Pilot flies the approach and fires the engines." if state.assignment!="" and state.crew.size()==2 else "Either seat can operate the payload. The pilot flies the ship."
 		c.paragraph(x,y+375,348,"Use the upper stage in stable orbit at 1×. "+roles,16,UI.PAPER,22)

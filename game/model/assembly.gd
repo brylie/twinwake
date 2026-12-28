@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 extends RefCounted
-## A central stack plus keyed mounts. The symmetric booster pair shares one
-## reservation, one set of tank parameters and one separation command.
+## Carrier parts run from nose to engines. An optional independent lunar
+## stage couples to the top of the nose. Its engines never fire in the
+## carrier burn sequence. Keyed equipment stays with its host part.
 
 const Size := preload("res://game/model/dimensions.gd")
 const Cargo := preload("res://game/model/cargo.gd")
-const FORMAT := 4
+const FORMAT := 5
 const KINDS := ["nose", "command", "tank", "engine", "decoupler"]
 const STANDARD := ["radial", "chute", "shield", "gravity", "light", "mapper"]
 const MODULES := ["radio", "solar", "bay", "arm", "port", "cabin", "lander"]
@@ -32,7 +33,7 @@ const NAMES := {
 	"chute": "Parachutes", "shield": "Heat shield", "gravity": "Gravimeter", "light": "Light sensor",
 	"mapper": "Surface radar", "radio":"Radio antenna", "solar":"Solar wings",
 	"bay":"Cargo bay", "arm":"Cargo arm", "port":"Docking collar",
-	"cabin":"Rescue seats", "lander":"Oru lander"
+	"cabin":"Rescue seats", "lander":"Lark stage"
 }
 const FIXED := {
 	# length (m), diameter (m), dry mass (kg)
@@ -42,7 +43,10 @@ const FIXED := {
 	"engine": [1.15, 1.65, 200.0], "decoupler": [0.35, 1.8, 65.0]
 }
 const KIT_MASS := {"chute": 44.0, "shield": 72.0, "gravity": 12.0, "light": 9.0, "mapper": 18.0,
-	"radio":14.0, "solar":46.0, "bay":92.0, "arm":55.0, "port":66.0, "cabin":114.0, "lander":1220.0}
+	"radio":14.0, "solar":46.0, "bay":92.0, "arm":55.0, "port":66.0, "cabin":114.0}
+const LARK_DRY := 445.0
+const LARK_FUEL := 775.0
+const FAIRING_KG := 68.0
 const MIN_LENGTH := 1.0
 const MAX_LENGTH := 5.8
 const MIN_DIAMETER := 1.2
@@ -83,14 +87,22 @@ static func insert(design: Dictionary, slot: int, kind: String) -> int:
 
 
 static func kit(design: Dictionary, kind: String) -> Dictionary:
+	if kind == "lander":
+		return design.get("lander", {})
 	for item: Dictionary in design.get("kits", []):
 		if item.kind == kind:
 			return item
 	return {}
 
 
+static func fittings(design: Dictionary) -> Array:
+	return design.kits + [design.lander] if "lander" in design else design.kits
+
+
 static func anchor(parts: Array, kind: String) -> int:
 	var required := "command" if kind in ["chute", "shield", "cabin", "port"] else "tank"
+	if kind == "lander":
+		required = "nose"
 	for i in range(parts.size()):
 		var p: Dictionary = parts[parts.size() - 1 - i if kind == "radial" else i]
 		if p.kind == required:
@@ -107,23 +119,29 @@ static func attach(design: Dictionary, kind: String) -> int:
 		item.merge({"length": 3.2, "diameter": 1.2})
 	elif kind in ["bay","lander"]:
 		item.payload = "empty"
-	design.kits.append(item)
+	if kind == "lander":
+		design.lander = item
+	else:
+		design.kits.append(item)
 	design.next_id += 1
 	reconnect(design)
 	return id
 
 
 static func reconnect(design: Dictionary) -> void:
-	design.connections = edges(design.parts, design.kits)
+	design.connections = edges(design.parts, design.kits, kit(design,"lander"))
 	design.revision += 1
 
 
-static func edges(parts: Array, kits: Array = []) -> Array:
+static func edges(parts: Array, kits: Array = [], lark: Dictionary = {}) -> Array:
 	var result := []
+	if not lark.is_empty():
+		result.append({"bottom_of": lark.id, "top_of": anchor(parts,"lander")})
 	for i in range(1, parts.size()):
 		result.append({"bottom_of": parts[i - 1].id, "top_of": parts[i].id})
 	for item: Dictionary in kits:
-		var parent := anchor(parts, item.kind)
+		# Only legacy blueprints (v2–4) have a lander in this array.
+		var parent := anchor(parts, "tank" if item.kind == "lander" else item.kind)
 		if item.kind == "radial":
 			for side: String in ["port", "starboard"]:
 				result.append({"mount": parent, "part": item.id, "socket": side})
@@ -143,21 +161,26 @@ static func lookup(design: Dictionary, id: int) -> Dictionary:
 	var i := index_of(design, id)
 	if i >= 0:
 		return design.parts[i]
-	for item: Dictionary in design.kits:
+	for item: Dictionary in fittings(design):
 		if item.id == id:
 			return item
 	return {}
 
 
 static func length_m(part: Dictionary) -> float:
+	if part.kind == "lander": return Size.LARK_AFT+Size.PORT
 	return part.length if part.kind in ["tank", "radial"] else FIXED[part.kind][0]
 
 
 static func width_m(part: Dictionary) -> float:
+	if part.kind == "lander":
+		return 2.0*(Size.FREIGHT_RADIUS if "manifest" in part or part.payload!="empty" else Size.FAIRING_RADIUS)
 	return part.diameter if part.kind in ["tank", "radial"] else FIXED[part.kind][1]
 
 
 static func fuel_kg(part: Dictionary) -> float:
+	if part.kind == "lander":
+		return LARK_FUEL + (Cargo.XL_FUEL if Cargo.wide(part.get("manifest",{})) else 0.0)
 	if part.kind not in ["tank", "radial"]:
 		return 0.0
 	var count := 2 if part.kind == "radial" else 1
@@ -173,7 +196,8 @@ static func dry_kg(part: Dictionary) -> float:
 	if part.kind == "bay":
 		return KIT_MASS.bay + LOAD_MASS[part.payload]
 	if part.kind == "lander":
-		return KIT_MASS.lander+CARGO_KG[part.get("payload","empty")]+Cargo.wet_extra(part.get("manifest",{}))
+		var manifest: Dictionary = part.get("manifest",{})
+		return LARK_DRY + (Cargo.XL_DRY if Cargo.wide(manifest) else 0.0) + CARGO_KG[part.payload] + Cargo.mass(Cargo.loaded(manifest))
 	if part.kind in KIT_MASS:
 		return KIT_MASS[part.kind]
 	return FIXED[part.kind][2]
@@ -196,13 +220,26 @@ static func geometry(design: Dictionary) -> Dictionary:
 		fuel += fuel_kg(item)
 	var radial := kit(design, "radial")
 	var offset := 0.0 if radial.is_empty() else (width + float(radial.diameter)) * 0.5 + 0.22
-	return {"height": height, "width": width, "ports": ports, "fuel": fuel, "dry": dry, "offset": offset}
+	var span := width if radial.is_empty() else 2.0*offset + float(radial.diameter)
+	# Booster spacing, engine positions and EVA anchors are carrier-relative.
+	# The fairing sets the launch envelope, independent of the tank diameter.
+	var fore := 0.0
+	var reserve := 0.0
+	if "lander" in design:
+		fore = Size.FAIRING_TIP
+		span = maxf(span,width_m(design.lander))
+		reserve = fuel_kg(design.lander)
+		dry += dry_kg(design.lander) + FAIRING_KG
+	return {"height": height + fore, "carrier": height, "fore": fore, "width": width, "span": span,
+		"ports": ports, "fuel": fuel + reserve, "reserve": reserve, "dry": dry, "offset": offset}
 
 
 static func stages(design: Dictionary) -> Array:
-	# Return in firing order. The separator and shroud leave with the spent core.
+	# Carrier burn order. The carrier cannot spend the lunar stage's fuel.
 	var result := []
 	var stage := {"kind": "upper", "dry": 0.0, "fuel": 0.0, "diameter": 0.0, "part_count": 0, "engines": 1}
+	if "lander" in design:
+		stage.dry += dry_kg(design.lander) + fuel_kg(design.lander) + FAIRING_KG
 	for item: Dictionary in design.kits:
 		if item.kind != "radial":
 			stage.dry += dry_kg(item)
@@ -221,6 +258,10 @@ static func stages(design: Dictionary) -> Array:
 		var d := sqrt(stage.diameter ** 2 + 2.0 * pair.diameter ** 2)
 		result.push_front({"kind": "radial", "dry": dry_kg(pair), "fuel": fuel_kg(pair),
 			"diameter": d, "part_count": design.parts.size(), "engines": 2})
+	if "lander" in design:
+		for unit: Dictionary in result:
+			var extra: float = 2.0*pair.diameter**2 if unit.kind=="radial" else 0.0
+			unit.shrouded = sqrt(width_m(design.lander)**2+extra)
 	return result
 
 
@@ -260,17 +301,25 @@ static func decode(raw: Variant) -> Dictionary:
 		return {}
 	if raw.version >= 2 and (not raw.get("kits") is Array or raw.kits.size() > KITS.size()):
 		return {}
+	if "lander" in raw and raw.version < 5:
+		return {}
 	var design := empty(int(raw.next_id))
-	for group: String in ["parts", "kits"]:
+	var original_kits := []
+	for group: String in ["parts", "kits", "lander"]:
 		var kinds: Array = KINDS if group == "parts" else KITS
 		if group == "kits" and raw.version == 1:
 			break
-		for entry: Variant in raw[group]:
+		if group == "lander" and not "lander" in raw:
+			break
+		var entries: Array = [raw.lander] if group=="lander" else raw[group]
+		for entry: Variant in entries:
 			if not entry is Dictionary or not whole(entry.get("id"), 1, raw.next_id - 1):
 				return {}
 			if not lookup(design, entry.id).is_empty() or not entry.get("kind") in kinds:
 				return {}
 			var part := {"id": int(entry.id), "kind": str(entry.kind)}
+			if raw.version>=5 and (group=="lander")!=(part.kind=="lander"):
+				return {}
 			if part.kind == "bay":
 				if not entry.get("payload") in PAYLOADS:
 					return {}
@@ -286,24 +335,36 @@ static func decode(raw: Variant) -> Dictionary:
 				if not part.kind in PAINTABLE or not entry.finish in FINISHES:
 					return {}
 				part.finish = entry.finish
-			if group == "kits" and (not kit(design, part.kind).is_empty() or anchor(design.parts, part.kind) < 0):
+			var mount: String = "tank" if part.kind=="lander" and raw.version<5 else part.kind
+			if group != "parts" and (not kit(design, part.kind).is_empty() or anchor(design.parts, mount) < 0):
 				return {}
 			if part.kind in ["tank", "radial"]:
 				if not dimensions_ok(entry.get("length"), entry.get("diameter")):
 					return {}
 				part.merge({"length": float(entry.length), "diameter": float(entry.diameter)})
-			design[group].append(part)
-	design.connections = edges(design.parts, design.kits)
-	if not raw.get("connections") is Array or raw.connections.size() != design.connections.size():
+			if group=="kits": original_kits.append(part)
+			if part.kind=="lander":
+				design.lander = part
+			else:
+				design[group].append(part)
+	reconnect(design)
+	# Check the archived graph before upgrading the old side attachment.
+	var expected_edges: Array = edges(design.parts,original_kits) if raw.version<5 else design.connections
+	if not raw.get("connections") is Array or raw.connections.size() != expected_edges.size():
 		return {}
-	for i in range(design.connections.size()):
+	for i in range(expected_edges.size()):
 		var edge: Variant = raw.connections[i]
-		var expected: Dictionary = design.connections[i]
-		if not edge is Dictionary:
+		var expected: Dictionary = expected_edges[i]
+		if not edge is Dictionary or edge.size()!=expected.size():
 			return {}
 		for key: String in expected:
 			if edge.get(key) != expected[key]:
 				return {}
+	if raw.version<5 and "lander" in design and anchor(design.parts,"lander")<0:
+		# An unfinished v4 stack could consist of a tank and Lark alone.
+		# Preserve its part IDs and load, adding the new axial adapter.
+		if design.parts.size()>=MAX_PARTS or design.next_id>=2147483647: return {}
+		insert(design,0,"nose")
 	if raw.version == 1:
 		# Original stacks gain the integrated recovery pack without changing
 		# their stage indices, original part IDs or remaining propellant.
@@ -313,16 +374,16 @@ static func decode(raw: Variant) -> Dictionary:
 	return design
 
 
-static func check(design: Dictionary) -> String:
+static func check(design: Dictionary, for_launch: bool=true) -> String:
 	var lark := kit(design,"lander")
 	if "manifest" in lark:
-		if lark.payload!="empty": return "Use the freight plan for both bays."
+		if lark.payload!="empty": return "Use the freight plan for both Lark racks."
 		var issue := Cargo.capacity_issue(lark.manifest)
 		if issue!="": return issue
 	if not kit(design,"arm").is_empty() and kit(design,"bay").is_empty():
 		return "Fit a cargo bay for the folding arm."
-	if not kit(design,"bay").is_empty() and not kit(design,"lander").is_empty():
-		return "The lander uses the cargo bay mount. Fit only one."
+	if for_launch and not lark.is_empty() and kit(design,"port").is_empty():
+		return "Fit a docking collar to join Lark to the pod."
 	var kinds: Array = design.parts.map(func(p: Dictionary) -> String: return p.kind)
 	if kinds.is_empty() or kinds.pop_front() != "nose":
 		return "Fit a nose cone at the top."
@@ -338,7 +399,7 @@ static func check(design: Dictionary) -> String:
 		if kinds.is_empty():
 			var totals := geometry(design)
 			var engines: int = stages(design)[0].engines
-			if (totals.dry + totals.fuel) * 4.0 >= THRUST * engines:
+			if for_launch and (totals.dry + totals.fuel) * 4.0 >= THRUST * engines:
 				return "Too heavy for liftoff."
 			return ""
 		if i == 1 or kinds.pop_front() != "decoupler":

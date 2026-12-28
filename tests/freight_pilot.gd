@@ -17,6 +17,11 @@ func moment(name: String) -> void:
 	if recording: moments[name] = host.snapshot()
 
 
+func act(op: String, data: Dictionary = {}, seat: int = 0) -> void:
+	super.act(op,data,seat)
+	if op=="release_pod" and not f.s.ops.lander_gone: moment("unused-lark")
+
+
 func resume_program() -> void:
 	var archive := Archive.new(folder)
 	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/program-v2.json"))
@@ -36,7 +41,7 @@ func prepare(id: String) -> void:
 	var d := host.design
 	print("Dispatch ",id," ",itinerary," ",stack,"  Δv ",snappedf(Assembly.ideal_delta_v(d),0.1))
 	check(host.command(1,cmd)!="","stale freight plan refused")
-	check(Assembly.decode(JSON.parse_string(JSON.stringify(d)))==d,"two-bay rocket reloads")
+	check(Assembly.decode(JSON.parse_string(JSON.stringify(d)))==d,"Lark XL reloads")
 	check(Link.valid_snapshot(host.snapshot()),"hangar replicates")
 	act("launch",{"revision":d.revision,"guided":true})
 	f = host.flight

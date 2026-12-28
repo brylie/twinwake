@@ -115,7 +115,7 @@ func comparison() -> Dictionary:
 		var rocket := Program.freighter(1,plan,preset)
 		var shape := Assembly.geometry(rocket)
 		result[preset] = {"wet":shape.dry+shape.fuel,"dv":Assembly.ideal_delta_v(rocket)}
-	# Compare the same job with two separate single-bay launches.
+	# Compare the same job with two separate single-rack launches.
 	# Pad masses add. Delta-v belongs to one vehicle, so report the
 	# smaller of the two individual budgets instead of adding them.
 	if Cargo.wide(plan) and (plan.slots[1].kind!="empty" or plan.back>1):
@@ -147,7 +147,7 @@ func report(state: Dictionary) -> Dictionary:
 	var wet: float = geometry.dry+geometry.fuel
 	var thrust: float = Assembly.THRUST*Assembly.stages(d)[0].engines
 	var dv := Assembly.ideal_delta_v(d)
-	# To isolate the effect of cargo, keep the same tank and empty bay
+	# To isolate the effect of cargo, keep the same tank and empty rack
 	# hardware. A fetch can therefore cost zero carrier launch delta-v.
 	var kit := Assembly.kit(d,"lander")
 	var vacant := Cargo.plan("empty","empty" if Cargo.wide(plan) else "")

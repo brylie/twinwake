@@ -56,7 +56,7 @@ func setup(dimensions: Vector2i, in_bay: bool = true) -> void:
 
 
 func show_design(design: Dictionary, count: int, with_pair: bool = true) -> void:
-	var key := hash([design.parts, design.get("kits", []), with_pair])
+	var key := hash([design.parts, design.get("kits", []), design.get("lander",{}), with_pair])
 	if key == design_key and part_count == count:
 		return
 	design_key = key
@@ -69,11 +69,11 @@ func show_design(design: Dictionary, count: int, with_pair: bool = true) -> void
 
 func orbit_camera() -> void:
 	# A metre keeps its screen size across edits. Only the player changes zoom.
-	var scale := (BAY_SPAN if hangar else maxf(8.5, craft.height * 1.30)) / zoom
+	var scale := (BAY_SPAN if hangar else maxf(8.5, (craft.height+craft.fore) * 1.30)) / zoom
 	camera.size = scale
 	var distance := 120.0 if hangar else scale * 1.75
 	var direction := Vector3(sin(yaw) * cos(elevation), sin(elevation), cos(yaw) * cos(elevation))
-	var center := Vector3.UP * bay_offset
+	var center := Vector3.UP * (bay_offset+craft.fore*0.5)
 	camera.position = center + direction * distance
 	camera.look_at(center, Vector3.UP)
 	update_bay_clip()
@@ -92,13 +92,14 @@ func magnify(factor: float) -> void:
 
 
 func fit_bay() -> void:
-	zoom = clampf(BAY_SPAN / maxf(8.5, craft.height * 1.36), 0.2, 3.5)
+	zoom = clampf(BAY_SPAN / maxf(8.5, (craft.height+craft.fore) * 1.36), 0.2, 3.5)
 	bay_offset = 0.0
 	orbit_camera()
 
 
 func pan_bay(dy: float) -> void:
-	bay_offset = clampf(bay_offset + dy * camera.size / size.y, -craft.height / 2.0, craft.height / 2.0)
+	var half := (craft.height+craft.fore)*0.5
+	bay_offset = clampf(bay_offset + dy * camera.size / size.y, -half, half)
 	orbit_camera()
 
 
@@ -110,7 +111,7 @@ func build_bay() -> void:
 	for node: Node in room.get_children():
 		node.free()
 	# Radial ribs and lit service galleries surround the turntable.
-	var unit := maxf(BAY_SPAN, craft.height * 1.30)
+	var unit := maxf(BAY_SPAN, (craft.height+craft.fore) * 1.30)
 	var floor_y := -maxf(craft.height / 2.0, 3.0) - 0.40
 	var wall := Color("102135")
 	var beam := Color("23374b")
@@ -135,4 +136,4 @@ func build_bay() -> void:
 
 func update_bay_clip() -> void:
 	if hangar:
-		camera.near = 120.0 - maxf(BAY_SPAN, craft.height * 1.30) * 0.49
+		camera.near = 120.0 - maxf(BAY_SPAN, (craft.height+craft.fore) * 1.30) * 0.49

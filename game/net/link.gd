@@ -6,7 +6,7 @@ const Skywatch := preload("res://game/model/skywatch.gd")
 const Session := preload("res://game/model/session.gd")
 const Survey := preload("res://game/model/survey.gd")
 const Channel := preload("res://game/net/channel.gd")
-const PROTOCOL := 6
+const PROTOCOL := 7
 const PORT := 42821
 
 var server: TCPServer

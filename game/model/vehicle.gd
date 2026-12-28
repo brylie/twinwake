@@ -36,6 +36,10 @@ static func mass(s: Dictionary, stages: Array) -> float:
 	var result := 0.0
 	for i in range(s.stage, stages.size()):
 		result += stages[i].dry + s.fuel[i]
+	# Flight seats stay in the orbiter. The suited crew travel in Lark
+	# until docking, or stay on Oru on a remote return.
+	if not s.get("lander",{}).is_empty() and not s.ops.remote:
+		result -= Assembly.Size.CREW_PAIR
 	return result + Payload.mass_change(s.ops)
 
 
@@ -179,7 +183,8 @@ static func acceleration(s: Dictionary, mass_kg: float, stage: Dictionary) -> Di
 	if s.body == Orbit.HOME and r < Orbit.R + Orbit.AIR:
 		var density := Recovery.density(r - Orbit.R)
 		var speed := Orbit.speed(s)
-		var area: float = PI * stage.diameter ** 2 * 0.32 / 4.0
+		var diameter: float = stage.shrouded if s.ops.get("fairing_at",0.0)<0.0 else stage.diameter
+		var area: float = PI * diameter ** 2 * 0.32 / 4.0
 		if Recovery.capsule(s):
 			area = Recovery.drag_area(s, 0.5 * density * speed * speed, mass_kg)
 		drag = -0.5 * density * area * speed / mass_kg

@@ -224,6 +224,7 @@ func practice(task: String="practice", site: int=2, fresh: bool=false) -> String
 	s.vy = sqrt(Flight.Orbit.LUNAR_MU/s.x)
 	s.ops.power = true
 	s.ops.wing_at = 0.0
+	s.ops.fairing_at = 0.0
 	s.ops.link = true
 	lab_round += 1
 	s.expedition = Expedition.yard(site,lab_round) if task=="builder" else Expedition.training_field(s.ops.freight,site,lab_round)
@@ -232,7 +233,13 @@ func practice(task: String="practice", site: int=2, fresh: bool=false) -> String
 		finish_practice()
 		return issue
 	s.x = Flight.Orbit.LUNAR_R
+	s.y = 0.0
+	s.z = 0.0
+	s.vx = 0.0
 	s.vy = 0.0
+	s.vz = 0.0
+	for key: String in ["release","depart_pitch","depart_heading"]:
+		s.lander.erase(key)
 	s.lander.merge({"phase":"surface","gear":true,"gear_at":1480.0,"sample":true,"sample_at":1490.0},true)
 	issue = Expedition.command(s,flight.events,{"op":"deploy_rover"})
 	if issue!="":
@@ -298,13 +305,13 @@ func dispatch(player: int, cmd: Dictionary) -> String:
 	if cmd.get("revision")!=design.revision or cmd.get("base")!=outpost.revision:
 		return "Review the latest rocket and outpost before loading."
 	if cmd.get("stack") not in ["keep","standard","heavy"] or not Cargo.valid(cmd.get("plan")):
-		return "Choose the rocket and the cargo in each bay."
+		return "Choose the rocket and the cargo on each Lark rack."
 	var p: Dictionary = cmd.plan
 	var issue := Outpost.Logistics.issue(Outpost.rehearsal(p) if id=="" else outpost,p)
 	if issue!="": return issue
 	if cmd.stack=="keep":
 		var kit := Assembly.kit(design,"lander")
-		if kit.is_empty(): return "Mount Lark first or choose a new rocket."
+		if kit.is_empty(): return "Fit the Lark stage first or choose a new rocket."
 		if locks.get(str(kit.id),player)!=player: return "Your crewmate is editing Lark."
 		if id!=assignment:
 			if player!=1: return "The host chooses the project. Both seats can change the current load."
@@ -466,7 +473,7 @@ func command(player: int, cmd: Dictionary) -> String:
 			if str(player) in flight.s.expedition.get("walkers",{}): return "Board Trail to operate the vehicle."
 			return "The pilot drives Trail." if drive else "The engineer controls the field instruments."
 		return flight.control(cmd)
-	var systems: bool = crew.size()==2 and assignment!="" and cmd.op in Program.SYSTEMS
+	var systems: bool = Program.split_roles(flight.s,crew.size()) and cmd.op in Program.SYSTEMS
 	if systems and player==pilot:
 		return "Your flight engineer runs that control. Pass the pilot seat in the menu to switch jobs."
 	if cmd.op == "save":
@@ -575,9 +582,8 @@ func edit(player: int, cmd: Dictionary) -> String:
 			return "Choose equipment for the current design."
 		var anchor := Assembly.anchor(design.parts, cmd.kind)
 		if anchor < 0:
+			if cmd.kind=="lander": return "Fit the nose above the pod first."
 			return "Fit the command pod first." if cmd.kind in ["shield","chute","cabin","port"] else "Fit a fuel tank first."
-		if cmd.kind in ["lander","bay"] and not Assembly.kit(design,"lander" if cmd.kind=="bay" else "bay").is_empty():
-			return "The lander and cargo bay share a mount. Remove the fitted one first."
 		if locks.get(str(anchor), player) != player:
 			return "Ask your crewmate to release the mounting point."
 		var added := Assembly.attach(design, cmd.kind)
@@ -654,7 +660,10 @@ func edit(player: int, cmd: Dictionary) -> String:
 				if locks.get(str(Assembly.anchor(design.parts, item.kind)), player) != player:
 					return "Ask your crewmate to release the mounting point."
 				release(player)
-				design.kits.erase(item)
+				if item.kind=="lander":
+					design.erase("lander")
+				else:
+					design.kits.erase(item)
 				Assembly.reconnect(design)
 				return ""
 			if blocked(i - 1, player) or blocked(i + 1, player):
@@ -671,7 +680,7 @@ func edit(player: int, cmd: Dictionary) -> String:
 
 
 func mount_conflict(proposed: Array, player: int) -> bool:
-	for item: Dictionary in design.kits:
+	for item: Dictionary in Assembly.fittings(design):
 		var next := Assembly.anchor(proposed, item.kind)
 		var old := Assembly.anchor(design.parts, item.kind)
 		if next < 0 or (old != next and (locks.get(str(item.id), player) != player

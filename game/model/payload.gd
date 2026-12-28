@@ -20,20 +20,52 @@ const ACTIONS := ["power","link","open_bay","close_bay","deploy_sat","signal",
 const STATES := ["","hold","approach","ready","final","capture","locking","docked","releasing","grappled","backing"]
 
 
+# The orbiter and Lark use separate controls for the same docking hardware.
+# Maneuvering Lark must never change the parked ship's cargo or station.
+static func proximity() -> Dictionary:
+	return {
+		"target":"","state":"","gap":0.0,"closing":0.0,
+		"level":0.0,"slide":0.0,"demand":0.0,"centering":false,"translation":0.0,
+		"cross":0.0,"drift":0.0,"lateral":0.0,"jet_side":0.0,"jet_ahead":0.0,
+		"pace":0,"coupled_at":-1.0,"recheck":""}
+
+
+static func valid_proximity(o: Dictionary, time: float, collar: bool) -> bool:
+	if not Assembly.number(o.get("gap"),0,200) or not Assembly.number(o.get("closing"),-4,4):
+		return false
+	if not o.get("centering") is bool or o.get("recheck") not in ["","fast","aim"]:
+		return false
+	if not Assembly.whole(o.get("pace"),0,2 if o.state=="final" else 3) or not Assembly.number(o.get("coupled_at"),-1,time):
+		return false
+	for field: String in ["jet_side","jet_ahead","translation"]:
+		if not Assembly.number(o.get(field),-1,1): return false
+	for field: String in ["level","cross"]:
+		if not Assembly.number(o.get(field),-5,5): return false
+	for field: String in ["slide","demand","drift","lateral"]:
+		if not Assembly.number(o.get(field),-0.25,0.25): return false
+	if not collar or o.state not in ["approach","hold","ready","final","backing"]:
+		if o.level!=0 or o.slide!=0 or o.demand!=0 or o.centering or o.cross!=0 or o.drift!=0 or o.lateral!=0:
+			return false
+	if o.state in ["locking","docked","releasing"] and (not collar or o.coupled_at<0 or o.gap>0.12):
+		return false
+	return true
+
+
 static func initial(d: Dictionary) -> Dictionary:
 	var kits := []
-	for part: Dictionary in d.kits:
+	for part: Dictionary in Assembly.fittings(d):
 		if part.kind in Assembly.MODULES:
 			kits.append(part.kind)
 	var result := {"kits":kits,"cargo":Assembly.kit(d,"bay").get("payload","empty"),
 		"freight":Assembly.kit(d,"lander").get("payload","empty"),"remote":false,
 		"power":false,"link":false,"open":false,"deployed":{},"signal":false,"packet":{},
 		"wing_at":-1.0,"door_at":-1.0,"arm_at":-1.0,"operation":"","delivered":false,
-		"passengers":0,"target":"","state":"","gap":0.0,"closing":0.0,"lander_gone":false,
-		"level":0.0,"slide":0.0,"demand":0.0,"centering":false,"translation":0.0,
-		"cross":0.0,"drift":0.0,"lateral":0.0,"jet_side":0.0,"jet_ahead":0.0,
-		"pace":0,"coupled_at":-1.0,"recheck":""}
+		"passengers":0,"lander_gone":false}
+	result.merge(proximity())
 	var kit := Assembly.kit(d,"lander")
+	if not kit.is_empty():
+		result.fairing_at = -1.0
+		result.spent = {}
 	if "manifest" in kit:
 		result.merge({"manifest":kit.manifest.duplicate(true),"exchanged":0,"cases":0})
 	return result
@@ -53,10 +85,12 @@ static func passenger_mass(o: Dictionary) -> float:
 
 static func mass_change(o: Dictionary) -> float:
 	var difference := passenger_mass(o)
+	if o.get("fairing_at",-1.0)>=0.0:
+		difference -= Assembly.FAIRING_KG
 	if o.delivered or not o.deployed.is_empty():
 		difference -= Assembly.LOAD_MASS[o.cargo]
 	if o.lander_gone:
-		difference -= Assembly.KIT_MASS.lander+Assembly.CARGO_KG[o.get("freight","empty")]
+		difference -= Assembly.LARK_DRY+Assembly.LARK_FUEL+Assembly.CARGO_KG[o.get("freight","empty")]
 		if "manifest" in o:
 			difference -= Cargo.wet_extra(o.manifest)
 			difference += o.cases*Cargo.CASE_KG
@@ -208,6 +242,17 @@ static func valid(o: Variant, time: float, d: Dictionary) -> bool:
 	if o.get("freight")!=fitted.freight or not o.get("remote") is bool: return false
 	if o.kits!=fitted.kits or o.get("cargo")!=fitted.cargo:
 		return false
+	if "lander" in d:
+		if o.get("fairing_at")!=-1.0 and not Assembly.number(o.get("fairing_at"),0,time): return false
+		if not o.get("spent") is Dictionary: return false
+		if not o.spent.is_empty():
+			if o.get("lander_gone")!=true or o.spent.get("body")!=Orbit.MOON: return false
+			if not Assembly.number(o.spent.get("time"),maxf(0,o.fairing_at),time): return false
+			for key: String in ["x","y","z"]:
+				if not Assembly.number(o.spent.get(key),-1e5,1e5) or not Assembly.number(o.spent.get("v"+key),-2000,2000): return false
+			if Orbit.distance(o.spent)<Orbit.LUNAR_R or not Orbit.stable(o.spent): return false
+	elif "fairing_at" in o or "spent" in o:
+		return false
 	if ("manifest" in o)!=("manifest" in fitted): return false
 	if "manifest" in o:
 		if not Cargo.valid(o.manifest) or o.manifest.slots!=fitted.manifest.slots or o.manifest.back!=fitted.manifest.back or o.manifest.top_up!=fitted.manifest.top_up: return false
@@ -225,23 +270,7 @@ static func valid(o: Variant, time: float, d: Dictionary) -> bool:
 	if not Assembly.whole(o.get("passengers"),0,2) or (o.passengers != 0 and ("cabin" not in o.kits or o.passengers!=2)):
 		return false
 	if "passenger_kg" in o and (o.passengers!=2 or o.passenger_kg!=EARLIER_KG): return false
-	if not Assembly.number(o.get("gap"),0,200) or not Assembly.number(o.get("closing"),-4,4):
-		return false
-	if not o.get("centering") is bool or o.get("recheck") not in ["","fast","aim"]:
-		return false
-	if not Assembly.whole(o.get("pace"),0,2 if o.state=="final" else 3) or not Assembly.number(o.get("coupled_at"),-1,time):
-		return false
-	for field: String in ["jet_side","jet_ahead","translation"]:
-		if not Assembly.number(o.get(field),-1,1): return false
-	for field: String in ["level","cross"]:
-		if not Assembly.number(o.get(field),-5,5): return false
-	for field: String in ["slide","demand","drift","lateral"]:
-		if not Assembly.number(o.get(field),-0.25,0.25): return false
-	if o.target not in ["harbor","waystation"] or o.state not in ["approach","hold","ready","final","backing"]:
-		if o.level!=0 or o.slide!=0 or o.demand!=0 or o.centering or o.cross!=0 or o.drift!=0 or o.lateral!=0:
-			return false
-	if o.state in ["locking","docked","releasing"] and (o.target not in ["harbor","waystation"] or o.coupled_at<0 or o.gap>0.12):
-		return false
+	if not valid_proximity(o,time,o.target in ["harbor","waystation"]): return false
 	if (o.target!="" and not o.link) or (o.state!="" and o.target==""):
 		return false
 	if (o.target in ["harbor","waystation"] and "port" not in o.kits) or (o.target=="kite" and "arm" not in o.kits):

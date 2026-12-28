@@ -40,6 +40,7 @@ var plant_angle := 0.0
 var local_seat := ""
 var pad: LaunchSite
 var debris: Rig
+var forward_debris: Rig
 var spent_pair: Array[Node3D] = []
 var last_release := -1.0
 var separation_axis := Basis.IDENTITY
@@ -51,6 +52,7 @@ var tracked_body := ""
 var sunlit := 1.0
 var last_target := Vector3.ZERO
 var last_span := -1.0
+var following_lark := false
 var weather := true
 var shake := true
 
@@ -195,11 +197,8 @@ func update_world(state: Dictionary, seconds: float) -> void:
 	var m := Orbit.metrics(s)
 	craft.fire(s.throttle if s.lander.is_empty() else 0.0, seconds, smoothstep(1500, Orbit.AIR, m.alt) if s.body == Orbit.HOME else 1.0)
 	craft.animate_systems(s, seconds)
-	var latitude := atan2(s.z, Orbit.norm(s.x, s.y))
-	var a: float = m.angle
 	var previous_up := local_up
-	local_up = Basis(Vector3(-sin(a),cos(a),0), Vector3(cos(latitude)*cos(a),cos(latitude)*sin(a),sin(latitude)),
-		Vector3(sin(latitude)*cos(a),sin(latitude)*sin(a),-cos(latitude)))
+	local_up = Operations.horizon(s)
 	if tracked_body != "" and tracked_body != s.body and view_mode == "free":
 		rotation_frame = (local_up.transposed() * previous_up * rotation_frame).orthonormalized()
 	tracked_body = s.body
@@ -211,6 +210,14 @@ func update_world(state: Dictionary, seconds: float) -> void:
 	fill.light_energy = 0.62 + 0.075 * sunlit
 	world_3d.environment.ambient_light_energy = 0.45 + 0.064 * sunlit
 	operations.update_ship(s,craft,local_up,seconds,int(state.get("pilot",1)))
+	# Preserve the orbit camera's focal point when the simulation switches
+	# between the carrier and lander origins, including free-look and zoom.
+	if following_lark==s.lander.is_empty():
+		following_lark = not s.lander.is_empty()
+		if following_lark:
+			last_target += operations.gap.limit_length(12.0)
+		elif operations.module and operations.module.visible:
+			last_target += operations.module.position.limit_length(12.0)
 	if capsule:
 		landing.update(craft, s, m.alt, sun, seconds)
 	update_walk(state, seconds, dt)
@@ -297,6 +304,8 @@ func update_walk(state: Dictionary, seconds: float, dt: float) -> void:
 		var wing := INF
 		if state.vessel.ops.power and craft.equipment:
 			wing = craft.equipment.wings[0].position.y
+		line.lark = craft.lander and craft.lander.visible
+		line.freight = line.lark and craft.lander.rack!=null
 		line.tether(reel,end,model.transform,dt,state.design.parts[2].diameter*0.5,craft.height*0.5,wing,maxf(Spacewalk.LINE_LENGTH,craft.height+6.0))
 	for who: String in walkers:
 		walkers[who].update_visor(walkers.get("1" if who == "2" else "2"),sunlit)
@@ -449,15 +458,19 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		return
 	if view_mode=="work" and not can_watch_work(state): center_camera()
 	if view_mode=="port":
-		if s.ops.target in Operations.Rendezvous.PORTS and s.ops.state in ["hold","ready","approach","final"]:
-			# Recess the lens inside the docking tunnel. Clip the near nose
-			# rim, keep Harbor at its actual position including both errors.
+		var dock := Operations.Rendezvous.controls(s)
+		if dock.target in Operations.Rendezvous.COLLARS and dock.state in ["hold","ready","approach","final"]:
+			# Use the pilot's active collar. On reunion the carrier is
+			# the target, so look out through the top of Lark's cabin.
+			var aboard: Node3D = operations.module if dock.target=="orbiter" else craft
+			var tip := Rig.Size.PORT+Operations.Rendezvous.TRAVEL if dock.target=="orbiter" else craft.docking_height()
 			var depth := 0.69
-			camera.near = depth-0.004
-			camera.position = craft.basis.y*(craft.height*0.5+0.12-depth)
-			camera.basis = Basis.looking_at(craft.basis.y,-craft.basis.x)
-			var field := clampf(0.58+0.35*s.ops.gap,0.64,4.0)
-			camera.fov = clampf(rad_to_deg(2.0*atan(field/((depth+s.ops.gap)*zoom))),2.6,100.0)
+			# Clip Lark's own protruding fasteners in the close-up.
+			camera.near = depth+0.019 if dock.target=="orbiter" else depth-0.004
+			camera.position = aboard.position+aboard.basis.y*(tip-depth)
+			camera.basis = Basis.looking_at(aboard.basis.y,-aboard.basis.x)
+			var field := clampf(0.58+0.35*dock.gap,0.64,4.0)
+			camera.fov = clampf(rad_to_deg(2.0*atan(field/((depth+dock.gap)*zoom))),2.6,100.0)
 			return
 		center_camera()
 	if view_mode == "storm":
@@ -472,13 +485,13 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		# A nadir-facing observation port clear of the hull. Move the lens
 		# instead of the spacecraft when zooming toward a distant landscape.
 		camera.basis = rotation_frame
-		camera.position = rotation_frame * Vector3.FORWARD * (craft.height + 3.0)
+		camera.position = rotation_frame * Vector3.FORWARD * (craft.height + craft.fore + 3.0)
 		camera.fov = clampf(40 / zoom, 10.0, 100.0)
 		return
 	if view_mode in ["surface", "storm"]:
 		center_camera()
-	var target := Vector3.ZERO
-	var span := maxf(4.4,craft.height * 2.45)
+	var target := craft.basis.y*(craft.fore*0.5)
+	var span := maxf(4.4,(craft.height+craft.fore)*2.45)
 	var pitch := acos(clampf(Orbit.radius(s.body) / m.r, 0.0, 1.0)) - 0.055
 	var home_frame := Basis(Vector3.UP, -0.33) * Basis(Vector3.RIGHT, -maxf(pitch,0.12))
 	if view_mode=="work":
@@ -524,10 +537,27 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		var gap := operations.gap
 		if gap.length()<50.0:
 			var follow := 1.0-smoothstep(25,50,gap.length())
-			span = lerpf(span,maxf(span,6.0+1.12*gap.length()),follow)
+			var view := rotation_frame if view_mode=="free" else home_frame
+			# When the jets move Lark below the return ship the pair is
+			# taller than it is wide. Fit the projected separation, even
+			# on portrait displays, until the camera follows Lark alone.
+			var extent := maxf(absf(gap.dot(view.y)),absf(gap.dot(view.x))/size.aspect())
+			var room := (4.1+0.52*extent)/tan(deg_to_rad(camera.fov)*0.5)+0.48*absf(gap.dot(view.z))
+			span = lerpf(span,maxf(span,maxf(room,10.2+1.14*gap.length())),follow)
 			target = gap*0.52*follow
 		target.y -= 0.20*(1.0-smoothstep(0.0,4.0,m.alt))
-		home_frame = Basis(Vector3.UP,0.34) * Basis(Vector3.RIGHT,-clampf(pitch,0.155,0.96))
+		var lunar_frame := Basis(Vector3.UP,0.34) * Basis(Vector3.RIGHT,-clampf(pitch,0.155,0.96))
+		home_frame = home_frame.slerp(lunar_frame,smoothstep(0.0,5.5,s.time-s.lander.parked.time))
+		if "release" in s.lander:
+			var drift := smoothstep(0.0,3.8,s.time-s.lander.parked.time)
+			span = lerpf((craft.height+Rig.Size.LARK_FORE)*2.45,span,drift)
+			target = (gap+craft.basis.y*(Rig.Size.LARK_FORE*0.5)).lerp(target,drift)
+	elif operations.module and operations.module.visible and "spent" in s.ops and not s.ops.spent.is_empty():
+		var past: float = s.time-s.ops.spent.time
+		var weight := 1.0-smoothstep(2.0,10.0,past)
+		target = operations.module.position*(0.48*weight)
+		span = lerpf(span,10.2+1.14*operations.module.position.length(),weight)
+		home_frame = home_frame.slerp(Basis(Vector3.UP,0.34)*Basis(Vector3.RIGHT,-clampf(pitch,0.155,0.96)),weight)
 	elif Recovery.capsule(s):
 		var main := Recovery.inflation(s, "mains")
 		var drogue := Recovery.inflation(s, "drogue")
@@ -537,6 +567,10 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		var hot := smoothstep(0.004,0.12,s.recovery.heat)
 		span = lerpf(9.7+hot*5.7,lerpf(22.0,42.0,main),open)
 		target = craft.basis*Vector3.UP*(lerpf(4.6,9.7,main)*open+hot*1.52)
+		if "lander" in s.ops.kits and not s.ops.lander_gone:
+			# Keep both ends of a returning stack in view as the bare pod
+			# slips out from between the lander and the service stage.
+			span = lerpf(26.0,span,smoothstep(1.0,4.0,s.time-s.recovery.released))
 		home_frame = Basis(Vector3.UP, -0.25) * Basis(Vector3.RIGHT, -maxf(pitch,0.14))
 	elif s.mode == "pad" or m.alt < 150:
 		home_frame = Basis(Vector3.UP, -0.44) * Basis(Vector3.RIGHT, -0.085)
@@ -552,7 +586,7 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 			# Move continuously from the station silhouette to the actual
 			# gap. Leave both faces visible through spring compression.
 			var near := 1.0-smoothstep(7.5,31.0,s.ops.gap)
-			var tip := craft.basis.y*(craft.height*0.5+0.12)
+			var tip := craft.basis.y*craft.docking_height()
 			target = ((reach+Vector3.RIGHT*11.4)*0.438).lerp((reach+tip)*0.5,near)
 			var span_wide := maxf(47.0,(reach.length()+20.0)*1.09)
 			var span_dock := 3.18+1.34*(reach-tip).length()
@@ -649,12 +683,16 @@ func stage_visuals(state: Dictionary, altitude: float) -> void:
 	if s.cool_until == 0.0 or age > 5.0:
 		if is_instance_valid(debris):
 			debris.free()
+		if is_instance_valid(forward_debris):
+			forward_debris.free()
 		return
 	var capsule := Recovery.capsule(s)
 	var pair: bool = not capsule and s.stage > 0 and state.stages[s.stage - 1].kind == "radial"
 	if not is_instance_valid(debris) or last_release != s.cool_until:
 		if is_instance_valid(debris):
 			debris.free()
+		if is_instance_valid(forward_debris):
+			forward_debris.free()
 		spent_pair.clear()
 		debris = Rig.new()
 		add_child(debris)
@@ -670,6 +708,13 @@ func stage_visuals(state: Dictionary, altitude: float) -> void:
 			var released := {"parts": lower}
 			if capsule:
 				released.kits = state.design.kits
+				if "lander" in state.design and not s.ops.lander_gone:
+					# Waystation deliveries can skip the surface entirely.
+					# The unused lander leaves with the nose adapter.
+					forward_debris = Rig.new()
+					add_child(forward_debris)
+					forward_debris.build(state.design,1,false)
+					forward_debris.animate_systems(s,time_seen)
 			debris.build(released, lower.size(), false)
 			if debris.equipment:
 				debris.equipment.animate(s)
@@ -689,3 +734,7 @@ func stage_visuals(state: Dictionary, altitude: float) -> void:
 		debris.basis = separation_axis * Basis(Vector3.BACK, age * 0.15)
 		var separation := (craft.height + debris.height) * 0.5 + 2.8 * age
 		debris.position = separation_axis * Vector3(0,-separation,0.24 * age)
+		if is_instance_valid(forward_debris):
+			var forward := (craft.height+forward_debris.height)*0.5+3.45*age
+			forward_debris.basis = separation_axis*Basis(Vector3.BACK, -age*0.095)
+			forward_debris.position = separation_axis*Vector3(0,forward,-0.36*age)

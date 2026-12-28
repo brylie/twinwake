@@ -6,7 +6,7 @@ const Assembly := preload("res://game/model/assembly.gd")
 const Flight := preload("res://game/model/flight.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Objectives := preload("res://game/model/objectives.gd")
-const FORMAT := 6
+const FORMAT := 7
 const DESIGN := "design.json"
 const COAST := "campaign.json"
 const RECORD := "oru.json"
@@ -72,7 +72,9 @@ func restore(name: String) -> Dictionary:
 	if not Assembly.whole(raw.get("format"), 1, FORMAT):
 		return {}
 	var design := Assembly.decode(raw.get("design"))
-	if design.is_empty() or Assembly.check(design) != "":
+	# Previous flights could carry a non-operational Lark without a
+	# collar. Restore the original flying mass, never grant a new port.
+	if design.is_empty() or Assembly.check(design,false) != "":
 		return {}
 	var f := Flight.new(design)
 	var s: Variant = raw.get("vessel")
@@ -91,11 +93,21 @@ func restore(name: String) -> Dictionary:
 			if s.ops.get("passengers")==2: s.ops.passenger_kg = Flight.Payload.EARLIER_KG
 		if s.get("lander") is Dictionary and not s.lander.is_empty():
 			if not Assembly.number(s.lander.get("contact"),2,36): return {}
-			s.lander.contact = f.ports[f.stages[-1].part_count]*0.5+0.12+Flight.Lander.PORT
+			s.lander.contact = f.ports[f.stages[-1].part_count]*0.5+Assembly.Size.COLLAR+Flight.Lander.PORT
 			s.lander.cargo_kg = 0.0
 			s.lander.remote = false
 	if raw.format==4 and s is Dictionary and s.get("expedition") is Dictionary and not s.expedition.is_empty():
 		Flight.Expedition.upgrade(s.expedition)
+	if raw.format<7 and "lander" in design and s is Dictionary and s.get("ops") is Dictionary:
+		# Old saves start in space or after recovery. Keep the original
+		# payload mass, propellant and burn times, with the fairing gone.
+		var old := []
+		for part: Dictionary in raw.design.kits:
+			if part.kind in Assembly.MODULES: old.append(part.kind)
+		if s.ops.get("kits")!=old: return {}
+		s.ops.kits = f.s.ops.kits
+		s.ops.fairing_at = 0.0
+		s.ops.spent = {}
 	if raw.format == 1 and s is Dictionary:
 		# Preserve the original vessel. Recompute any finite burn below,
 		# once all of the old numeric fields have passed validation.
@@ -219,8 +231,9 @@ static func valid_vessel(s: Variant, design: Dictionary, stages: Array, finished
 	if not Assembly.whole(s.get("stage"), 0, stages.size() - 1):
 		return false
 	if not s.lander.is_empty():
+		if not s.ops.get("spent",{}).is_empty(): return false
 		var sockets: Array = Assembly.geometry(design).ports
-		var contact: float = sockets[stages[s.stage].part_count]*0.5+0.12+Flight.Lander.PORT
+		var contact: float = sockets[stages[s.stage].part_count]*0.5+Assembly.Size.COLLAR+Flight.Lander.PORT
 		if not s.plan.is_empty() or s.stage!=stages.size()-1 or absf(contact-s.lander.contact)>0.00001:
 			return false
 	if not s.get("fuel") is Array or s.fuel.size() != stages.size():
@@ -237,6 +250,8 @@ static func valid_systems(s: Dictionary, design: Dictionary, finished: bool) -> 
 	if not Flight.Program.valid_training(s.get("training")):
 		return false
 	if not Flight.Payload.valid(s.get("ops"),s.time,design) or s.ops.state != "" or s.ops.operation != "":
+		return false
+	if "lander" in design and s.ops.fairing_at<0 and (not finished or s.ops.lander_gone):
 		return false
 	if not Flight.Lander.valid(s.get("lander"),s) or (not s.lander.is_empty() and s.lander.phase not in Flight.Lander.COAST):
 		return false

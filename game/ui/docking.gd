@@ -12,7 +12,8 @@ const LOCK := ["capture","locking","docked","releasing"]
 
 
 static func visible(o: Dictionary) -> bool:
-	return o.state in LOCAL or (o.target in R.PORTS and o.state in LOCK and not o.open)
+	if o.get("assisted",false) and o.state in LOCAL: return false
+	return o.state in LOCAL or (o.target in R.COLLARS and o.state in LOCK and not o.get("open",false))
 
 
 static func instruction(o: Dictionary) -> String:
@@ -21,7 +22,8 @@ static func instruction(o: Dictionary) -> String:
 	if o.demand==0 and o.lateral==0:
 		if o.slide!=0 or o.drift!=0: return "Counterthrust is slowing the drift."
 		if absf(stop.x)<=0.09:
-			return "Move down toward Ardin." if stop.y>0 else "Move up away from Ardin."
+			var body := "Ardin" if o.target=="harbor" else "Oru"
+			return "Move down toward "+body+"." if stop.y>0 else "Move up away from "+body+"."
 		var way := "left" if stop.x>0 else "right"
 		if absf(stop.y)>0.09: way = ("down and " if stop.y>0 else "up and ")+way
 		return "Tap "+way+". Brake when the gold diamond reaches the ring."
@@ -39,7 +41,7 @@ static func draw_panel(c, o: Dictionary) -> void:
 		lock_panel(c,o,x,y)
 		return
 	var moving: bool = o.state in ["approach","final"]
-	var harbor: bool = o.target in R.PORTS
+	var harbor: bool = o.target in R.COLLARS
 	var pilot: bool = c.pilot and not Attitude.turning(c.s)
 	var danger: bool = harbor and o.state=="final" and R.setting(o)>R.SOFT_SPEED and R.remaining(o)<4.0
 	var colour := UI.GOLD if danger else UI.SEA

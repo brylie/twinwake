@@ -36,6 +36,15 @@ func draw_frames(count: int = 2) -> void:
 	await RenderingServer.frame_post_draw
 
 
+func stop_renderer() -> void:
+	# Leave the audio server time to retire the last sound before the
+	# fixed-rate test destroys its window and exits the process.
+	if game.effects.enabled: game.effects.toggle()
+	await draw_frames(6)
+	game.queue_free()
+	await draw_frames(4)
+
+
 func capture(page: String, wait: int = 3) -> void:
 	await draw_frames(wait)
 	var filename := output.path_join("twinwake-" + page + ".png")

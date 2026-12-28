@@ -19,6 +19,7 @@ func exercise() -> void:
 	guest.join("127.0.0.1",game.link.server.get_local_port())
 	exchange()
 	check(guest.agreed,"Crewmate joined")
+	process_frame.connect(poll_seats)
 	for id: String in ["orbit","eva","service","relay","imager","supply","rescue","land"]:
 		if failures: break
 		await mount(id)
@@ -39,9 +40,9 @@ func exercise() -> void:
 			else:
 				await visit(id)
 	check(pilot.failures==0,"No failures in setup flights")
+	process_frame.disconnect(poll_seats)
 	guest.stop()
-	game.queue_free()
-	await draw_frames(4)
+	await stop_renderer()
 	print(shots," operations views: ",failures," failures")
 	quit(1 if failures else 0)
 
@@ -65,11 +66,16 @@ func mount(id: String) -> void:
 	check(f.s.training.id==id and pilot.failures==0,"Setup "+id)
 
 
+func poll_seats() -> void:
+	# Only the scripted flight clock is paused. Keep both TCP peers
+	# polling while a minimized renderer draws a long animation.
+	guest.tick(0)
+	game.link.tick(0)
+
+
 func exchange() -> void:
-	# Drain the network without advancing the simulation.
 	for i in range(10):
-		guest.tick(0)
-		game.link.tick(0)
+		poll_seats()
 		OS.delay_msec(2)
 
 
@@ -169,6 +175,7 @@ func aim_tool(op: String, seat: int, save_as: String="") -> void:
 	exchange()
 	advance(0.55)
 	exchange()
+	check(game.link.agreed and guest.agreed,"Both seats after "+op+" · "+guest.notice)
 	await draw_frames(30 if op=="remove_tool" else 16)
 
 
@@ -456,12 +463,13 @@ func surface() -> void:
 	scene.view_mode = "free"
 	scene.rotation_frame = Basis(Vector3.UP,2.77)*Basis(Vector3.RIGHT,-0.23)
 	scene.zoom = 1.53
-	await shot("cradle")
+	await shot("lunar-stack")
 	scene.center_camera()
 	await push("detach",0.4)
 	await shot("detach")
 	advance(3.6)
 	await push("gear",2.9)
+	advance(5.5)
 	await shot("braking")
 	var l: Dictionary = f.s.lander
 	for h: float in [240,52,15,4,0]:

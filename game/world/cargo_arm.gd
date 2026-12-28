@@ -16,21 +16,7 @@ func build() -> void:
 	for side: int in [-1,1]:
 		strut(self,p+Vector3(0,side*0.19,-0.168),p,0.052,SILVER)
 	bearing(self,p,0.111)
-	for i in range(2):
-		var n := pivot(self)
-		links.append(n)
-		var length := Arm.LENGTH
-		ring(n,length*0.5,length-0.09,0.053,STEEL)
-		turn(n,[0.052,length-0.156,0.065,length-0.19,0.065,0.19,0.052,0.156],CERAMIC,1,24)
-		for y: float in [0.19,0.255,length-0.255,length-0.19]:
-			ring(n,y,0.037,0.067,OXIDE if y>0.24 and y<length-0.24 else CARBON)
-		for side: int in [-1,1]:
-			var x := 0.044*side
-			for y: float in [0.092,length-0.092]:
-				ring(n,y,0.084,0.061,ALLOY)
-			strut(n,Vector3(x,0.097,0.05),Vector3(x,length-0.097,0.05),0.008,INCONEL,8)
-		var mark := stencil(n,Vector3(0,0.59,0.068),"TW   /   R%d" % (i+1),0.041,STEEL)
-		mark.rotation.z = PI*0.5
+	build_links(Arm.LENGTH)
 	elbow = pivot(self)
 	bearing(elbow,Vector3.RIGHT*(Arm.INNER_X-Arm.ROOT.x)*0.5,0.106,true)
 	wrist = pivot(self)
@@ -48,6 +34,23 @@ func build() -> void:
 		block(jaw,Vector3(0.199,-0.015*d,0),Vector3(0.012,0.023,0.079),STEEL)
 	instance_fittings(self,links+[elbow,wrist,slide]+jaws)
 	pose(Arm.placement(0,""))
+
+
+func build_links(length: float) -> void:
+	for i in range(2):
+		var n := pivot(self)
+		links.append(n)
+		ring(n,length*0.5,length-0.09,0.053,STEEL)
+		turn(n,[0.052,length-0.156,0.065,length-0.19,0.065,0.19,0.052,0.156],CERAMIC,1,24)
+		for y: float in [0.19,0.255,length-0.255,length-0.19]:
+			ring(n,y,0.037,0.067,OXIDE if y>0.24 and y<length-0.24 else CARBON)
+		for side: int in [-1,1]:
+			var x := 0.044*side
+			for y: float in [0.092,length-0.092]:
+				ring(n,y,0.084,0.061,ALLOY)
+			strut(n,Vector3(x,0.097,0.05),Vector3(x,length-0.097,0.05),0.008,INCONEL,8)
+		var mark := stencil(n,Vector3(0,length*0.4,0.068),"TW   /   R%d" % (i+1),0.041,STEEL)
+		mark.rotation.z = PI*0.5
 
 
 func bearing(n: Node3D, at: Vector3, r: float, across: bool=false) -> void:

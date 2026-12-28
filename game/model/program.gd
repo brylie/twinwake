@@ -98,14 +98,14 @@ const FLIGHTS := {
 		"crew":"Pilot approaches and undocks. Engineer locks the collars and boards the stranded crew.",
 		"parts":["chute","shield","radio","solar","port","cabin"], "steps":["matched","dock","rescue","depart","capsule","safe"]},
 	"oru":{
-		"name":"Around Oru", "needs":["eva"], "award":"Oru lander",
+		"name":"Around Oru", "needs":["eva"], "award":"Lark stage",
 		"goal":"Time a transfer, brake into lunar orbit and bring the crew back to Ardin.",
 		"why":"Aim for where the moon will be. At closest approach, braking turns a flyby into a bound orbit. Escaping Oru takes a separate burn.",
 		"crew":"Engineer plots each transfer and capture. Pilot reviews and arms each burn. Both vote on warp.",
 		"parts":["chute","shield","gravity","light"], "steps":["home_orbit","transfer_burn","encounter","capture_burn","lunar_orbit","return_burn","return","safe"]},
 	"land":{
 		"name":"Oru and back", "needs":["oru","station"], "award":"Trail rover and Waystation",
-		"goal":"Leave the orbiter above Oru, land, collect a sample and fly back to dock. Return to Ardin.",
+		"goal":"Fit Lark above the pod. Separate in low Oru orbit, land and take a sample. Dock again to bring it home.",
 		"why":"Oru has no air. Burn against orbital motion first, then control vertical speed with thrust. Save fuel to reach the waiting orbiter.",
 		"crew":"Engineer deploys legs, takes a sample and plans reunion. Pilot flies both ships and docks.",
 		"parts":["chute","shield","radio","solar","port","lander"], "steps":["lunar_orbit","detach","landed","sample_rock","ascend","rejoin","return_burn","safe"]},
@@ -153,9 +153,9 @@ const FLIGHTS := {
 		"parts":FIELD_KIT, "steps":HAUL},
 	"heavy":{
 		"name":"Heavy lift", "needs":["scout","platform"], "award":"Two return cases on Lark XL",
-		"goal":"Launch two loaded bays from Ardin. Try taking the power plant and the habitat together.",
+		"goal":"Launch two loaded racks from Ardin. Try taking the power plant and the habitat together.",
 		"why":"A second load reduces delta-v with the same fuel. Compare upper stages and thrust at liftoff before trading a launch for a larger stack.",
-		"crew":"Plan the two bays together. Each pallet gets its own rover trip. The second waits at Lark.",
+		"crew":"Plan the two racks together. Each pallet gets its own rover trip. The second waits at Lark.",
 		"parts":FIELD_KIT,"steps":HAUL},
 	"depot":{
 		"name":"Orbital harbour", "needs":["platform"], "award":"Four orbital storage berths",
@@ -231,16 +231,16 @@ const STEPS := {
 	"transfer_burn":["Depart for Oru","Use the predicted encounter to choose the burn time. Both seats agree to warp."],
 	"encounter":["Enter Oru’s gravity","The reference frame changes. Read height and speed relative to Oru."],
 	"capture_burn":["Brake at closest approach","Slowing down near the low point lowers the far side inside Oru’s gravity."],
-	"lunar_orbit":["Orbit Oru safely","Check the lowest point is above 2 km. Save a checkpoint before descending."],
+	"lunar_orbit":["Orbit Oru safely","Keep the low point above 2 km. For a landing, aim for a circular orbit near 15 km."],
 	"return_burn":["Escape toward Ardin","Time the burn to leave Oru moving against its motion around Ardin."],
 	"return":["Reach Ardin again","Release the capsule before entry. The heat shield absorbs the energy."],
-	"detach":["Separate the lander","Keep the return ship in a safe orbit while the lander descends."],
+	"detach":["Separate Lark","At 1× in a circular orbit, power the radio. Press Space. The jets move Lark clear before braking."],
 	"landed":["Touch down on Oru","Brake sideways first. Reduce the descent rate before the feet reach the surface."],
 	"sample_rock":["Collect a surface sample","With the lander still, secure a rock for the return flight."],
 	"ascend":["Lift off to rendezvous","Time launch to meet the orbiting ship. Climb and rebuild sideways speed."],
 	"rejoin":["Dock with the orbiter","Match velocity before docking. Transfer the sample and leave the lander behind."],
 	"platform":["Deploy Waystation","Open the bay in Oru orbit. Release the platform clear of the return ship."],
-	"exchange":["Transfer the pallets","Lock the collars at Waystation. The engineer runs the transfer rail once per pallet. Check the ship mass before undocking."],
+	"exchange":["Transfer the pallets","Lock the collars at Waystation. The engineer runs the station arm once per pallet. Check the ship mass before undocking."],
 	"load_cases":["Load the return cases","Bring Trail to a stop by the site beacon. Press F to put the sealed cases on the rack. Reboard before driving back."],
 	"sync_base":["Sync with Waystation","The relay holds the landing beacon coordinates. Download them before separating."],
 	"deploy_rover":["Board Trail","Open the equipment pallet after taking a sample. Both suits ride on the same chassis."],
@@ -250,6 +250,12 @@ const STEPS := {
 	"delivery":["Connect the shipment","Park within 3.65 m of the beacon. Aim at it and press F to unload."],
 	"park_rover":["Park at Lark","Reboard with V and drive home. Brake within 3.4 m of the pad and press F."],
 }
+
+
+static func split_roles(s: Dictionary, seats: int) -> bool:
+	# The manual reunion gives the other seat the translation jets and
+	# collar even in free flight. Either job reverts to a lone pilot.
+	return seats==2 and (s.training.id!="" or "approach" in s.lander)
 
 
 static func number(id: String) -> String:
@@ -361,7 +367,7 @@ static func preflight(id: String, design: Dictionary, records: Dictionary, base:
 	if not available(id,records):
 		return "Complete the earlier missions first."
 	var size := limits(records)
-	for part: Dictionary in design.parts+design.kits:
+	for part: Dictionary in design.parts+Assembly.fittings(design):
 		if not allowed(part.kind,records):
 			return Assembly.NAMES[part.kind]+" is locked in this program."
 		if part.kind in ["radial","tank"] and (part.length>size.x or part.diameter>size.y):
@@ -381,7 +387,7 @@ static func preflight(id: String, design: Dictionary, records: Dictionary, base:
 	if id=="sustain" and freight not in Outpost.SUPPLIES:
 		return "Load mixed supplies, water, rations or batteries in Lark."
 	if id in Outpost.SURFACE and id!="sustain" and freight!=Outpost.FREIGHT[id]:
-		return "Select Oru lander and load "+Assembly.MANIFEST[Outpost.FREIGHT[id]]+"."
+		return "Select Lark stage and load "+Assembly.MANIFEST[Outpost.FREIGHT[id]]+"."
 	if id=="service" and cargo!="empty":
 		return "Leave the bay empty so the arm can reach Kite."
 	if id == "supply":
@@ -422,8 +428,8 @@ static func feedback(events: Array) -> String:
 # Teach the physical step the current kit actually needs.
 static func cue(key: String, e: Dictionary) -> Array:
 	if "trip" in e:
-		if key=="depart": return ["Undock from Waystation","Wait until both craft clear the transfer rail before using the main engine."]
-		if key=="delivery" and Expedition.more(e): return ["Collect bay B","Return to Lark and press F to put the second pallet on Trail."]
+		if key=="depart": return ["Undock from Waystation","Wait until both craft clear the station arm before using the main engine."]
+		if key=="delivery" and Expedition.more(e): return ["Collect pallet B","Return to Lark and press F to put the second pallet on Trail."]
 		if key=="rejoin" and e.trip.back>0:
 			return ["Transfer the cases","Dock with the orbiter. The extra %.0f kg will leave less Δv for the escape burn." % (e.trip.back*Cargo.CASE_KG)]
 		if key=="delivery" and e.phase=="haul":

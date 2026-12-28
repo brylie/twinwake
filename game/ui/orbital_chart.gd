@@ -246,13 +246,18 @@ func nearby() -> void:
 			var p := project(meet.x,meet.y,meet.z)
 			draw_arc(p,6,0,TAU,24,GOLD,2.0,true)
 			tag(p,"Reunion",GOLD)
-	elif vessel.body==Orbit.MOON and not vessel.expedition.get("platform",{}).is_empty():
-		contact(Rendezvous.at(vessel,"waystation",vessel.time),"Waystation")
+	elif vessel.body==Orbit.MOON:
+		if not o.get("spent",{}).is_empty():
+			contact(Orbit.after(o.spent,vessel.time-o.spent.time),"Lark   ·   Uncrewed")
+		if not vessel.expedition.get("platform",{}).is_empty():
+			contact(Rendezvous.at(vessel,"waystation",vessel.time),"Waystation")
+		elif o.cargo=="platform" and not o.deployed.is_empty():
+			contact(Payload.satellite(vessel),"Waystation")
 	elif vessel.body==Orbit.HOME:
 		if o.target not in ["","waystation"] or ("port" in o.kits and Orbit.stable(vessel)):
 			var id: String = o.target if o.target not in ["","waystation"] else "harbor"
 			contact(Rendezvous.target(id,vessel.time),Rendezvous.TARGETS[id][2])
-		if not o.deployed.is_empty():
+		if not o.deployed.is_empty() and o.deployed.body==vessel.body:
 			contact(Payload.satellite(vessel),"Kite" if o.cargo=="relay" else "Tern")
 
 

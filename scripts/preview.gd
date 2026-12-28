@@ -222,13 +222,13 @@ func moon() -> void:
 	free_camera(2.77,-0.23,1.53)
 	await cut("Oru orbit")
 	await roll(79,3.8,0.004)
-	still("cradle")
+	still("lunar-stack")
 	scene.center_camera()
 	pilot.act("detach")
 	var l: Dictionary = f.s.lander
 	await roll(58,1.6)
 	pilot.act("gear",{},2)
-	await roll(69,1.6)
+	await roll(137,1.6)
 	still("gear")
 	for i in range(1600):
 		if l.phase!="descent" or Orbit.metrics(f.s).alt<60: break

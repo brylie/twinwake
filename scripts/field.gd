@@ -14,6 +14,22 @@ var live_id := ""
 var chapters := []
 
 
+# A small lower third on exterior shots. Flight controls and desk text
+# are always the game's own. No external compositor or assets required.
+class Caption extends Control:
+	var section := ""
+	var title := ""
+
+	func _draw() -> void:
+		var font := ThemeDB.fallback_font
+		var length := maxf(font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x,
+			font.get_string_size(section,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)+48.0
+		draw_rect(Rect2(0,0,length,78),Color("08182be4"))
+		draw_rect(Rect2(0,0,4,78),Color("56e8d0"))
+		draw_string(font,Vector2(22,27),section,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("65e4d1"))
+		draw_string(font,Vector2(22,57),title,HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color("f6f7ed"))
+
+
 class ExpeditionPilot extends Pilot:
 	var clips := {}
 	var orbital_desk: Session

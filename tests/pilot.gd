@@ -513,11 +513,15 @@ func landing(field_job: Callable=Callable()) -> void:
 	print("  Meeting ",l.phase,"  gap ",l.gap,"  ",f.events.back())
 	check(l.phase=="berth" and absf(l.gap-Flight.Lander.MEET)<0.5,"orbiter match without position snap")
 	if failures: return
-	act("rejoin")
+	dock_lark()
 	host.advance(28)
 	check(f.s.lander.is_empty() and Orbit.stable(f.s),"rejoined orbiter")
 	var goal := Orbit.after(l.parked,f.s.time-l.parked.time)
 	check(Flight.Rendezvous.distance(f.s,goal)<0.05,"original return ship")
+
+
+func dock_lark() -> void:
+	act("rejoin")
 
 
 func certify() -> void:

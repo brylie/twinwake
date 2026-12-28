@@ -55,6 +55,26 @@ func test() -> void:
 		s.ops.state = phase
 		track.append(state.duplicate(true))
 	check(sounds.slice(-3)==[audio.catch,audio.latch,audio.lock],"Three distinct docking cues")
+	s.ops.fairing_at = 40.0
+	audio.observe(state.duplicate(true))
+	s.lander = {"phase":"descent","gear":false,"release":{"jets":{"x":0.0,"y":1.0,"z":0.0}}}
+	audio.observe(state.duplicate(true))
+	check(audio.flow.playing and sounds.slice(-2)==[audio.separation,audio.catch],"Fairing, lunar latch and RCS flow")
+	s.lander.gear = true
+	audio.observe(state.duplicate(true))
+	check(sounds.back()==audio.latch,"landing legs")
+	s.lander = {"phase":"docking","gear":false,"approach":{"state":"final","translation":-1.0,"jet_side":0,"jet_ahead":0}}
+	audio.observe(state.duplicate(true))
+	check(audio.flow.playing,"translation jets on the active lander")
+	s.lander.approach.translation = 0.0
+	for phase: String in ["capture","locking","docked"]:
+		s.lander.approach.state = phase
+		if phase=="docked": s.lander.phase = "handover"
+		audio.observe(state.duplicate(true))
+	check(sounds.slice(-3)==[audio.catch,audio.latch,audio.lock] and not audio.flow.playing,"spring, locks and handover audible")
+	s.lander = {}
+	audio.observe(state.duplicate(true))
+	check(not audio.flow.playing and sounds.back()==audio.lock,"crew transferred")
 	flight.eva.exit_pod(1,8.0,1.6)
 	state.suits = flight.eva.suits
 	state.suits["1"].ax = 0.75

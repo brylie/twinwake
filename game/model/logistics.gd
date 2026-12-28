@@ -30,7 +30,7 @@ static func qualified(data: Dictionary, id: String) -> bool:
 
 static func progress(data: Dictionary, id: String) -> String:
 	match id:
-		"heavy": return "Launch two loaded bays from Ardin" if not data.heavy else "Twin bay qualified"
+		"heavy": return "Launch two loaded racks from Ardin" if not data.heavy else "Twin racks qualified"
 		"depot": return "%d / %d pallets in orbit" % [data.rack.size(),Cargo.RACK] if data.depot else "Install the orbital habitat"
 		"fuel": return "%.0f kg stored   ·   %.0f kg goal" % [data.fuel,Cargo.GOAL]
 		"annex": return "%d / 2 lab components on site" % data.parts.size()
@@ -169,12 +169,12 @@ static func issue(o: Dictionary, p: Dictionary) -> String:
 			rack.append(k)
 			deposited.append(k)
 			continue
-		if k=="habitat" and not on_site.grid: return "Deliver the array first or put it in bay A."
+		if k=="habitat" and not on_site.grid: return "Deliver the array first or put it on rack A."
 		if k in Cargo.BASE: on_site[k] = true
 		if k in Cargo.ANNEX: parts.append(k)
 		if k in Cargo.ANNEX+Cargo.STORES+["garden"] and not o.crew: return "Move researchers in on mission 19 first."
 		if k=="fuel":
-			if not on_site.grid: return "Power the pumps first. Take the array in bay A."
+			if not on_site.grid: return "Power the pumps first. Take the array on rack A."
 			tank += Cargo.CAN_KG
 			if tank>Cargo.CAPACITY: return "The surface tank holds 360 kg. Use some fuel first."
 	if p.top_up and tank<=0.0: return "Bring a canister or fill the surface tank first."

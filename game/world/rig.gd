@@ -6,14 +6,19 @@ const Slipstream := preload("res://game/world/slipstream.gdshader")
 const FlightAir := preload("res://game/model/recovery.gd")
 const Trajectory := preload("res://game/model/orbit.gd")
 const Modules := preload("res://game/world/equipment.gd")
+const Lark := preload("res://game/world/lunar_module.gd")
+const Fairing := preload("res://game/world/lunar_fairing.gd")
 const Station := preload("res://game/world/service_station.gd")
 const Work := preload("res://game/model/maintenance.gd")
 var switchboard: Station
 var equipment: Modules
+var lander: Lark
+var fairing: Fairing
 var condensation: Array[MultiMeshInstance3D] = []
 var parts: Array[Node3D] = []
 var ports: Array[float] = []
 var height := 0.0
+var fore := 0.0
 var radar_head: Node3D
 var flame: Exhaust
 var side_plumes: Array[Exhaust] = []
@@ -41,6 +46,9 @@ func clear_parts() -> void:
 	disc = null
 	radar_head = null
 	equipment = null
+	lander = null
+	fairing = null
+	fore = 0.0
 	switchboard = null
 	surfaces.clear()
 	flame = null
@@ -50,6 +58,7 @@ func clear_parts() -> void:
 func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
 	clear_parts()
 	var service_index := -1
+	var top := -1
 	ports.append(0.0)
 	for i in range(count):
 		height += Assembly.length_m(design.parts[i])
@@ -68,7 +77,9 @@ func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
 		coating = COATINGS[p.get("finish", "Porcelain")]
 		match p.kind:
 			"nose":
-				nose(piece, r, h, not Assembly.kit(design, "port").is_empty())
+				if "lander" in design and p.id==Assembly.anchor(design.parts,"lander"):
+					top = i
+				nose(piece, r, h, top==i or not Assembly.kit(design, "port").is_empty(), top!=i)
 			"command":
 				pod(piece, r, h)
 				pod_equipment(piece, design)
@@ -108,6 +119,8 @@ func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
 				block(self, Vector3(x, y - height / 2, 0), Vector3(gap + 0.11, 0.33, 0.36), STEEL)
 				block(self, Vector3(x, y - height / 2, 0.17), Vector3(gap + 0.09, 0.1, 0.07), HONEY)
 	instance_fittings(self, [panel, panel_light, latch, radar_head])
+	if top>=0:
+		build_lunar_stage(parts[top],design.lander,design.parts[top].get("finish","Porcelain"))
 	if count>=2 and design.parts[0].kind=="nose" and design.parts[1].kind=="command":
 		switchboard = Station.new()
 		add_child(switchboard)
@@ -130,6 +143,26 @@ func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
 			ports[0], Assembly.width_m(service)*0.5, Assembly.length_m(service))
 
 
+func build_lunar_stage(n: Node3D, stage: Dictionary, finish_name: String) -> void:
+	lander = Lark.new()
+	lander.name = "Lark_%d" % stage.id
+	n.add_child(lander)
+	lander.position.y = Size.LARK_ORIGIN
+	lander.port_glass = port_glass
+	lander.build(stage.payload,stage.get("manifest",{}))
+	fairing = Fairing.new()
+	fairing.name = "LaunchFairing"
+	n.add_child(fairing)
+	fairing.build(stage,COATINGS[finish_name])
+	fore = Size.FAIRING_TIP
+	var cap := pivot(fairing,Vector3.UP*fore)
+	vapor(cap,fairing.radius,fore-Fairing.SHOULDER)
+
+
+func docking_height() -> float:
+	return height*0.5+(Size.LARK_FORE if lander and lander.visible else Size.COLLAR)
+
+
 func plume(parent: Node3D, y: float) -> Exhaust:
 	var jet := Exhaust.new()
 	parent.add_child(jet)
@@ -146,7 +179,7 @@ func fire(throttle: float, seconds: float, vacuum: float) -> void:
 		jet.burn(throttle,seconds+(0.0 if jet == side_plumes[0] else 7.916),vacuum)
 
 
-func nose(n: Node3D, r: float, h: float, docking: bool=false) -> void:
+func vapor(n: Node3D, r: float, h: float) -> void:
 	var cloud := MultiMesh.new()
 	cloud.transform_format = MultiMesh.TRANSFORM_3D
 	cloud.use_custom_data = true
@@ -169,6 +202,10 @@ func nose(n: Node3D, r: float, h: float, docking: bool=false) -> void:
 	shock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shock.visible = false
 	condensation.append(shock)
+
+
+func nose(n: Node3D, r: float, h: float, docking: bool=false, exposed: bool=true) -> void:
+	if exposed: vapor(n,r,h)
 	if docking:
 		turn(n,[0.236,-0.022, 0.383,-0.024, 0.392,-0.057, 0.433,-0.16*h, r*0.76,-h*0.39,
 			r*0.93,-h*0.66, r*0.995,-h*0.91, r,-h+0.009, 0,-h+0.009],coating,1)
@@ -176,6 +213,21 @@ func nose(n: Node3D, r: float, h: float, docking: bool=false) -> void:
 		belt(n,-h+0.045,0.064,r+0.005,ALLOY)
 		fasteners(n,30,-h+0.048,r+0.007,0.017,STEEL,true)
 		port(n,Vector3.UP*0.10)
+		# Recess the docking target into the pressure hatch. Its four
+		# painted quadrants stay fixed to the ship, behind the sight.
+		var hatch := pivot(n,Vector3.UP*0.023)
+		ring(hatch,0.0,0.009,0.238,INCONEL)
+		turn(hatch,[0.192,0.012,0.223,0.012,0.226,0.004],STEEL,0,48)
+		fasteners(hatch,24,0.014,0.208,0.006,ALLOY)
+		ring(hatch,0.008,0.007,0.183,CARBON)
+		for i in range(4):
+			var quadrant := pivot(hatch,Vector3.ZERO,PI*0.5*i)
+			block(quadrant,Vector3(0,0.014,0.132),Vector3(0.013,0.004,0.093),WHITE)
+			var sector := pivot(quadrant,Vector3.ZERO,0.164)
+			turn(sector,[0.139,0.017,0.154,0.017,0.154,0.012],WHITE if i%2==0 else HONEY,0,16,PI/2-0.328)
+		belt(hatch,0.017,0.008,0.056,ALLOY,0,0.009)
+		ring(hatch,0.017,0.009,0.018,HONEY,true)
+		instance_fittings(hatch)
 		for i in range(6):
 			var lug := pivot(n,Vector3.ZERO,i*TAU/6)
 			plate(lug,Vector3(0,0.049,0.376),Vector3(0.103,0.046,0.055),INCONEL,0.01)
@@ -441,6 +493,16 @@ func work_point(suit: Dictionary, w: Dictionary) -> Vector3:
 
 
 func animate_systems(s: Dictionary, seconds: float) -> void:
+	if lander:
+		var age: float = s.time-s.ops.fairing_at if s.ops.fairing_at>=0.0 else -1.0
+		fairing.separate(age)
+		lander.visible = not s.ops.lander_gone
+		fore = Size.FAIRING_TIP if age<0 else Size.LARK_FORE
+		if not lander.visible:
+			fore = 0.0
+			fairing.visible = false
+		elif "manifest" in s.ops and "expedition" in s:
+			lander.stow(Modules.Payload.Cargo.aboard(s))
 	if switchboard:
 		switchboard.update(s.work)
 	if equipment:
@@ -465,7 +527,7 @@ func animate_systems(s: Dictionary, seconds: float) -> void:
 		var strength: float = s.rcs.jet_pitch*(1 if i < 2 else -1) + s.rcs.jet_heading*(1 if i in [0,3] else -1)
 		strength += s.ops.translation*(1.0 if i<2 else -1.0)
 		strength += s.ops.jet_side*(1.0 if i in [1,2] else -1.0)
-		jets[i].visible = s.mode == "manual" and strength > 0.045 and sin(seconds*29) > -0.65
+		jets[i].visible = s.lander.is_empty() and s.mode == "manual" and strength > 0.045 and sin(seconds*29) > -0.65
 		jets[i].scale.y = clampf(absf(strength),0.25,1.0)
 		var a := i*PI/2.0+PI/4.0
 		var radius := Size.POD_RADIUS+0.146+0.36*jets[i].scale.y

@@ -197,7 +197,7 @@ func strut(parent: Node3D, a: Vector3, b: Vector3, radius: float, tint: Color, s
 # A profile runs from top to bottom along the outside, then back up the
 # inside for rolled edges and hollow bells. U wraps once, V measures arc
 # length. Analytic normals are continuous across the meridian seam.
-static func revolution(profile: PackedVector2Array, sides: int = 64) -> ArrayMesh:
+static func revolution(profile: PackedVector2Array, sides: int = 64, arc: float = TAU) -> ArrayMesh:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var tangents := PackedFloat32Array()
@@ -214,7 +214,7 @@ static func revolution(profile: PackedVector2Array, sides: int = 64) -> ArrayMes
 		if p.x == 0:
 			outward = Vector2(0,signf(outward.y))
 		for i in range(sides+1):
-			var angle := TAU*i/sides
+			var angle := arc*i/sides
 			var ray := Vector3(sin(angle),0,cos(angle))
 			vertices.append(ray*p.x + Vector3.UP*p.y)
 			normals.append(ray*outward.x + Vector3.UP*outward.y)
@@ -236,7 +236,7 @@ static func revolution(profile: PackedVector2Array, sides: int = 64) -> ArrayMes
 	return shape
 
 
-func turn(parent: Node3D, section: Array, tint: Color, pattern: int = 0, sides: int = 64) -> MeshInstance3D:
+func turn(parent: Node3D, section: Array, tint: Color, pattern: int = 0, sides: int = 64, arc: float = TAU) -> MeshInstance3D:
 	var profile := PackedVector2Array()
 	var widest := 0.0
 	var run := 0.0
@@ -246,8 +246,8 @@ func turn(parent: Node3D, section: Array, tint: Color, pattern: int = 0, sides: 
 		if i:
 			run += profile[-1].distance_to(p)
 		profile.append(p)
-	var body := place(parent,revolution(profile,sides),Vector3.ZERO,tint)
-	body.material_override = finish(tint,pattern,Vector2(TAU*widest,run))
+	var body := place(parent,revolution(profile,sides,arc),Vector3.ZERO,tint)
+	body.material_override = finish(tint,pattern,Vector2(arc*widest,run))
 	return body
 
 
