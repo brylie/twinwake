@@ -30,6 +30,9 @@ class SurveyPilot extends Pilot:
 			if e.job in Driver.Commission.JOBS:
 				var work_log := f.events.map(func(ev: Dictionary): return ev.id).filter(func(id: String): return id in ["kit","foundation","anchors","seams","built","delivery"])
 				check(work_log==["kit","foundation","anchors","seams","built","delivery"],"Assembly milestones in order")
+				var events := f.events.map(func(ev: Dictionary): return ev.id)
+				check(events.count("sinter")==2 and events.count("survey_pad")==1,"One survey and exactly two charges per ground project")
+				check(events.count("regolith")==int(e.job!="garden"),"Greenhouse uses stored soil without another cut")
 			return
 		var hiker := Driver.Hiker
 		act("deploy_rover",{},2)

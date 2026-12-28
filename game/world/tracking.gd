@@ -67,7 +67,8 @@ func open(o: Dictionary, in_orbit: bool, clock: float) -> void:
 		var known := site_index>=0
 		var point := Ground.site_at(site_index if known else 0)
 		stage = {"site":site_index,"chosen":-1,"modules":modules,"placed":-1.0,"job":"view",
-			"cores":o.cores,"sensors":o.sensors,"layout":o.layout,"project":"","stock":o.freight}
+			"cores":o.cores,"sensors":o.sensors,"layout":o.layout,"project":"","stock":o.freight,
+			"regolith":o.regolith}
 		focus_point = soil.ground.point(point+Vector2(0,-3.9 if "grid" in o and o.grid else -4.5),1.25 if known else 0.64)
 	reset()
 

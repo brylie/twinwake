@@ -61,6 +61,23 @@ func operations() -> void:
 	print("  Drove %.1f m with %s" % [e.rover.odometer,e.cargo])
 
 
+func earlier_delivery() -> void:
+	# Rebuild the previous on-disk shape on a copy of a completed mission.
+	var old := host.archive.read(Archive.FINISH)
+	var flight: Dictionary = old.vessel.expedition
+	flight.erase("regolith")
+	for key in ["scoop","depth","stopped_cut","hopper","unload"]: flight.rover.erase(key)
+	old.format = 8
+	var other := Archive.new(folder+"-old-foundation")
+	check(other.write(Archive.FINISH,old)=="","Prepare pre-collector recovery")
+	var restored := other.restore(Archive.FINISH)
+	check(not restored.is_empty(),"Import a format 8 surface return")
+	if restored.is_empty(): return
+	var migrated: Dictionary = restored.flight.s.expedition
+	check(migrated.regolith==Outpost.Soil.initial() and migrated.rover.hopper==0 and "grid" in migrated.modules,"Keep the installed grid with no retroactive resource credit")
+	check(other.read(Archive.FINISH).format==8,"Viewing earlier recovery preserves the file")
+
+
 func build_outpost() -> void:
 	for id: String in ["scout","platform","grid","habitat","crew","garden","sustain","sustain"]:
 		if failures: return
@@ -90,10 +107,17 @@ func build_outpost() -> void:
 				check(not Program.available("grid",reopened.records),"Construction also needs platform")
 			"platform":
 				check(not stored.platform.is_empty() and Program.available("grid",reopened.records),"Unlock field construction")
+			"grid":
+				check(stored.regolith=={"kg":60.0,"pads":["grid"]},"First load leaves sixty kilograms at the press")
+				earlier_delivery()
+			"habitat":
+				check(stored.regolith=={"kg":120.0,"pads":["grid","habitat"]},"Second load supplies a complete garden foundation")
 			"crew":
 				check(stored.crew and not stored.garden and stored.stock.food>0,"Sustain two residents")
+				check(stored.regolith.kg==120,"Residents leave the regolith stock untouched")
 				check(host.command(1,{"op":"shift","crop":"beans","revision":stored.revision})!="","Need a garden")
 			"garden":
+				check(stored.regolith=={"kg":0.0,"pads":["grid","habitat","garden"]},"Three pads from two trips to the cut")
 				act("shift",{"revision":stored.revision,"crop":"beans"})
 				check(host.outpost.days==4 and host.outpost.harvest>5.0,"First hydroponics result")
 				check(host.command(2,{"op":"shift","revision":host.outpost.revision,"crop":"idle"})!="","Only host advances program clock")

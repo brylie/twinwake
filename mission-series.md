@@ -305,10 +305,46 @@ to plan the site together. You can also do this on campus between flights.
 Choose one footprint, drag or use the arrows, turn it with **Q/E** and
 apply with **Enter**. Keep the southern approach and the stairs clear.
 
-Step out with **V**. Approach A or B and stand outside the footprint.
-Hold **F** to lay the foundation and lock its position. Divide the
-two anchors between the crew. Hold **F**, then release in the teal band
-to set the torque. The second anchor releases the hinged frame.
+### Make the footings from Oru soil
+
+The power plant, habitat and greenhouse each need 120 kg of regolith.
+The flight carries the machinery and electronics. The ledger in **B**
+shows soil at the press, material still in Trail and both rows of blocks.
+The field laboratory fits to the habitat and shares its support.
+
+One player can step out with **V**, approach A or B, stand clear of
+the footprint and hold **F** to survey and lock the plan. Meanwhile
+the other rider can drive and operate the collector. When both sit
+aboard, the engineer controls collection. Solo, do the two jobs in
+either order.
+
+* **Cut.** With the kit unloaded, slow down and press **R** to lower
+  the drums. Use the south lane. **S** reverses out when facing north.
+  Follow the steering cue if you arrived from another direction.
+  Compare how far Trail takes to stop as the hopper fills. The white
+  mark is what this foundation needs. A full hopper carries 180 kg.
+* **Transfer.** Raise the drums with **R** or wait for the full-load
+  stop. Aim for the teal circle with inward arrows. Follow the
+  **Space** cue to brake, then press **F** to unload. A short load
+  is fine. You can make another trip.
+* **Fire.** Walk to the two dies at Cargo. Hold **F** and release
+  in the teal band near 1050 °C. **Shift** with **F** cools the die.
+  Compare the heating time at Frost Hollow with Sunrise Shelf. Each
+  die screens out 12 kg of coarse rock and fuses the rest into six
+  8 kg blocks. A failed temperature check leaves the charge available.
+* **Lay.** Hold **F** to lift the stack. **5** points to its socket.
+  Hold **F** again to place the blocks. Release to pause. **G** sets
+  a stack down for someone else to pick up. Finish both rows.
+
+Two full loads cover three foundations. Return to Ardin safely after
+each flight to keep any spare soil for the next launch. Check Surface
+stores before choosing how much to mine on the next visit.
+
+### Fit the equipment from Ardin
+
+Divide the two anchors between the crew. Hold **F**, then release in
+the teal band to set the torque. The second anchor releases the deck
+sectors and hinged frame.
 
 Visit **Cargo**. The kit you delivered includes the frame, two cases of
 fittings and the parts stowed in the frame. Hold **F** to pick up A or B.

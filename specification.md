@@ -1,4 +1,4 @@
-# Twinwake 0.9.0
+# Twinwake 0.10.0
 
 ## Scope and assumptions
 
@@ -25,6 +25,7 @@ First tracks and Waystation core complete and no buildings on site.
 
 | Area | Playable result | Verification |
 | --- | --- | --- |
+| Local materials | After delivery, drive the bucket drums across loose terrain. Carry up to 180 kg, tip at the site, heat two 60 kg charges in the solar press, carry and lay twelve blocks. Reserve charges separately, retain incomplete rows and credit any surplus on recovery. Keep the imported frame, electronics and fittings necessary. | `tests/regolith.gd`, `tests/boots.gd`, `tests/expeditions.gd`, `tests/freight_pilot.gd`, `tests/surface_link.gd` |
 | Construction | Two players reserve different parts, snap or remove equipment, and resize tanks or a matched side pair. Mass and Δv change. A tank length edit leaves apparent width unchanged. | `tests/checks.gd`, `tests/hangar.gd`, `tests/views.gd` |
 | Scale | At one metre per local unit, two 1.94 m suited crew fit the pod, Lark and Trail. Four fit the rescue cabin. The helmet clears the habitat hatch, and packs clear the rover pallet through steering. | `tests/fit.gd`, `tests/rover.gd` |
 | Space centre | Enter Mission Control, Vehicle Assembly, Rover Lab, Research or Tracking. Practice preserves the current build and progress. | `tests/campus_views.gd`, `tests/lab.gd` |
@@ -46,6 +47,7 @@ First tracks and Waystation core complete and no buildings on site.
 | Crew docking | At reunion pick manual control or docking assist. Use the port camera, steer, brake and recover from an overspeed hold. Rejoin during translation, switch to assist in motion or lock six clamps as the engineer. | `tests/lark_views.gd`, `tests/freight_link.gd`, `tests/feedback.gd` |
 | Rover | Pilot drives and brakes. Engineer steers the scanner, compares sites, marks a beacon and operates cargo. Load changes acceleration, stopping distance and sag. Jump a rim and regain steering on contact. | `tests/rover.gd`, `tests/motion.gd`, `tests/field_views.gd`, `tests/rover_link.gd` |
 | On foot | Leave a stationary rover independently. Plant each boot, coast between footfalls and jump under Oru gravity. Reboard nearby. A lone rider drives and scans while the other seat can take a core or place a seismometer. Reconnect in place. | `tests/motion.gd`, `tests/moonwalk.gd`, `tests/surface_link.gd`, `tests/boots.gd` |
+| Local materials | After delivery, drive the bucket drums across loose terrain. Carry up to 180 kg, tip at the site, heat two 60 kg charges in the solar press, carry and lay twelve blocks. Reserve charges separately, retain incomplete rows and credit any surplus on recovery. Keep the imported frame, electronics and fittings necessary. | `tests/regolith.gd`, `tests/boots.gd`, `tests/expeditions.gd`, `tests/freight_pilot.gd`, `tests/surface_link.gd` |
 | Construction | Both seats can propose an offset and heading. Reject stale or obstructed plans. Level, torque, move and exchange two cases, fit six sets, finish both sides and commission. Weld a seam, crimp a lead, pressure test a seal or align optics. Keep partial installation progress. | `tests/program.gd`, `tests/moonwalk.gd`, `tests/surface_link.gd`, `tests/boots.gd` |
 | Rigid deployment | Keep the dimensions of each wall, window, support and equipment unit. Raise the roof with fixed scissor links, support every pressure panel on the lift, close the shell in two halves and check intermediate poses. | `tests/deployment.gd`, `tests/yard_views.gd`, `tests/boots.gd` |
 | Build lab | Start at a site with all three kits, restore a partial build from its own file and clear it explicitly without spending campaign resources. | `tests/moonwalk.gd`, `tests/boots.gd` |
@@ -59,7 +61,7 @@ First tracks and Waystation core complete and no buildings on site.
 | Exploration | Flight fills the window. Orbit and roll pass through the poles. Five shared stops reveal sunrise, reefs, aurora, daytime storms and local night flashes. Flash settings are local and acceleration suppresses lightning. | `tests/views.gd`, `tests/weather.gd`, `tests/observations.gd`, `tests/checks.gd` |
 | Outbound | Finite departure and capture burns yield bounded, engines-off orbits. Ardin requires periapsis altitude ≥ 8 km and apoapsis radius < 395 km. Oru requires ≥ 2 km and < 85 km respectively. | `tests/transfer_windows.gd`, `tests/design_flights.gd`, `tests/mission.gd` |
 | Return | Preview, arm and fly a finite escape burn. Release the pod, consume ablator and deploy the drogue and mains. Recovery requires mains and speed ≤ 12 m/s. | `tests/recovery.gd`, `tests/mission.gd`, `tests/design_flights.gd` |
-| Continuity | Host saves retain design revision, flight, readings, work and log. Design formats 1–5, flight formats 1–7 and program formats 1–4 upgrade. Survey and program survive rewinds. A returning guest gets a complete 1× refresh. Incompatible peers get an explanation. | `tests/archive.gd`, `tests/lark.gd`, `tests/hangar.gd`, `tests/teamwork.gd`, `tests/rover_link.gd`, `scripts/smoke` |
+| Continuity | Host saves retain design revision, flight, readings, work and log. Design formats 1–5, flight formats 1–8, program formats 1–5 and building format 1 upgrade. Survey and program survive rewinds. A returning guest gets a complete 1× refresh. Incompatible peers get an explanation. | `tests/archive.gd`, `tests/lark.gd`, `tests/hangar.gd`, `tests/teamwork.gd`, `tests/rover_link.gd`, `scripts/smoke` |
 | Distribution | Versioned desktop and source ZIPs can be built locally or via the Desktop builds workflow. The extracted Mac game can host a guest editing Lark XL and can join a shared construction exercise. | `scripts/export all`, `scripts/test-macos` |
 
 The end-to-end pass requires both processes to agree on the design, lunar

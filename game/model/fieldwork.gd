@@ -4,12 +4,15 @@ extends RefCounted
 ## Installations grow only as the host observes work at those locations.
 const Walk := preload("res://game/model/moonwalk.gd")
 const Rover := Walk.Rover
+const Soil := Rover.Soil
 const Plan := Walk.Plan
 const Ground := Walk.Ground
 const Assembly := Walk.Assembly
 const Objectives := preload("res://game/model/objectives.gd")
+const INSERT := 0.60
 const SECONDS := {"level":1.35,"driver":2.35,"welder":2.05,"core":1.95,"sensor":1.55,
-	"take":0.85,"mount":3.40,"crimp":2.83,"pressure":3.35,"align":2.96}
+	"take":0.85,"mount":3.40,"crimp":2.83,"pressure":3.35,"align":2.96,
+	"sinter":3.90,"lift":1.55,"lay":INSERT+Soil.BLOCKS*1.0}
 const FINISH := {"habitat":"welder","garden":"pressure","grid":"crimp","annex":"align"}
 const CASES := {"habitat":["Wall panels A","Wall panels B"],"garden":["Glass pack A","Glass pack B"],
 	"grid":["Array drive A","Drill feed B"],"annex":["Sample oven A","Optics kit B"]}
@@ -25,14 +28,15 @@ const FITTINGS := {
 # Simulated ferrule diameters, seal test pressures and sight offsets.
 # The two lamps and the centre of the release window all use the same
 # transfer functions as the live instruments.
-const TARGET := {"crimp":[13.0,10.2],"pressure":[49.0,43.0],"align":[0.0,0.0]}
-const ERROR := {"crimp":1.24,"pressure":3.0,"align":0.775}
-const UNITS := {"crimp":" mm","pressure":" kPa","align":"°"}
-const SCALE := {"crimp":Vector2(6.0,18.0),"pressure":Vector2(0.0,60.0),"align":Vector2(-6.0,6.0)}
+const TARGET := {"crimp":[13.0,10.2],"pressure":[49.0,43.0],"align":[0.0,0.0],"sinter":[1050.0,1050.0]}
+const ERROR := {"crimp":1.24,"pressure":3.0,"align":0.775,"sinter":85.0}
+const UNITS := {"crimp":" mm","pressure":" kPa","align":"°","sinter":" °C"}
+const SCALE := {"crimp":Vector2(6.0,18.0),"pressure":Vector2(0.0,60.0),"align":Vector2(-6.0,6.0),"sinter":Vector2(0.0,1370.0)}
 const ZERO := [-4.2,5.6]
-const REVERSE := ["pressure","align"]
+const REVERSE := ["pressure","align","sinter"]
 const SEALED := {"welder":"Seam sealed","crimp":"Connector crimped","pressure":"Seal holds","align":"Lens aligned"}
-const ACTION := {"level":"Place foundation","driver":"Tighten anchor","welder":"Weld seam",
+const ACTION := {"level":"Survey pad","driver":"Tighten anchor","welder":"Weld seam",
+	"sinter":"Fire six blocks","lift":"Lift blocks","lay":"Lay footings",
 	"core":"Take core","sensor":"Set seismometer","check":"Test equipment","take":"Pick up case",
 	"mount":"Install parts","crimp":"Crimp terminal","pressure":"Check seal","align":"Align optics"}
 const LOW := 1.06
@@ -62,6 +66,15 @@ static func upgrade(build: Dictionary) -> void:
 	# Builder saves from earlier games can already contain sealed joints.
 	build.merge({"courses":[STOPS if 0 in build.seams else 0,STOPS if 1 in build.seams else 0],
 		"feed":[0.0,0.0],"dropped":[{},{}]})
+
+
+static func block_feed(portion: float) -> float:
+	# Clamp the carrier before the bottom block can enter the rails.
+	return clampf((portion*SECONDS.lay-INSERT)/(SECONDS.lay-INSERT),0.0,1.0)
+
+
+static func laid_count(portion: float) -> int:
+	return floori(block_feed(portion)*Soil.BLOCKS+0.000001)
 
 
 static func carried(e: Dictionary, i: int) -> String:
@@ -94,6 +107,7 @@ static func set_down(e: Dictionary, who: String, blocks: Array) -> String:
 
 static func reading(tool: String, i: int, stroke: float) -> float:
 	match tool:
+		"sinter": return 20.0+1440.0*(1.0-exp(-stroke/1.82))
 		"crimp": return 18.0-4.0*stroke
 		"pressure": return 65.0*(1.0-exp(-stroke/1.76))
 		"align": return ZERO[i]-signf(ZERO[i])*2.5*stroke
@@ -102,6 +116,7 @@ static func reading(tool: String, i: int, stroke: float) -> float:
 
 static func travel(tool: String, i: int, value: float) -> float:
 	match tool:
+		"sinter": return -1.82*log(1.0-(value-20.0)/1440.0)
 		"crimp": return (18.0-value)/4.0
 		"pressure": return -1.76*log(1.0-value/65.0)
 		"align": return (ZERO[i]-value)*signf(ZERO[i])/2.5
@@ -142,8 +157,12 @@ static func matched(tool: String, i: int, stroke: float) -> bool:
 
 
 static func next(e: Dictionary, who: String, i: int) -> String:
-	if e.build.stage!="frame": return material(e)
+	if e.build.stage not in ["frame","pave"]: return material(e)
 	var taking: int = e.walkers.get(who,{}).get("bundle",-1)
+	if e.build.stage=="pave":
+		if taking>=0: return "lay" if taking==i else ""
+		if i in e.build.laid or carried(e,i)!="": return ""
+		return "lift" if i in e.build.fired else "sinter"
 	if taking>=0: return "mount" if taking==i else ""
 	if i in e.build.seams: return ""
 	if e.build.courses[i]==STOPS: return FINISH[e.project]
@@ -159,7 +178,7 @@ static func locked(e: Dictionary) -> Array:
 
 static func material(e: Dictionary) -> String:
 	if e.build.is_empty(): return ""
-	return {"plan":"level","anchor":"driver","frame":"welder","ready":"check"}[e.build.stage]
+	return {"plan":"level","pave":"sinter","anchor":"driver","frame":"welder","ready":"check"}[e.build.stage]
 
 
 static func fitting_name(e: Dictionary, i: int) -> String:
@@ -170,7 +189,7 @@ static func fitting_name(e: Dictionary, i: int) -> String:
 static func point(e: Dictionary, tool: String, i: int, stand: bool=false) -> Vector2:
 	if tool=="core": return Walk.rock(i)
 	if tool=="sensor": return Walk.sensor(i)
-	if tool=="take":
+	if tool in ["take","lift","sinter"]:
 		var dropped: Dictionary = e.build.dropped[i]
 		if not dropped.is_empty(): return Vector2(dropped.x,dropped.z)
 		var d := -1.0 if i==0 else 1.0
@@ -186,6 +205,7 @@ static func point(e: Dictionary, tool: String, i: int, stand: bool=false) -> Vec
 static func progress(e: Dictionary) -> Array:
 	if e.build.is_empty(): return []
 	match e.build.stage:
+		"pave": return e.build.laid
 		"anchor": return e.build.anchors
 		"frame": return e.build.seams
 	return []
@@ -197,6 +217,13 @@ static func reserved(e: Dictionary, who: String, tool: String, i: int) -> bool:
 		var other: Dictionary = e.walkers[k]
 		if other.tool==tool and (other.index==i or tool=="level"): return true
 	return false
+
+
+static func available_soil(e: Dictionary, i: int) -> float:
+	# Heat reserves the other die's charge until release. Use this same
+	# balance for trigger checks, suit guidance and both seats' ledgers.
+	var held := Soil.BATCH if reserved(e,"","sinter",1-i) else 0.0
+	return maxf(0.0,e.regolith.kg-held)
 
 
 static func targets(e: Dictionary, who: String) -> Array:
@@ -224,6 +251,9 @@ static func nearest(e: Dictionary, who: String, construction_only: bool=false) -
 		# Prefer a reachable target, then unfinished construction over
 		# optional geology when they are both further afield.
 		var score := d+(120.0 if e.phase=="build" and pair[0] in ["core","sensor"] and d>REACH else 0.0)
+		# A finished stack remains usable even with no loose material left.
+		# Guide the suit to it instead of the slightly nearer empty press.
+		if pair[0]=="sinter" and available_soil(e,pair[1])<Soil.BATCH: score += 60.0
 		if score>=distance: continue
 		distance = score
 		best = {"tool":pair[0],"index":pair[1],"point":p,"distance":d}
@@ -256,6 +286,10 @@ static func issue(e: Dictionary, who: String, tool: String, index: int) -> Strin
 		if tool=="level":
 			var room := footprint_clear(e)
 			if room!="": return room
+		if tool=="sinter":
+			var missing := Soil.BATCH-available_soil(e,index)
+			if missing>0:
+				return "Bring %.1f kg more regolith in Trail." % (ceilf(missing*10.0)/10.0)
 	var p := point(e,tool,index)
 	if p.distance_to(Walk.position(w))>REACH: return "Move closer to the marked point."
 	if tool=="sensor":
@@ -292,6 +326,7 @@ static func begin(e: Dictionary, who: String, cmd: Dictionary) -> String:
 	w.trigger = Rover.TIMEOUT
 	w.reverse = reverse
 	if tool=="mount": w.age = e.build.feed[index]*SECONDS.mount
+	if tool=="lay": w.age = e.build.feed[index]*SECONDS.lay
 	if tool=="welder": w.age = e.build.feed[index]*SECONDS.welder
 	return ""
 
@@ -311,7 +346,15 @@ static func release(s: Dictionary, events: Array, who: String, abort: bool) -> S
 	var e: Dictionary = s.expedition
 	if who not in e.walkers: return ""
 	var w: Dictionary = e.walkers[who]
-	if w.tool in TARGET and not abort and issue(e,who,w.tool,w.index)=="":
+	if w.tool=="sinter" and not abort and issue(e,who,w.tool,w.index)=="":
+		if matched(w.tool,w.index,w.age):
+			e.regolith.kg -= Soil.BATCH
+			e.build.fired.append(w.index)
+			e.build.fired_at[w.index] = s.time
+			Objectives.record(events,s,"sinter","60 kg screened and fired into six footing blocks")
+			Walk.report(w,"Six blocks fired")
+		else: Walk.report(w,"Missed band")
+	elif w.tool in TARGET and not abort and issue(e,who,w.tool,w.index)=="":
 		if matched(w.tool,w.index,w.age): finish(s,events,w)
 		else: Walk.report(w,"Missed band")
 	elif w.tool=="driver" and not abort and issue(e,who,"driver",w.index)=="":
@@ -352,12 +395,16 @@ static func step(s: Dictionary, events: Array, who: String, dt: float) -> void:
 	if w.tool in REVERSE:
 		# The regulator vents and the sight backs up at half speed.
 		# The stop at full travel lets a new player recover an overshoot.
-		w.age = clampf(w.age+dt*(-0.5 if w.reverse else 1.0),0,SECONDS[w.tool])
+		var rate := -0.5 if w.reverse else 1.0
+		if w.tool=="sinter" and not w.reverse:
+			# Same die temperature, longer exposure at a shaded site.
+			rate = Ground.SITES[e.site].sun/93.0
+		w.age = clampf(w.age+dt*rate,0,SECONDS[w.tool])
 		return
 	w.age += dt
 	# The feed screw holds its position on release, even if a different
 	# suit brings the case back or the original owner loses connection.
-	if w.tool in ["mount","welder"]: e.build.feed[w.index] = minf(1.0,w.age/SECONDS[w.tool])
+	if w.tool in ["mount","welder","lay"]: e.build.feed[w.index] = minf(1.0,w.age/SECONDS[w.tool])
 	if w.age+0.000001<SECONDS[w.tool]: return
 	match w.tool:
 		"core":
@@ -370,10 +417,27 @@ static func step(s: Dictionary, events: Array, who: String, dt: float) -> void:
 			Objectives.record(events,s,"sensor","Suit 0%s installed seismometer 0%d" % [who,w.index+1])
 			Walk.report(w,"Station online")
 		"level":
-			e.build.stage = "anchor"
+			e.build.stage = "pave"
+			e.build.laid = []
+			e.build.fired = []
+			e.build.fired_at = [-1.0,-1.0]
 			e.plan_revision += 1
-			Objectives.record(events,s,"foundation",Plan.NAMES[e.project]+" foundation levelled")
+			Objectives.record(events,s,"survey_pad",Plan.NAMES[e.project]+" footprint surveyed")
 			Walk.report(w,"Pad level")
+		"lift":
+			w.bundle = w.index
+			e.build.dropped[w.index] = {}
+			Walk.report(w,"Blocks lifted")
+		"lay":
+			e.build.feed[w.index] = 0.0
+			e.build.laid.append(w.index)
+			w.bundle = -1
+			if e.build.laid.size()==2:
+				e.regolith.pads.append(e.project)
+				e.build.stage = "anchor"
+				for key in ["fired","laid","fired_at"]: e.build.erase(key)
+				Objectives.record(events,s,"foundation",Plan.NAMES[e.project]+" on twelve Oru blocks")
+			Walk.report(w,"Footings set")
 		"driver":
 			Walk.report(w,"Too tight")
 		"take":
@@ -397,8 +461,10 @@ static func step(s: Dictionary, events: Array, who: String, dt: float) -> void:
 
 static func indices(values: Variant, last: int) -> bool:
 	if not values is Array or values.size()>last+1: return false
+	var bits := 0
 	for i: Variant in values:
-		if not Assembly.whole(i,0,last) or values.count(i)!=1: return false
+		if not Assembly.whole(i,0,last) or bits&(1<<int(i)): return false
+		bits |= 1<<int(i)
 	return true
 
 
@@ -414,35 +480,62 @@ static func valid(e: Dictionary) -> bool:
 	if not Assembly.whole(e.get("plan_revision"),0,2147483647): return false
 	if not e.get("build") is Dictionary or not e.get("project") in Plan.KINDS+["","annex"]: return false
 	if e.project=="annex" and ("trip" not in e or "habitat" not in e.modules): return false
-	if not Walk.valid(e): return false
+	if not Walk.valid(e,SECONDS): return false
 	var b: Dictionary = e.build
 	if e.phase!="build": return b.is_empty()
 	if not Assembly.number(b.get("raised_at",0.0),0,1e12): return false
 	if e.site<0 or e.project not in Plan.KINDS+["annex"] or e.project in e.modules: return false
-	if e.project=="annex" and b.get("stage")=="plan": return false
+	if e.project=="annex" and b.get("stage") in ["plan","pave"]: return false
 	if not indices(b.get("anchors"),1) or not indices(b.get("seams"),1): return false
-	if b.get("stage") not in ["plan","anchor","frame","ready"]: return false
+	if b.get("stage") not in ["plan","pave","anchor","frame","ready"]: return false
+	var paving: bool = b.stage=="pave"
+	if paving and (not indices(b.get("fired"),1) or not indices(b.get("laid"),1) or b.laid.size()==2): return false
+	# Snapshot and save validation run before normalization. Godot array
+	# membership distinguishes JSON floats from the integer side keys.
+	e = e.duplicate()
+	b = b.duplicate()
+	e.build = b
+	for name: String in ["anchors","seams","fired","laid"]:
+		if name in b and b[name] is Array and (paving or name in ["anchors","seams"]):
+			b[name] = Array(PackedInt32Array(b[name]))
+	if paving:
+		if not b.get("fired_at") is Array or b.fired_at.size()!=2: return false
+		for i in 2:
+			if i in b.laid and i not in b.fired: return false
+			if not Assembly.number(b.fired_at[i],-1,1e12): return false
+			if b.fired_at[i]>=0 and i not in b.fired: return false
+	elif "fired" in b or "laid" in b or "fired_at" in b: return false
 	if not b.get("courses") is Array or b.courses.size()!=2 or not b.get("dropped") is Array or b.dropped.size()!=2: return false
 	if not b.get("feed") is Array or b.feed.size()!=2: return false
 	for i in 2:
 		if not Assembly.whole(b.courses[i],0,STOPS): return false
 		if not Assembly.number(b.feed[i],0,1) or b.feed[i]>=1.0: return false
-		if b.feed[i]>0 and (b.stage!="frame" or i in b.seams): return false
+		if b.feed[i]>0:
+			if paving:
+				if i not in b.fired or i in b.laid: return false
+			elif b.stage!="frame" or i in b.seams: return false
 		if b.feed[i]>0 and b.courses[i]==STOPS and e.project!="habitat": return false
 		if b.courses[i] and b.stage not in ["frame","ready"]: return false
 		if i in b.seams and b.courses[i]!=STOPS: return false
 		var drop: Variant = b.dropped[i]
 		if not drop is Dictionary: return false
 		if not drop.is_empty():
-			if b.stage!="frame" or b.courses[i]==STOPS or carried(e,i)!="": return false
+			if paving:
+				if i not in b.fired or i in b.laid: return false
+			elif b.stage!="frame" or b.courses[i]==STOPS: return false
+			if carried(e,i)!="": return false
 			if not Assembly.number(drop.get("x"),-99,99) or not Assembly.number(drop.get("z"),-99,99): return false
 	for who: String in e.walkers:
 		var w: Dictionary = e.walkers[who]
-		if w.bundle>=0 and (b.stage!="frame" or b.courses[w.bundle]>=STOPS or carried(e,w.bundle)!=who): return false
+		if w.bundle>=0:
+			if paving:
+				if int(w.bundle) not in b.fired or int(w.bundle) in b.laid: return false
+			elif b.stage!="frame" or b.courses[w.bundle]>=STOPS: return false
+			if carried(e,w.bundle)!=who: return false
 		if w.tool not in ["","core","sensor"] and w.tool!=next(e,who,w.index): return false
-		if w.tool in ["mount","welder"] and absf(w.age/SECONDS[w.tool]-b.feed[w.index])>0.00001: return false
-		if w.tool!="" and w.age>SECONDS[w.tool]+0.00001: return false
+		if w.tool in ["mount","welder","lay"] and absf(w.age/SECONDS[w.tool]-b.feed[w.index])>0.00001: return false
 	match b.get("stage"):
+		"pave": return b.anchors.is_empty() and b.seams.is_empty()
 		"plan","anchor": return b.anchors.is_empty() and b.seams.is_empty() if b.stage=="plan" else b.anchors.size()<2 and b.seams.is_empty()
 		"frame": return b.anchors.size()==2 and b.seams.size()<2
 		"ready": return b.anchors.size()==2 and b.seams.size()==2

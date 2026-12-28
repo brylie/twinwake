@@ -165,7 +165,7 @@ func leg(ground: Ground, w: Dictionary, i: int, phase: float) -> void:
 
 
 func move_case(ground: Ground, w: Dictionary, e: Dictionary, phase: float) -> bool:
-	var take: bool = w.tool=="take"
+	var take: bool = w.tool in ["take","lift"]
 	pack_case.visible = w.bundle>=0 or take
 	if not pack_case.visible: return false
 	var i: int = w.index if take else w.bundle
@@ -175,14 +175,24 @@ func move_case(ground: Ground, w: Dictionary, e: Dictionary, phase: float) -> bo
 	var feed := 0.0
 	var fixture := held
 	if take:
-		travel = 1.0-smoothstep(0.18,0.91,w.age/Field.SECONDS.take)
-		fixture = transform.affine_inverse()*Case.at_supply(ground,e,i)
+		var start := 0.18
+		if w.tool=="lift" and e.build.dropped[i].is_empty():
+			var wait := maxf(0.0,e.build.fired_at[i]+0.92-(last_time-w.age))
+			start = clampf(wait/Field.SECONDS.lift,0.18,0.6)
+		travel = 1.0-smoothstep(start,0.95,w.age/Field.SECONDS[w.tool])
+		fixture = transform.affine_inverse()*Case.at_supply(ground,e,i,last_time)
+	elif w.tool=="lay":
+		travel = smoothstep(0.0,Field.INSERT,w.age)
+		var mouth := ground.point(Field.point(e,"lay",i),0.874)
+		var axis := Field.Plan.axis(e.layout,e.project,(-5 if i==0 else 5)*Field.Plan.TURN)
+		fixture = transform.affine_inverse()*Transform3D(Basis(Vector3.UP,atan2(axis.x,axis.y)),mouth)
 	elif w.tool=="mount":
 		feed = w.age/Field.SECONDS.mount
 		travel = smoothstep(0.0,0.21,feed)
 		if used<Case.Work.STOPS-1: travel -= smoothstep(0.78,1.0,feed)
 		fixture = transform.affine_inverse()*Case.at_feed(ground,e,i)
-	pack_case.show_pack(e.project,i,used,feed)
+	if e.build.stage=="pave": pack_case.show_blocks(i,e.build.feed[i])
+	else: pack_case.show_pack(e.project,i,used,feed)
 	pack_case.transform = held.interpolate_with(fixture,travel)
 	pack_case.position.y += 0.12*sin(PI*travel)
 	return travel<0.24
@@ -198,13 +208,14 @@ func arms_and_tool(ground: Ground, w: Dictionary, e: Dictionary, phase: float, d
 		var dist := goal.distance_to(Field.Walk.position(w))
 		var tip_y: float = {"core":0.26,"welder":0.535+0.61*w.age/Field.SECONDS.welder,
 			"driver":0.62-0.083*minf(1.0,w.age/Field.LOW),"level":0.06,
-			"take":0.61,"mount":0.94,"pressure":1.02,"crimp":0.88,"align":1.06}.get(w.tool,0.0)
+			"take":0.61,"mount":0.94,"sinter":0.861,"lift":0.991,"lay":0.874,
+			"pressure":1.02,"crimp":0.88,"align":1.06}.get(w.tool,0.0)
 		var socket_world := Seismometer.socket(ground,w) if w.tool=="sensor" else ground.point(goal,tip_y)
 		var depth := clampf(0.286+0.195*dist,0.40,0.569)
 		var at := Vector3(0,0.101 if w.tool=="welder" else -0.02,depth)
 		at.y += sin(w.age*28.0)*0.004
 		var point := basis.inverse()*(socket_world-position)
-		if w.tool=="take": point = pack_case.position
+		if w.tool in ["take","lift","lay"]: point = pack_case.position
 		var z := (point-at).normalized()
 		var up := Vector3.UP
 		if absf(z.dot(up))>0.94: up = Vector3.BACK
@@ -264,7 +275,7 @@ func update_surface(ground: Ground, w: Dictionary, e: Dictionary, time: float) -
 	air = sin(PI*flight_phase)
 	stride_blend = lerpf(stride_blend,1.0 if loping else 0.0,smooth)
 	gait = lerpf(gait,smoothstep(0.08,1.72,speed),smooth)
-	var fold := 0.51 if w.tool in ["welder","mount","crimp","pressure","align"] else 1.0
+	var fold := 0.51 if w.tool in ["welder","mount","crimp","pressure","align","sinter","lift","lay"] else 1.0
 	work_fold = lerpf(work_fold,0.0 if w.tool=="" else fold,smooth)
 	var phase := fmod(w.metres/STRIDE,1.0)*TAU
 	var index := floori(w.metres*2.0/STRIDE)

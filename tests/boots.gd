@@ -4,6 +4,7 @@ extends "res://tests/field_views.gd"
 const Hiker := Driver.Hiker
 const Walk := Hiker.Walk
 const Tools := Hiker.Tools
+const Materials := preload("res://game/ui/regolith_hud.gd")
 var holding_tool := false
 
 
@@ -83,7 +84,7 @@ func manual_work(tool: String, slot: int, frames: int) -> void:
 		scene.zoom = 1.48
 		await capture(name+"-close" if tool=="mount" else tool+"-close")
 		key(KEY_F2)
-	if tool!="driver": control_steps(maxi(13,ceili(10*Tools.SECONDS[tool])-frames+2))
+	if tool not in ["driver","sinter"]: control_steps(maxi(13,ceili(10*Tools.SECONDS[tool])-frames+2))
 	hold(KEY_F,false)
 	control_steps(1)
 	await draw_frames(3)
@@ -94,6 +95,7 @@ func finish_tools() -> void:
 	var host := game.link.authority
 	var e: Dictionary = f.s.expedition
 	var tool: String = Tools.FINISH[e.project]
+	check(Hiker.gather(host),"Collect remaining stock from Trail")
 	for job: Array in Hiker.steps(e):
 		var i: int = job[1]
 		check(Hiker.go(host,1,Tools.point(e,job[0],i,true)),"On site "+str(job))
@@ -122,6 +124,61 @@ func finish_tools() -> void:
 		control_steps(1)
 		check(w.result==Tools.SEALED[tool],"Release "+str(job)+" "+w.result)
 	check(e.build.stage=="ready" and host.command(1,{"op":"test_kit"})=="","Tool work completed")
+
+
+func excavate() -> void:
+	var host := game.link.authority
+	var e: Dictionary = f.s.expedition
+	var r: Dictionary = e.rover
+	check(Materials.drive_keys(r,Vector2.DOWN)=="S" and Materials.drive_keys({"yaw":PI},Vector2.DOWN)=="W","Approach the south cut from either heading")
+	check(Materials.drive_keys({"yaw":0.5},Vector2.DOWN)=="S + D" and Materials.drive_keys({"yaw":0.5},Vector2.UP)=="W + A","Reverse steering cue")
+	host.leave()
+	advance(0.25)
+	await capture("soil-guide")
+	key(KEY_R)
+	key_steps(KEY_S,44,false)
+	await capture("soil-cut",8)
+	check(r.scoop and r.hopper>15 and r.hopper<180,"Drum takes soil only after leaving the apron")
+	var rig = game.view.scene.operations.rover.collector
+	check(rig.visible and rig.powder.visible and rig.drums.size()==2,"Two exposed rotors and loaded hopper")
+	check(game.view.scene.operations.tracks.furrows>5,"Cuts under the drums")
+	hold(KEY_S,true)
+	control_steps(55)
+	hold(KEY_S,false)
+	control_steps(3)
+	await capture("soil-full")
+	check(not r.scoop and r.hopper==180 and r.speed==0,"Trip interlock with a full load")
+	var surface = game.view.scene.operations.site.terrain
+	var gate := Driver.Ground.site_at(e.site)
+	check(surface.get_shader_parameter("receiving")==Vector3(gate.x,gate.y,Tools.Soil.DROP),"Ground guide matches the unloading radius")
+	hold(KEY_W,true)
+	var warned := false
+	for i in 100:
+		control_steps(1)
+		var delta := Driver.Rover.position(r)-Driver.Ground.site_at(e.site)
+		if Materials.brake_now(r,delta):
+			warned = true
+			check(not Materials.brake_now(r,-delta),"No brake cue when leaving the worksite")
+			break
+	check(warned,"Brake cue before reaching the site with a loaded rover")
+	await capture("soil-brake")
+	hold(KEY_W,false)
+	key_steps(KEY_SPACE,34)
+	await capture("soil-stop")
+	check("field:tip_hopper" in game.view.regions,"Beacon transfer in range")
+	click("field:tip_hopper")
+	control_steps(14)
+	await capture("soil-unload")
+	check(r.unload>0 and rig.bin.rotation.x>0.83 and game.view.scene.operations.camp.press.hose.visible,"Tip bed and feed the site")
+	control_steps(17)
+	check(r.hopper==0 and e.regolith.kg==180,"Load transferred to stock once")
+	var camp = game.view.scene.operations.camp
+	await draw_frames(3)
+	check(camp.cargo_pad.visible and camp.bin_reading==180 and camp.bin_bars[2].visible and not camp.bin_bars[3].visible,"Three visible charges in the receiving bin")
+	host.join()
+	advance(0.2)
+	await capture("soil-ready")
+	check(surface.get_shader_parameter("receiving")==Vector3.ZERO,"Transfer guide clears after delivery")
 
 
 func exercise() -> void:
@@ -179,6 +236,8 @@ func exercise() -> void:
 	check(board.warning!="" and not game.view.regions.has("plan:apply"),"Cannot block unloading zone")
 	key(KEY_ESCAPE)
 	await draw_frames()
+	await excavate()
+	if failures: return
 	key(KEY_V)
 	advance(0.18)
 	await capture("out",6)
@@ -220,12 +279,35 @@ func exercise() -> void:
 	other_board.open(game.view,true)
 	await manual_work("level",0,10)
 	await capture("pad")
-	check(e.build.stage=="anchor","Finished levelling before testing the partner's drawing")
+	check(e.build.stage=="pave","Finished levelling before testing the partner's drawing")
 	check(other_board.revision!=other_board.rev(game.view),"Partner drawing becomes stale after levelling")
 	other_board.select(game.view,"grid")
 	other_board.select(game.view,"habitat")
 	other_board.move_to(Vector2(8,-2))
 	check("habitat" in other_board.locked and other_board.draft==e.layout,"Changing kits restores both plan and foundation locks")
+	for i in 2:
+		await manual_work("sinter",i,roundi(10*Tools.mark("sinter",i)*93.0/Driver.Ground.SITES[e.site].sun))
+		check(i in e.build.fired,"Fire one stack per side")
+		var camp = game.view.scene.operations.camp
+		var sled = camp.bundles[i]
+		var inside: float = sled.position.z
+		advance(0.54)
+		await capture("sled-"+str(i),4)
+		check(sled.visible and camp.press.shrouds[i].rotation.x < -1.49 and sled.position.z>inside+0.15,"Door swings clear and stack emerges")
+		advance(0.47)
+		await capture("blocks-"+str(i))
+		check(is_equal_approx(sled.position.z,Tools.point(e,"lift",i).y),"Block tray at handle position")
+		await manual_work("lift",i,7)
+		await capture("carrying-"+str(i),10)
+		await manual_work("lay",i,21)
+		await capture("footings-"+str(i))
+		if i==0:
+			key(KEY_B)
+			await capture("materials")
+			check(board.listing,"After surveying, the site board opens on the material ledger")
+			key(KEY_B)
+			await draw_frames()
+	check(e.build.stage=="anchor" and e.regolith.kg==60,"Twelve blocks down before anchoring")
 	await manual_work("driver",0,14)
 	check(e.build.anchors==[0],"Correct release pressure")
 	await manual_work("driver",1,14)

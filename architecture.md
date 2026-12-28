@@ -8,7 +8,7 @@ send intentions through `Session.command`. Only the host advances `Flight`.
 A client renders a snapshot, controls its own camera, and has no separate
 physics simulation to reconcile.
 
-`Link` uses protocol 9 on TCP 42821 for one guest on a trusted LAN. `Channel`
+`Link` uses protocol 10 on TCP 42821 for one guest on a trusted LAN. `Channel`
 frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
 partial reads and writes and times out silent peers after eight seconds.
 Idle seats send a heartbeat every second of wall time. Each poll checks
@@ -463,11 +463,64 @@ changes one footprint and names its expected revision. The host
 validates before and after rounding to 0.5 m and 15° increments.
 It reserves the southern access lane, outcrop, instrument and unloading
 pad, checks the rotated entrance and leaves room to stand at both
-joints. Edits cannot move a foundation after it has been levelled.
+joints. Surveying a footprint locks the layout for that one project.
+
+### Regolith and foundation blocks
+
+The independent digging drums take inspiration from [NASA's IPEx excavator](https://ntrs.nasa.gov/citations/20240008162).
+The reflector press draws on [ESA's experiments with concentrated sunlight and simulated lunar soil](https://www.esa.int/articles/printing-bricks-from-moondust-using-the-sun-s-heat).
+Dimensions, rates, temperature settings and yields here are game parameters.
+
+After a ground kit leaves the rack, `Regolith` makes the empty rover
+available for collection. The engineer operates the attachment while the
+pilot drives. A lone rider has both functions. Each side of the press
+can run independently, so the second suit can survey, fire or lay blocks
+while the driver makes another trip.
+
+The host and renderer use the same sprung deck transform and 398 mm
+fork. A depth follower samples the ground under the moving axle. Each
+drum earns up to 9 kg per metre of actual travel, depending on tooth
+penetration. This requires ground contact at both ends of the step and
+clearance from the apron, geology sites, buildings and landing area.
+There is a 2.15 m/s crawl setting. At capacity the drums lift, the brake
+applies and a held throttle cannot run away. The 180 kg hopper adds
+to mass, suspension load and stopping distance. Visual tracks persist
+locally. A later pass may take another shallow cut from the same lane.
+
+The return guide uses the same 3.65 m radius as the transfer gate.
+The steering cue reverses with the direction of travel. The braking
+cue accounts for slope, rover mass, approach speed and reaction time.
+Parking inside the gate enables a 2.65 s transfer. The host
+credits site stock only when the bed comes down. A disconnected peer
+cannot duplicate a pending load. The site accepts at most the material
+still useful to the three projects, accounting for charges already fired.
+The rover and the pallet already include the collector and solar press
+in their respective mass budgets. Flight masses are unchanged. A sealed
+bin stays at the press site while it holds surplus. Fuel and stores use
+separate mounts on the power plant, clear of the press and solar wings.
+
+Each trigger reserves 60 kg until release, cancellation or loss of
+contact. The local sunlight rating sets the heating rate. A release
+within 85 °C of 1050 °C commits six 8 kg blocks. The sieve rejects
+12 kg. A miss or timeout returns the entire charge to availability.
+Firing has no dependency on the power plant. The field lab attaches
+to an existing habitat and uses its pad.
+
+One carrier per side feeds a clamped chute after 0.6 s, then places one
+block per second. A physical block appears on the rail as the bottom
+block leaves the carrier. Each row, including a partial feed, travels
+in the host snapshot. The carrier may change hands. The two anchor
+sockets become available after both halves seat, then the imported
+floor panels fan out from two stacks. Only flight recovery commits
+surplus material and completed pads to the program. The manifest
+preview computes minimum collection from scheduled ground deliveries
+and existing stock. Its estimate never credits speculative surplus.
+
+### Frame and instrument work
 
 `Fieldwork` verifies a stationary suit within 1.87 m of each point.
 Each seat can hold one tool. Independent anchors and seams can progress
-together. The foundation locks after 1.35 s of surveying the ground.
+together. The footprint survey takes 1.35 s.
 Anchor drivers need release between 1.06 and 1.96 s. Each kit supplies
 two physical cases with three fitting sets apiece. A case belongs at
 the pallet, at a recorded drop point or in one suit's hands. The next
@@ -679,7 +732,7 @@ and event history. Only clear 1× coasts qualify. The lunar and splashdown
 records are automatic. Restores start at 1× with the host piloting and no
 locks, votes, observation stops or suits outside. Version 1 upgrades add
 equipment and recompute burn duration for changed dry mass. Unsafe old plans
-are cleared with an event asking for a new plan. Format 8 imports versions
+are cleared with an event asking for a new plan. Format 9 imports versions
 1 and 2 as free flight with default program, work and payload state. It
 updates the collar clearance of version 3 landers. A rescue with two
 passengers already aboard keeps its earlier 160 kg allowance through
@@ -693,16 +746,20 @@ lander from its tank mount to the nose. Existing saves start with the
 fairing already released, preserving mass, fuel, trajectory and burn
 times. Version 7 saves keep the separate lander stage and departure
 trajectory. Version 8 adds station inventories and the optional cold
-transfer. Older flight records get empty lockers and no new hardware.
+transfer. Version 9 adds measured regolith, local pads and collector
+state. Earlier expeditions keep installed supports and begin with no
+loose material.
 
 New saves retain the assignment, repair progress, expedition, lander
 epoch and rendezvous when present. `ardin.json` and `program.json`
-are separate host files. Program format 5 imports version 1 records
+are separate host files. Program format 6 imports version 1 records
 with a fresh outpost and version 2 with the prior site, buildings,
 harvests and stores. Version 3 keeps the custom layout and science.
 These versions start with empty freight inventories. Version 4 keeps
 its existing habitat, pallets and sample ledger. It starts without the
-truss, pier, cold storage or ferry credits. Rewinding a flight preserves coverage, qualifications
+truss, pier, cold storage or ferry credits. Version 5 keeps the complete
+freight ledger. All previous programs start with no regolith credit.
+Rewinding a flight preserves coverage, qualifications
 and committed deliveries. Invalid charts or ledgers are left on disk and
 the affected progress stays in memory with a warning.
 
@@ -710,8 +767,10 @@ the affected progress stays in memory with a warning.
 `building-lab.json` holds one separate lab. `BuildRecord` captures the
 site, plan, installed modules, completed anchors, fitting counts,
 partial feed, dropped cases, completed joints, cores and sensors.
+Format 2 also preserves the hopper, loose stock, fired charges, laid
+rows and the identities of local pads. An interrupted tip resumes with
+the load in the hopper. A moving cut checkpoints at 5 kg intervals.
 Older format 1 seams imply all three fittings on the corresponding side.
 A restart returns the crew to Trail and carried cases to the pallet.
-Partially completed
-instrument tests resume at the sealed frame. Changes are written only
+Partial instrument tests resume at the sealed frame. Changes are written only
 when the captured record differs. An unreadable file stays untouched.

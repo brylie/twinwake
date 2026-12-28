@@ -14,7 +14,7 @@ const Expedition := preload("res://game/model/expedition.gd")
 const SLIDE := preload("res://game/model/rendezvous.gd").SIDE
 const SYSTEMS := ["course","queue","trial","deploy","auto_chutes","plan","deorbit","rendezvous",
 	"meet_harbor","meet_kite","meet_waystation","dock","gear","sample_rock","plot_join","beam"]+Expedition.ENGINEER+Payload.ACTIONS+SLIDE
-const FORMAT := 5
+const FORMAT := 6
 const TRIAL_LIMIT := 60
 const SUBORBITAL := ["hop", "edge", "arc"]
 const STATION := ["station", "supply", "rescue"]
@@ -125,9 +125,9 @@ const FLIGHTS := {
 		"parts":["chute","shield","radio","solar","bay"], "steps":["lunar_orbit","link","bay_open","platform","signal","return_burn","safe"]},
 	"grid":{
 		"name":"Power and ice", "needs":["scout","platform"], "award":"Water and power",
-		"goal":"Use Waystation to find the beacon, then drive a folded array and drill to the site.",
-		"why":"Traction is limited in low gravity. A heavy load takes more time to stop under the same brake force.",
-		"crew":"Unpack the drive and drill. Crimp each connector to size. The pilot sets the array tilt and the engineer lowers the drill.",
+		"goal":"Deliver the array and drill. Turn local regolith into a foundation for the first power plant.",
+		"why":"Sunlight fuses grains of soil into blocks. Making heavy footings on Oru leaves launch mass for electronics and tools.",
+		"crew":"One drives the collector while the other surveys. Fire six blocks each, lay both halves, then fit the drill and array.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"habitat":{
 		"name":"Room to breathe", "needs":["grid"], "award":"Pressure habitat",
@@ -494,8 +494,13 @@ static func cue(key: String, e: Dictionary) -> Array:
 			return ["Mount the lab   %d / 2" % e.build.anchors.size(),"Leave Trail with V. Use F at the two habitat sockets. Release in the teal band."]
 	if key!="delivery" or e.get("project","")=="": return STEPS[key]
 	if e.phase=="build":
+		if Expedition.Soil.need(e)>0:
+			if e.rover.hopper>=Expedition.Soil.need(e):
+				return ["Deliver regolith","Park within 3.65 m of the beacon. Press F to tip the load into the site bin."]
+			return ["Collect regolith","R lowers the drums. Follow the south lane with W or S. A partner can survey the pad at A or B."]
 		match e.build.stage:
-			"plan": return ["Place a foundation","B moves the footprint. Step out with V. Level the pad at A or B with F."]
+			"plan": return ["Survey the footprint","B moves the footprint. Step out with V. Level the pad at A or B with F."]
+			"pave": return ["Lay both halves","Fire six blocks per press at Cargo. Release F in the teal band. Carry each stack to its mark."]
 			"anchor": return ["Tighten anchors   %d / 2" % e.build.anchors.size(),"Release F in the teal band. Too little torque lets the joint slip."]
 			"frame":
 				var finish: String = Expedition.Tools.FINISH[e.project]

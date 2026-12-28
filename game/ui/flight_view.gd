@@ -234,8 +234,10 @@ func render_snapshot() -> Dictionary:
 		var r: Dictionary = s.expedition.rover.duplicate()
 		var old: Dictionary = previous.expedition.rover
 		if FieldHUD.Rover.position(r).distance_to(FieldHUD.Rover.position(old))<3:
-			for k: String in ["x","z","h","pitch","roll","spring","steer"]:
+			for k: String in ["x","z","h","pitch","roll","spring","steer","depth"]:
 				r[k] = lerpf(old[k],r[k],t)
+			if old.unload>0 and r.unload>0: r.unload = lerpf(old.unload,r.unload,t)
+			if old.hopper<r.hopper: r.hopper = lerpf(old.hopper,r.hopper,t)
 			for k: String in ["yaw","spin","angle"]: r[k] = lerp_angle(old[k],r[k],t)
 			shown.expedition.rover = r
 	draw_state.vessel = shown
