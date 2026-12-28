@@ -2,6 +2,7 @@
 extends SceneTree
 const Pilot := preload("res://tests/expeditions.gd")
 const FreightPilot := preload("res://tests/freight_pilot.gd")
+const FreightPlan := preload("res://game/model/freight_plan.gd")
 
 
 class SurveyPilot extends Pilot:
@@ -57,7 +58,8 @@ func _initialize() -> void:
 	var pilot := SurveyPilot.new()
 	pilot.certify()
 	if not pilot.failures:
-		# The relay and orbital habitat can come before the first rover.
+		# Finish the terminal before surveying. The other branch below
+		# flies the rover first and combines loads on a heavy rocket.
 		var before := Pilot.new()
 		var branch := Pilot.Archive.new(before.folder)
 		pilot.check(branch.write(Pilot.Archive.PROGRAM,pilot.host.archive.read(Pilot.Archive.PROGRAM))=="","Fork after first Oru landing")
@@ -65,20 +67,29 @@ func _initialize() -> void:
 		if not before.failures:
 			before.satellite_flight("platform")
 			before.come_home("platform")
-		pilot.count += before.count
-		pilot.failures += before.failures
-		if not pilot.failures:
+		if not pilot.failures and not before.failures:
 			var supply := FreightPilot.new()
 			supply.folder = before.folder
-			var p := FreightPilot.Cargo.plan("loft")
-			p.slots[0].route = "store"
-			supply.fly("depot",p)
-			if not supply.failures:
+			for id: String in ["depot","truss","pier"]:
 				var live := Pilot.Session.new(before.folder)
-				supply.check(live.outpost.site<0 and live.outpost.freight.depot,"Install loft before site survey")
-				supply.check(not Pilot.Program.available("heavy",live.records),"XL still needs the site survey")
+				var desk := FreightPlan.new()
+				desk.start(live.snapshot(),id)
+				supply.check(desk.project==id and desk.stack=="standard" and not FreightPilot.Cargo.wide(desk.plan),"single rack for "+id)
+				supply.check(live.outpost.site<0 and not Pilot.Program.available("heavy",live.records),"no survey or XL yet")
+				supply.fly(id,desk.plan,desk.stack)
+				if supply.failures: break
+				supply.check(id in supply.host.records and not Pilot.Program.available("ferry",supply.host.records),"only the orbital branch advances")
 			pilot.count += supply.count
 			pilot.failures += supply.failures
+		if not pilot.failures and not before.failures:
+			before.reach_oru("scout")
+			if not before.failures: before.landing(before.operations)
+			if not before.failures: before.come_home("scout")
+			var joined := Pilot.Session.new(before.folder)
+			before.check(joined.outpost.freight.pier and Pilot.Program.available("ferry",joined.records),"survey joins the station route")
+			before.check("heavy" not in joined.records and "courier" not in joined.records,"no credit for heavy lift or lab deliveries")
+		pilot.count += before.count
+		pilot.failures += before.failures
 	if not pilot.failures: pilot.build_outpost()
 	if not pilot.failures:
 		var done := Pilot.Session.new(pilot.folder)
