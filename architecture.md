@@ -13,8 +13,11 @@ frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
 partial reads and writes and times out silent peers after eight seconds.
 Idle seats send a heartbeat every second of wall time. Each poll checks
 for queued messages before the timeout, so slow frames can catch up.
-The host sends full snapshots on changes and at 20 Hz in flight. JSON uses
-full precision. Integer identifiers are restored on receipt. Display motion
+The host sends full snapshots on changes and at 20 Hz in flight. If a
+write stalls while a guest builds a scene, the current frame finishes
+first. The next writable poll sends the latest snapshot. Controls,
+notices and heartbeats keep their normal order. JSON uses full precision.
+Integer identifiers are restored on receipt. Display motion
 between successive snapshots uses a short interpolation, or an analytical
 coast for accelerated time. The display never feeds the simulation.
 

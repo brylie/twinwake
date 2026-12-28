@@ -114,10 +114,16 @@ func apply(player: int, cmd: Dictionary) -> void:
 
 func sync() -> void:
 	state = authority.snapshot()
+	snapshot_age = 0.0
+	# Finish the current TCP frame before writing another full snapshot.
+	# The local seat still sees every edit. A slow guest gets the newest
+	# state on the first writable poll, even after returning to the hangar.
+	if agreed and not channel.pending.is_empty():
+		dirty = true
+		return
 	if agreed:
 		channel.send({"type": "state", "body": state})
 	dirty = false
-	snapshot_age = 0.0
 
 
 func tick(delta: float) -> void:

@@ -150,10 +150,46 @@ func traverse() -> void:
 	check(guest.state.records.is_empty() and guest.state.outpost==Link.Session.Outpost.initial(),"No career credit for training")
 
 
+func slow_guest() -> void:
+	# Reproduce the sender's pending write during a slow first terrain
+	# frame. Keep the stream live and hold back writes until the next poll.
+	if host.state.pilot==2:
+		guest.send({"op":"pass"})
+		exchange()
+	host.send({"op":"rover_lab"})
+	exchange()
+	if not guest.agreed:
+		check(false,"Enter lab before slow frame")
+		return
+	var wire := host.channel
+	wire.connected = false
+	for tick in range(60):
+		host.send({"op":"drive_rover","gas":1,"turn":0,"brake":false})
+		host.authority.advance(0.05)
+	host.send({"op":"drive_rover","gas":0,"turn":0,"brake":true})
+	var metres: float = field(host).rover.odometer
+	print("Blocked writes for 3 s · drove %.2f m · %d bytes queued" % [metres,wire.pending.size()])
+	check(metres>4 and field(guest).rover.odometer==0,"Local driver keeps moving while guest is loading")
+	check(wire.error=="" and wire.pending.size()>0 and wire.pending.size()<=Link.Channel.LIMIT,
+		"Keep only the in-flight write during a stall · %d bytes · %s" % [wire.pending.size(),wire.error])
+	if wire.error!="": return
+	# No further simulation step is needed to receive the latest brake.
+	exchange(12,0)
+	check(guest.agreed and field(guest).rover.brake and is_equal_approx(field(guest).rover.odometer,metres),
+		"Newest position and brake arrive after a stall")
+	wire.connected = false
+	host.sync()
+	host.send({"op":"hangar"})
+	exchange(12,0)
+	check(guest.agreed and guest.state.phase=="hangar" and wire.pending.is_empty() and not host.dirty,
+		"A phase transition reaches the guest even after the flight clock stops")
+
+
 func _initialize() -> void:
 	var dir := OS.get_temp_dir().path_join("twinwake-rover-%d"%OS.get_process_id())
 	if host.host(0,"127.0.0.1",dir):
 		traverse()
+		if not failures: slow_guest()
 	else:
 		check(false,host.notice)
 	guest.stop()
