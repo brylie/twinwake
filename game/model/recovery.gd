@@ -26,7 +26,7 @@ static func mass(s: Dictionary) -> float:
 	var kg: float = Assembly.FIXED.command[2]
 	if "ops" in s and s.ops.get("remote",false): kg -= Assembly.Size.CREW_PAIR
 	if "ops" in s and "cabin" in s.ops.kits:
-		kg += Assembly.KIT_MASS.cabin + s.ops.passengers*Payload.PASSENGER_KG
+		kg += Assembly.KIT_MASS.cabin + Payload.passenger_mass(s.ops)
 	if rec.chutes:
 		kg += Assembly.KIT_MASS.chute
 	if rec.shield:

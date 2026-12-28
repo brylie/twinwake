@@ -175,7 +175,7 @@ func second_release(directory: String) -> void:
 
 
 func third_release(directory: String) -> void:
-	# Both files came from the built-in pilot flying commit c8e2223.
+	# All three files came from the built-in pilot flying commit c8e2223.
 	var old := Archive.new(directory)
 	var program: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/program-v1.json"))
 	var vessel: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/lander-v3.json"))
@@ -205,3 +205,30 @@ func third_release(directory: String) -> void:
 	check(f.s.lander.is_empty() and Orbit.stable(f.s),"Restore the return ship")
 	host.store_program()
 	check(old.read(Archive.PROGRAM).format==Session.Program.FORMAT and Session.new(directory).records==program.records,"Save upgraded program")
+	rescue_return(directory)
+
+
+func rescue_return(directory: String) -> void:
+	var before: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/rescue-v3.json"))
+	var host := Session.new(directory)
+	check(host.archive.write(Archive.COAST,before)=="","0.3.0 rescue checkpoint")
+	act(host,"resume")
+	if host.flight==null: return
+	var s: Dictionary = host.flight.s
+	check(s.training.id=="rescue" and s.ops.passengers==2 and Flight.Payload.passenger_mass(s.ops)==160,"Preserve the two earlier rescue masses")
+	check(s.plan.armed and is_equal_approx(s.plan.duration,before.vessel.plan.duration),"Preserve the armed return burn")
+	act(host,"save")
+	host = Session.new(directory)
+	act(host,"resume")
+	if host.flight==null: return
+	var f := host.flight
+	check(Flight.Recovery.mass(f.s)==790,"Legacy mass persists after saving again")
+	check(host.command(1,{"op":"warp","rate":200})=="","Coast to retrofire")
+	host.advance(10.0)
+	check(absf(Orbit.metrics(f.s).pe-before.vessel.plan.pe)<8.0,"Mass matches the entry prediction")
+	for i in range(2200):
+		if f.s.impacted or f.s.recovery.phase=="splash": break
+		if Flight.Recovery.can_release(f.s): act(host,"release_pod")
+		if Flight.Recovery.can_deploy(f.s) and not f.s.recovery.auto: act(host,"deploy")
+		host.advance(0.25)
+	check(Flight.Program.passed(f.s,f.events) and f.s.recovery.speed<=Flight.Recovery.IMPACT_LIMIT,"Recover the 0.3.0 rescue crew")

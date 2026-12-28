@@ -7,7 +7,8 @@ const Orbit := preload("res://game/model/orbit.gd")
 const Objectives := preload("res://game/model/objectives.gd")
 const Solar := preload("res://game/model/solar.gd")
 const Maintenance := preload("res://game/model/maintenance.gd")
-const PASSENGER_KG := 80.0
+const PASSENGER_KG := Assembly.Size.CREW_KG+Assembly.Size.SUIT_KG
+const EARLIER_KG := 80.0
 const DOOR_TIME := 1.75
 const WING_TIME := 2.4
 const Arm := preload("res://game/model/manipulator.gd")
@@ -32,8 +33,13 @@ static func initial(d: Dictionary) -> Dictionary:
 		"pace":0,"coupled_at":-1.0,"recheck":""}
 
 
+static func passenger_mass(o: Dictionary) -> float:
+	# A version 3 crew already aboard must keep its planned burn mass.
+	return o.get("passenger_kg",PASSENGER_KG)*o.passengers
+
+
 static func mass_change(o: Dictionary) -> float:
-	var difference: float = PASSENGER_KG*o.passengers
+	var difference := passenger_mass(o)
 	if o.delivered or not o.deployed.is_empty():
 		difference -= Assembly.LOAD_MASS[o.cargo]
 	if o.lander_gone:
@@ -181,6 +187,7 @@ static func valid(o: Variant, time: float, d: Dictionary) -> bool:
 			return false
 	if not Assembly.whole(o.get("passengers"),0,2) or (o.passengers != 0 and ("cabin" not in o.kits or o.passengers!=2)):
 		return false
+	if "passenger_kg" in o and (o.passengers!=2 or o.passenger_kg!=EARLIER_KG): return false
 	if not Assembly.number(o.get("gap"),0,200) or not Assembly.number(o.get("closing"),-4,4):
 		return false
 	if not o.get("centering") is bool or o.get("recheck") not in ["","fast","aim"]:

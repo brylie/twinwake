@@ -1,0 +1,419 @@
+{
+  "format": 3,
+  "design": {
+    "version": 3,
+    "revision": 3,
+    "next_id": 28,
+    "parts": [
+      {
+        "id": 14,
+        "kind": "nose"
+      },
+      {
+        "id": 15,
+        "kind": "command"
+      },
+      {
+        "id": 16,
+        "kind": "tank",
+        "length": 2.4,
+        "diameter": 1.6
+      },
+      {
+        "id": 17,
+        "kind": "engine"
+      },
+      {
+        "id": 18,
+        "kind": "decoupler"
+      },
+      {
+        "id": 19,
+        "kind": "tank",
+        "length": 3.8,
+        "diameter": 2.0
+      },
+      {
+        "id": 20,
+        "kind": "engine"
+      }
+    ],
+    "kits": [
+      {
+        "id": 21,
+        "kind": "radial",
+        "length": 3.2,
+        "diameter": 1.2
+      },
+      {
+        "id": 22,
+        "kind": "chute"
+      },
+      {
+        "id": 23,
+        "kind": "shield"
+      },
+      {
+        "id": 24,
+        "kind": "radio"
+      },
+      {
+        "id": 25,
+        "kind": "solar"
+      },
+      {
+        "id": 26,
+        "kind": "port"
+      },
+      {
+        "id": 27,
+        "kind": "cabin"
+      }
+    ],
+    "connections": [
+      {
+        "bottom_of": 14,
+        "top_of": 15
+      },
+      {
+        "bottom_of": 15,
+        "top_of": 16
+      },
+      {
+        "bottom_of": 16,
+        "top_of": 17
+      },
+      {
+        "bottom_of": 17,
+        "top_of": 18
+      },
+      {
+        "bottom_of": 18,
+        "top_of": 19
+      },
+      {
+        "bottom_of": 19,
+        "top_of": 20
+      },
+      {
+        "mount": 19,
+        "part": 21,
+        "socket": "port"
+      },
+      {
+        "mount": 19,
+        "part": 21,
+        "socket": "starboard"
+      },
+      {
+        "mount": 15,
+        "part": 22,
+        "socket": "chute"
+      },
+      {
+        "mount": 15,
+        "part": 23,
+        "socket": "shield"
+      },
+      {
+        "mount": 16,
+        "part": 24,
+        "socket": "radio"
+      },
+      {
+        "mount": 16,
+        "part": 25,
+        "socket": "solar"
+      },
+      {
+        "mount": 15,
+        "part": 26,
+        "socket": "port"
+      },
+      {
+        "mount": 15,
+        "part": 27,
+        "socket": "cabin"
+      }
+    ]
+  },
+  "vessel": {
+    "time": 1923.3214878626272,
+    "body": "Ardin",
+    "x": -107688.9395214108,
+    "y": -43117.14903661368,
+    "z": 0.0,
+    "vx": 218.2625507647188,
+    "vy": -545.122373558315,
+    "vz": 0.0,
+    "stage": 2,
+    "fuel": [
+      0.0,
+      0.0,
+      2348.9656694377577
+    ],
+    "throttle": 0.0,
+    "pitch": -7.045519741302776e-17,
+    "heading": 3.141592653589793,
+    "mode": "manual",
+    "guided": true,
+    "course": 0,
+    "ascent": "complete",
+    "insert_at": 115.39614848167334,
+    "release_at": 2.8,
+    "release_power": 0.20157599890052041,
+    "rcs": {
+      "mode": "burn",
+      "pitch": -7.045519741302776e-17,
+      "heading": 3.141592653589793,
+      "pitch_rate": 0.0,
+      "heading_rate": 0.0,
+      "jet_pitch": 0.0,
+      "jet_heading": 0.0
+    },
+    "recovery": {
+      "phase": "stowed",
+      "chutes": true,
+      "shield": true,
+      "ablator": 36.0,
+      "heat": 0.0,
+      "peak": 0.0,
+      "released": -1.0,
+      "drogue": -1.0,
+      "mains": -1.0,
+      "speed": 0.0,
+      "auto": true
+    },
+    "science": {},
+    "revision": 3,
+    "beam": 0,
+    "panel": "loose",
+    "cool_until": 130.9999999999948,
+    "impacted": false,
+    "plan": {
+      "kind": "deorbit",
+      "start": 1945.6050432368513,
+      "dv": 25.212573445600583,
+      "duration": 0.43288925156196245,
+      "pitch": -7.045519741302776e-17,
+      "heading": 3.141592653589793,
+      "armed": true,
+      "departure": {
+        "x": -102033.03141113596,
+        "y": -55183.54536957013,
+        "z": 6.665978917817624e-16,
+        "vx": 267.40231123542867,
+        "vy": -494.2874512172054,
+        "vz": 3.087647189817013e-15,
+        "time": 1946.037932488413,
+        "body": "Ardin"
+      },
+      "pe": -1999.99801996295
+    },
+    "training": {
+      "id": "rescue",
+      "peak": 16004.000000000015,
+      "range": 276075.35197591584,
+      "turn": false,
+      "insert": false,
+      "trial": 0
+    },
+    "ops": {
+      "kits": [
+        "radio",
+        "solar",
+        "port",
+        "cabin"
+      ],
+      "cargo": "empty",
+      "power": true,
+      "link": true,
+      "open": false,
+      "deployed": {},
+      "signal": false,
+      "packet": {},
+      "wing_at": 131.9999999999972,
+      "door_at": -1.0,
+      "arm_at": -1.0,
+      "operation": "",
+      "delivered": false,
+      "passengers": 2,
+      "target": "harbor",
+      "state": "",
+      "gap": 77.99927044538444,
+      "closing": 0.0,
+      "lander_gone": false,
+      "level": 0.0,
+      "slide": 0.0,
+      "demand": 0.0,
+      "centering": false,
+      "translation": 0.0,
+      "cross": 0.0,
+      "drift": 0.0,
+      "lateral": 0.0,
+      "jet_side": 0.0,
+      "jet_ahead": 0.0,
+      "pace": 0,
+      "coupled_at": -1.0,
+      "recheck": ""
+    },
+    "lander": {},
+    "work": {
+      "begun": false,
+      "kind": "panel",
+      "operator": 1,
+      "target": 0.65,
+      "depth": 0.0,
+      "reserve": false,
+      "surveyed": false,
+      "position": 0.0,
+      "lift": 0.0,
+      "vx": 0.0,
+      "vy": 0.0,
+      "drive_x": 0.0,
+      "drive_y": 0.0,
+      "pulse": 0.0,
+      "braced": false,
+      "fitted": false,
+      "stroke": 0.0,
+      "credit": 0.17,
+      "fastened": false,
+      "packed": false,
+      "plug_x": 0.13500000536441803,
+      "plug_y": -0.21899999678134918,
+      "routed": false,
+      "bearing": 0.0,
+      "aim": 0.0,
+      "tilt": 0.0,
+      "tested": false
+    }
+  },
+  "events": [
+    {
+      "id": "launch",
+      "title": "Launch from Ardin",
+      "time": 0.0,
+      "revision": 3
+    },
+    {
+      "id": "liftoff",
+      "title": "Clamps released",
+      "time": 2.8,
+      "revision": 3
+    },
+    {
+      "id": "ascent",
+      "title": "Turning east",
+      "time": 11.566666666666825,
+      "revision": 3
+    },
+    {
+      "id": "stage",
+      "title": "Side boosters released",
+      "time": 18.65600540196333,
+      "revision": 3
+    },
+    {
+      "id": "ascent",
+      "title": "Coasting to apoapsis",
+      "time": 26.533333333333115,
+      "revision": 3
+    },
+    {
+      "id": "panel",
+      "title": "Panel rattled loose during ascent",
+      "time": 44.733333333332084,
+      "revision": 3
+    },
+    {
+      "id": "ascent",
+      "title": "Circularization burn",
+      "time": 115.39614848167334,
+      "revision": 3
+    },
+    {
+      "id": "home_orbit",
+      "title": "Orbit Ardin",
+      "time": 128.94999999999476,
+      "revision": 3
+    },
+    {
+      "id": "stage",
+      "title": "Core stage separated",
+      "time": 128.9999999999948,
+      "revision": 3
+    },
+    {
+      "id": "power",
+      "title": "Solar wings extended",
+      "time": 131.9999999999972,
+      "revision": 3
+    },
+    {
+      "id": "link",
+      "title": "Radio connected",
+      "time": 134.59999999999926,
+      "revision": 3
+    },
+    {
+      "id": "ignition",
+      "title": "Rendezvous ignition",
+      "time": 1039.3814769668077,
+      "revision": 3
+    },
+    {
+      "id": "rendezvous_burn",
+      "title": "Rendezvous burn complete",
+      "time": 1039.4697053444086,
+      "revision": 3
+    },
+    {
+      "id": "ignition",
+      "title": "Match ignition",
+      "time": 1644.114963313797,
+      "revision": 3
+    },
+    {
+      "id": "match_burn",
+      "title": "Match burn complete",
+      "time": 1644.2014878628872,
+      "revision": 3
+    },
+    {
+      "id": "matched",
+      "title": "Matched Harbor at 64.6 m",
+      "time": 1644.2014878628872,
+      "revision": 3
+    },
+    {
+      "id": "aligned_port",
+      "title": "Braked on both axes at Harbor’s docking collar",
+      "time": 1778.8081545294253,
+      "revision": 3
+    },
+    {
+      "id": "soft_capture",
+      "title": "Contact at 0.10 m/s. Soft ring caught.",
+      "time": 1851.5081545293592,
+      "revision": 3
+    },
+    {
+      "id": "dock",
+      "title": "Harbor clamps locked and seals compressed",
+      "time": 1859.4348211960187,
+      "revision": 3
+    },
+    {
+      "id": "rescue",
+      "title": "Mira and Teo aboard · four occupied seats",
+      "time": 1859.821487862685,
+      "revision": 3
+    },
+    {
+      "id": "depart",
+      "title": "Released Harbor docking collar",
+      "time": 1860.8548211960174,
+      "revision": 3
+    }
+  ]
+}

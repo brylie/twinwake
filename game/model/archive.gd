@@ -87,6 +87,7 @@ func restore(name: String) -> Dictionary:
 		if s.get("ops") is Dictionary:
 			s.ops.freight = "empty"
 			s.ops.remote = false
+			if s.ops.get("passengers")==2: s.ops.passenger_kg = Flight.Payload.EARLIER_KG
 		if s.get("lander") is Dictionary and not s.lander.is_empty():
 			if not Assembly.number(s.lander.get("contact"),2,36): return {}
 			s.lander.contact = f.ports[f.stages[-1].part_count]*0.5+0.12+Flight.Lander.PORT
@@ -229,10 +230,10 @@ static func valid_systems(s: Dictionary, design: Dictionary, finished: bool) -> 
 		return false
 	if not Flight.Payload.valid(s.get("ops"),s.time,design) or s.ops.state != "" or s.ops.operation != "":
 		return false
+	if not Flight.Lander.valid(s.get("lander"),s) or (not s.lander.is_empty() and s.lander.phase not in Flight.Lander.COAST):
+		return false
 	if not Flight.Expedition.valid(s): return false
 	if not Flight.Maintenance.valid_job(s) or s.work.fitted or s.work.pulse>0.0:
-		return false
-	if not Flight.Lander.valid(s.get("lander"),s) or (not s.lander.is_empty() and s.lander.phase not in Flight.Lander.COAST):
 		return false
 	if not Assembly.whole(s.get("beam"), -1, 1):
 		return false
