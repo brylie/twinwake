@@ -88,7 +88,7 @@ func draw(c: UI) -> void:
 
 func building_sign(c: UI, screen: Rect2, id: String, point: Vector3, name: String, sub: String, tint: Color, dy: float) -> void:
 	var p := screen.position+scene.camera.unproject_position(point)*screen.size/Vector2(scene.size)
-	var dx: float = {"hangar_view":-228.0,"program":-206.0,"research":0.0,"network":-86.0,"rover_lab":166.0}.get(id,0.0)
+	var dx: float = {"hangar_view":-228.0,"program":-80.0,"research":0.0,"network":-86.0,"rover_lab":166.0}.get(id,0.0)
 	var x := clampf(p.x-100+dx,29,1051)
 	var y := clampf(p.y+dy-(55.0 if dy<0 else 0.0),108,622)
 	if id=="program": y = maxf(120.0,p.y-96)
@@ -143,6 +143,9 @@ func lab_view(c: UI, o: Dictionary) -> void:
 	c.button("brief:scout",Rect2(56,677,345,45),"Survey flight   ·   15" if known else "How to survey a site",UI.FIELD,true,15)
 	c.line(429,115,429,729)
 	c.label(461,134,"Next four days",22,UI.PAPER,true)
+	if o.crew:
+		var span := Station.endurance(o,crop)
+		c.label(710,134,"%d days in reserve   ·   %s runs low first" % [span.days,Station.LABELS[span.limit]],15,UI.GOLD if span.days<8 else UI.SEA,true,488,HORIZONTAL_ALIGNMENT_RIGHT)
 	c.label(461,165,"Two people eat 6.4 kg per shift. Reserve it before harvest.",15,UI.MUTED)
 	c.label(461,206,"STORES",13,UI.SKY,true)
 	for i in range(3): c.label(793+147*i,206,["NOW","CHANGE","AFTER"][i],13,UI.SKY,true,109,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -177,6 +180,11 @@ func lab_view(c: UI, o: Dictionary) -> void:
 	c.label(461,526,o.last if o.last!="" else "Life support reclaims 65% of water and scrubs 75% of oxygen demand.",14,UI.MUTED)
 	c.line(461,545,1202,545)
 	c.label(461,574,"Next shipment",18,UI.PAPER,true)
+	if o.crew:
+		var span := Station.endurance(o,o.crop,load_choice)
+		var info := "%d days with delivery   ·   %s" % [span.days,Station.CROPS[o.crop].name]
+		if span.full: info += "   ·   Storage capped"
+		c.label(648,574,info,14,UI.SKY,true,550,HORIZONTAL_ALIGNMENT_RIGHT)
 	for j in range(4):
 		var key: String = Station.SUPPLIES.keys()[j]
 		c.button("pack:"+key,Rect2(461+186*j,589,178,38),Assembly.MANIFEST[key],UI.SEA if load_choice==key else UI.FIELD,true,14)

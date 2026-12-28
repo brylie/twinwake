@@ -30,8 +30,8 @@ static func down(v, key: Key, control: String) -> bool:
 	return Input.is_key_pressed(key) or v.pressed_id=="field:"+control
 
 
-func read_controls(v) -> void:
-	var enabled: bool = v.drawer=="" and Expedition.active(v.s) and v.get_window().has_focus()
+func read_controls(v, focused: bool) -> void:
+	var enabled: bool = focused and v.drawer=="" and Expedition.active(v.s)
 	if v.pilot:
 		var gas := int(down(v,KEY_W,"go"))-int(down(v,KEY_S,"reverse")) if enabled else 0
 		var steer := int(down(v,KEY_D,"right"))-int(down(v,KEY_A,"left")) if enabled else 0
@@ -97,7 +97,9 @@ func key(v, code: Key) -> void:
 			if v.s.training.id!="": v.press("tasks")
 		KEY_F:
 			var op := action(v.s.expedition)
-			if ("field:"+op) in v.regions: v.activate("field:"+op)
+			if v.clean and Expedition.active(v.s):
+				if (v.pilot if op=="park_rover" else systems(v)): press(v,op)
+			elif ("field:"+op) in v.regions: v.activate("field:"+op)
 		KEY_1,KEY_2,KEY_3:
 			if v.s.expedition.phase=="survey": press(v,"site_"+str(code-KEY_1))
 
@@ -290,7 +292,7 @@ func inset(v, e: Dictionary, target: int, center: Vector2) -> void:
 		var known: bool = i in e.samples or i in v.link.state.outpost.samples
 		if i==target: v.draw_arc(spot,11,0,TAU,40,UI.GOLD,1.8,true)
 		if i<0: v.box(Rect2(spot-Vector2(4,4),Vector2(8,8)),tint,2)
-		else: v.draw_circle(spot,5,tint,known,1.8,true)
+		else: v.draw_circle(spot,5,tint,known,-1.0 if known else 1.8,true)
 		v.label(spot.x-4 if i>=0 else spot.x+8,spot.y-13 if i>=0 else spot.y+10,PITCH[i] if i>=0 else "Lark",12,tint,true)
 	var nose := Ground.forward(r.yaw)
 	var right := nose.orthogonal()

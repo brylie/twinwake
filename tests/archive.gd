@@ -99,6 +99,7 @@ func _initialize() -> void:
 	check(replay.flight != null and replay.flight.s.body == Orbit.MOON, "Oru checkpoint retained")
 	legacy(folder.path_join("legacy"))
 	second_release(folder.path_join("second-release"))
+	third_release(folder.path_join("third-release"))
 	print("Archive: ", failures, " failures")
 	quit(1 if failures else 0)
 
@@ -171,3 +172,36 @@ func second_release(directory: String) -> void:
 	upgrade_coast(f)
 	upgrade_coast(f)
 	check(f.s.body==Orbit.MOON and not f.s.impacted,"Transfer from 0.2.0 still reaches Oru")
+
+
+func third_release(directory: String) -> void:
+	# Both files came from the built-in pilot flying commit c8e2223.
+	var old := Archive.new(directory)
+	var program: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/program-v1.json"))
+	var vessel: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/lander-v3.json"))
+	check(old.write(Archive.PROGRAM,program)=="" and old.write(Archive.COAST,vessel)=="","0.3.0 fixtures")
+	var host := Session.new(directory)
+	check(host.records==program.records and host.records.size()==14,"All fourteen recovery records migrate")
+	check(host.outpost==Session.Outpost.initial() and Session.Program.available("scout",host.records),"Rover branch unlocks with a fresh site ledger")
+	act(host,"resume")
+	if host.flight==null: return
+	var f := host.flight
+	var l: Dictionary = f.s.lander
+	check(f.s.training.id=="land" and f.s.expedition.is_empty() and not l.remote and l.cargo_kg==0.0,"Keep original lunar assignment")
+	check(l.date==vessel.vessel.lander.date and l.fuel==vessel.vessel.lander.fuel and l.sample,"Keep intercept time, fuel and sealed rock")
+	check(is_equal_approx(l.contact,f.port_offset()+Flight.Lander.PORT) and l.contact!=vessel.vessel.lander.contact,"New docking collar clearance")
+	check(old.read(Archive.COAST).format==3 and old.read(Archive.PROGRAM).format==1,"Loading alone leaves both older files intact")
+	act(host,"save")
+	check(old.read(Archive.COAST).format==Archive.FORMAT,"Save upgraded lunar window")
+	for i in range(2):
+		check(host.command(1,{"op":"warp","rate":200})=="","Warp to rendezvous guard")
+		for step in range(120):
+			host.advance(0.1)
+			if f.rate==1: break
+		host.advance(6.0)
+	check(l.phase=="berth","Reach orbiter with upgraded geometry")
+	act(host,"rejoin")
+	host.advance(28)
+	check(f.s.lander.is_empty() and Orbit.stable(f.s),"Restore the return ship")
+	host.store_program()
+	check(old.read(Archive.PROGRAM).format==Session.Program.FORMAT and Session.new(directory).records==program.records,"Save upgraded program")

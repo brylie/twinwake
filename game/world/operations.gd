@@ -11,10 +11,12 @@ const Payload := preload("res://game/model/payload.gd")
 const Rig := preload("res://game/world/rig.gd")
 const Terrain := preload("res://game/world/moon_surface.gd")
 const Trail := preload("res://game/world/trail.gd")
+const Tracks := preload("res://game/world/wheel_tracks.gd")
 const Expedition := preload("res://game/model/expedition.gd")
 const Camp := preload("res://game/world/research_site.gd")
 var camp: Camp
 var rover: Trail
+var tracks: Tracks
 const RANGE := 1800.0
 var platform: Asset
 var station: Asset
@@ -133,8 +135,11 @@ func lunar(s: Dictionary, craft: Rig, seconds: float) -> void:
 				rover = Trail.new()
 				site.add_child(rover)
 				rover.build("empty" if Expedition.scouting(e) else e.cargo)
+				tracks = Tracks.new()
+				site.add_child(tracks)
 			var r: Dictionary = e.rover if not e.rover.is_empty() else Expedition.Rover.initial("empty")
 			rover.update(site.ground,r,aboard,e.working>=0)
+			tracks.update(site.ground,r,s.time)
 			site.terrain.set_shader_parameter("vehicle",Vector3(r.x,r.z,r.h-site.ground.elevation(Expedition.Rover.position(r))))
 	var l: Dictionary = s.lander
 	var age: float = s.time-l.parked.time

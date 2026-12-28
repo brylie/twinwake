@@ -300,6 +300,10 @@ static func valid(l: Variant, s: Dictionary) -> bool:
 		return true
 	if l.get("phase") not in PHASES or not s.ops.lander_gone or s.body!=Orbit.MOON:
 		return false
+	if not l.get("remote") is bool or l.remote!=s.ops.remote: return false
+	if not s.get("expedition") is Dictionary or s.ops.get("freight") not in Assembly.CARGO_KG: return false
+	var packed: bool = s.expedition.get("phase","packed")=="packed"
+	if l.get("cargo_kg")!=(Assembly.CARGO_KG[s.ops.freight] if packed else 0.0): return false
 	for k: String in ["fuel","gear_at","touch","date","arrival","dv","gap","closing","burn_at","sample_at"]:
 		if not Assembly.number(l.get(k),-1,1e12):
 			return false

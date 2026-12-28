@@ -3,6 +3,44 @@ extends "res://tests/views.gd"
 const Driver := preload("res://tests/driver.gd")
 
 
+func hold(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func control_steps(steps: int, focused: bool=true) -> void:
+	for i in range(steps):
+		game.view.clock += 0.1
+		game.view.s = game.link.state.vessel
+		game.view.field.read_controls(game.view,focused)
+		advance(0.1)
+		var ops = game.view.scene.operations
+		ops.tracks.update(ops.site.ground,f.s.expedition.rover,f.s.time)
+
+
+func drive_keys() -> void:
+	var r: Dictionary = f.s.expedition.rover
+	hold(KEY_W,true)
+	hold(KEY_D,true)
+	hold(KEY_Q,true)
+	control_steps(14)
+	check(r.speed>1 and r.yaw>0.1 and r.angle< -0.5,"Wheel and instrument keyboard inputs")
+	control_steps(1,false)
+	check(r.brake and r.gas==0 and r.pan==0,"Focus loss cuts wheel and mast inputs")
+	hold(KEY_W,false)
+	hold(KEY_D,false)
+	hold(KEY_Q,false)
+	hold(KEY_SPACE,true)
+	control_steps(18)
+	hold(KEY_SPACE,false)
+	check(Driver.Expedition.stopped(r),"Hand brake")
+	game.link.send({"op":"tow"})
+	advance(0.45)
+
+
 func exercise() -> void:
 	check(DirAccess.make_dir_recursive_absolute(output)==OK,"Output")
 	root.add_child(game)
@@ -23,15 +61,43 @@ func exercise() -> void:
 	await capture("axles")
 	key(KEY_F2)
 	scene.center_camera()
+	drive_keys()
+	hold(KEY_W,true)
+	control_steps(44)
+	check(scene.operations.tracks.printed>110 and scene.operations.tracks.dust.visible,"Both wheels print and loft grains")
+	await capture("driving")
+	key(KEY_F2)
+	scene.view_mode = "free"
+	scene.rotation_frame = Basis(Vector3.UP,0.597)*Basis(Vector3.RIGHT,-0.226)
+	scene.zoom = 1.24
+	await capture("wheel-dust")
+	key(KEY_F2)
+	scene.center_camera()
+	hold(KEY_W,false)
+	hold(KEY_SPACE,true)
+	control_steps(32)
+	hold(KEY_SPACE,false)
+	var r: Dictionary = f.s.expedition.rover
+	check(Driver.Expedition.stopped(r) and r.odometer>15,"Drive straight and brake at %s   %.2f m/s" % [Driver.Rover.position(r),r.speed])
+	check(not scene.operations.tracks.dust.visible,"Grains settle when stopped")
+	await capture("approach")
 	check(Driver.travel(game.link.authority,Driver.Ground.site_at(0)),"Climb")
 	game.link.sync()
 	await capture("crest")
-	scene.view_mode = "aerial"
+	key(KEY_T)
 	await capture("top")
-	check(Driver.scan(game.link.authority,0),"Read light and ice")
-	game.link.sync()
+	check(scene.view_mode=="aerial","Aerial navigation")
+	key(KEY_F)
+	advance(1.2)
+	await capture("survey")
+	check(f.s.expedition.work>0,"Live survey command")
+	advance(1.5)
+	check(0 in f.s.expedition.samples,"Read light and ice")
 	await capture("readings")
 	key(KEY_M)
 	await capture("sites")
+	key(KEY_3)
+	await draw_frames()
+	check(f.s.expedition.waypoint==2 and not game.view.field.chart,"Set route to Copper Ridge")
 	print(shots," field views: ",failures," failures")
 	quit(int(failures>0))

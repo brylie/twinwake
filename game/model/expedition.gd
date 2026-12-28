@@ -226,13 +226,17 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 	for k: String in ["placed","started"]:
 		if not Assembly.number(e.get(k),-1,s.time): return false
 	if e.get("phase") not in ACTIVE+["packed","done"] or not e.get("rover") is Dictionary: return false
-	if e.phase=="packed": return e.rover.is_empty() and not s.ops.remote and e.started<0
+	if not scouting(e) and (not e.samples.is_empty() or e.chosen!=-1): return false
+	if e.phase=="packed":
+		return e.rover.is_empty() and not s.ops.remote and e.started<0 and e.work==0 and e.working<0 and e.samples.is_empty() and e.placed<0 and e.chosen<0
 	if job=="platform" or e.started<0 or (active(s) and s.lander.get("phase")!="surface"): return false
+	if (e.work>0 and e.working<0) or (e.working>=0 and e.phase not in ["survey","haul"]): return false
+	if not scouting(e) and not e.synced: return false
 	if e.phase in ["return","done"]:
-		if e.placed<0 or (scouting(e) and (e.samples.size()<2 or e.chosen not in e.samples)): return false
-		if not scouting(e) and not e.synced: return false
+		if e.placed<e.started or (scouting(e) and (e.samples.size()<2 or e.chosen not in e.samples)): return false
+		if scouting(e) and e.site>=0 and e.site!=e.chosen: return false
 		if s.ops.remote!=(job=="crew"): return false
-	elif e.phase!=("survey" if scouting(e) else "haul") or s.ops.remote: return false
+	elif e.phase!=("survey" if scouting(e) else "haul") or s.ops.remote or e.placed>=0 or e.chosen>=0: return false
 	var r: Dictionary = e.rover
 	if r.get("cargo")!=(e.cargo if e.phase=="haul" else "empty") or r.get("remote")!=s.ops.remote: return false
 	if not r.get("grounded") is bool or not r.get("brake") is bool or r.get("blocked") not in ["","Station","Boulder","Radio limit","Lark"]: return false
@@ -240,5 +244,8 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 		if k in ["remote","cargo","brake","grounded","blocked"]: continue
 		if not Assembly.number(r.get(k),-1e9,1e9): return false
 	if Rover.position(r).length()>Ground.LIMIT+0.001 or absf(r.speed)>9 or r.charge<0 or r.charge>1: return false
+	if r.odometer<0 or r.drive_ttl<0 or r.pan_ttl<0 or r.pan_ttl>Rover.TIMEOUT or r.drive_ttl>Rover.TIMEOUT: return false
+	if absf(r.gas)>1 or absf(r.turn)>1 or absf(r.pan)>1 or absf(r.steer)>Rover.LOCK+0.00001: return false
+	if e.working>=0 and check_work(e,e.working)!="": return false
 	if e.phase=="done" and (not stopped(r) or Rover.position(r).distance_to(Ground.HOME)>PARK_M+0.001): return false
 	return true

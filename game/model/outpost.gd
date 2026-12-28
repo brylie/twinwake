@@ -69,11 +69,16 @@ static func valid(o: Variant, records: Dictionary) -> bool:
 		if not Assembly.whole(o.get(field),0,2147483647): return false
 	if int(o.days)%DAYS!=0 or (o.runs>0)!=("sustain" in records): return false
 	if not o.crew and (o.days or o.runs): return false
+	if o.days>DAYS*o.revision or o.runs>o.revision: return false
+	if o.grid and (o.site<0 or o.platform.is_empty()): return false
+	if (o.habitat and not o.grid) or (o.crew and not o.habitat) or (o.garden and not o.crew): return false
 	if not Assembly.number(o.get("metres"),0,1e12) or not Assembly.number(o.get("harvest"),0,1e12): return false
+	if o.harvest>o.days*CROPS.beans.yield_kg+0.0001: return false
 	if not o.get("crop") in CROPS or (not o.garden and (o.crop!="idle" or o.harvest>0)): return false
 	if not o.get("stock") is Dictionary or not o.get("last") is String or o.last.length()>180: return false
 	for k: String in RESOURCES:
 		if not Assembly.number(o.stock.get(k),0.0,CAPACITY[k]): return false
+		if not o.grid and o.stock[k]!=0: return false
 	return true
 
 
@@ -104,8 +109,32 @@ static func forecast(o: Dictionary, crop: String="") -> Dictionary:
 		# Food grows during the shift. Keep enough to eat until harvest.
 		var reserve: float = result.harvest if k=="food" else 0.0
 		if after<reserve-0.00001 and result.short=="":
-			result.short = "Bring %.1f %s more %s." % [reserve-after,UNITS[k],LABELS[k].to_lower()]
+			result.short = "Bring %.1f %s more %s." % [ceilf((reserve-after)*10-0.00001)/10.0,UNITS[k],LABELS[k].to_lower()]
 		result.next[k] = clampf(after,0.0,CAPACITY[k])
+	return result
+
+
+static func endurance(o: Dictionary, crop: String, freight: String="") -> Dictionary:
+	# Count complete shifts at this crop, including the first after delivery.
+	# Each shift needs food on hand until its harvest. Saturating stores
+	# before computing endurance prevents promising credit for a full tank.
+	var report := forecast(o,crop)
+	var result := {"days":0,"limit":"","full":false}
+	if report.change.is_empty(): return result
+	var available := 2147483647
+	var pack: Dictionary = SUPPLIES.get(freight,{})
+	for k: String in RESOURCES:
+		var before: float = o.stock[k]+pack.get(k,0.0)
+		if before>CAPACITY[k]+0.00001: result.full = true
+		var cost: float = -report.change[k]
+		if cost<=0: continue
+		var stock := minf(CAPACITY[k],before)
+		if k=="food": stock -= report.harvest
+		var count := maxi(0,floori((stock+0.00001)/cost))
+		if count<available:
+			available = count
+			result.limit = k
+	result.days = available*DAYS
 	return result
 
 

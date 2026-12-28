@@ -28,6 +28,7 @@ const Cable := preload("res://game/world/umbilical.gd")
 var lines := {}
 var walking := false
 var driving := false
+var reversing := false
 var local_seat := ""
 var pad: LaunchSite
 var debris: Rig
@@ -103,6 +104,7 @@ func center_suit() -> void:
 
 func center_camera() -> void:
 	zoom = 1.0
+	reversing = false
 	view_mode = "horizon"
 	rotation_frame = Basis(Vector3.UP, -0.22) * Basis(Vector3.RIGHT, -0.13)
 	last_span = -1.0
@@ -300,13 +302,19 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 	var offset := 7.07
 	camera.fov = 49
 	if view_mode=="horizon":
-		var direction: float = r.yaw+(PI if r.speed<-0.35 else 0.0)
+		# Keep the selected end in view through a stop. A correction at a
+		# few centimetres per second should not flip the chase camera.
+		if absf(r.speed)>0.62: reversing = r.speed<0.0
+		var direction: float = r.yaw+(PI if reversing else 0.0)
 		var heading := Basis(Vector3.UP,-direction)
-		var pitch := clampf(0.227-r.pitch*0.53,0.145,0.48)
-		var goal := heading*Basis(Vector3.RIGHT,-pitch)
+		offset = 8.86
+		var pitch := clampf(0.278-r.pitch*0.49*(-1.0 if reversing else 1.0),0.17,0.48)
+		var pad_direction := Vector3(-pos.x,0,-pos.z)
+		var shoulder := (1.0-smoothstep(8.7,15.5,pad_direction.length()))*smoothstep(0.26,0.88,heading.z.dot(pad_direction.normalized()))
+		var goal := heading*Basis(Vector3.UP,0.86*shoulder)*Basis(Vector3.RIGHT,-pitch)
 		var response := 1.0-exp(-5.0*dt)
 		rotation_frame = goal if last_span<0 else rotation_frame.slerp(goal,response).orthonormalized()
-		eye -= heading.z*0.79
+		eye -= heading.z*0.65
 	elif view_mode=="aerial":
 		rotation_frame = Basis(Vector3.RIGHT,-1.47)
 		offset = 24.0

@@ -112,7 +112,7 @@ func _process(delta: float) -> void:
 	if FieldHUD.visible(s):
 		if mapping or atlas.visible: show_map(false)
 		if drawer not in ["","menu","tasks"]: toggle_drawer("")
-		field.read_controls(self)
+		field.read_controls(self,get_window().has_focus())
 	if atlas.visible and s.mode != last_mode and s.mode in ["spool", "burn"]:
 		show_map(false)
 	last_mode = s.mode
