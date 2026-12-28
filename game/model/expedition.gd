@@ -31,6 +31,31 @@ static func begin(job: String, freight: String, base: Dictionary) -> Dictionary:
 		"rover":{},"setup":{},"crop":base.crop,"platform":base.platform.duplicate(true),"placed":-1.0,"started":-1.0}
 
 
+static func task_for(freight: String) -> String:
+	if freight in Outpost.SUPPLIES: return "sustain"
+	if freight in ["scout","grid","habitat","garden"]: return freight
+	return ""
+
+
+static func training_field(freight: String, site: int=2, exercise: int=0) -> Dictionary:
+	# Both the lab and a free flight supply only the equipment needed to
+	# try the manifest. Neither owns a revision of the campaign outpost.
+	var job := task_for(freight)
+	if job=="": return {}
+	var base := Outpost.initial()
+	if job=="scout":
+		if exercise>0: job = "practice"
+	else:
+		base.site = site
+		base.grid = job!="grid"
+		base.habitat = job in ["garden","sustain"]
+		base.crew = base.habitat
+	var e := begin(job,freight,base)
+	e.synced = site>=0 and not scouting(e)
+	if exercise>0: e.exercise = exercise
+	return e
+
+
 static func scouting(e: Dictionary) -> bool:
 	return e.get("job") in ["practice","scout"]
 
@@ -249,6 +274,8 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 		if not allow_lab or job!="" or e.get("job") not in EXERCISES: return false
 		if not Assembly.whole(e.exercise,1,2147483647): return false
 		job = e.job
+	elif job=="":
+		job = task_for(s.ops.freight)
 	if job not in Outpost.JOBS+["practice"] or e.get("job")!=job or e.get("cargo")!=s.ops.freight: return false
 	if job in Outpost.SURFACE and (e.cargo not in Outpost.SUPPLIES if job=="sustain" else e.cargo!=Outpost.FREIGHT[job]): return false
 	if not Assembly.whole(e.get("base"),0,2147483647) or not e.get("synced") is bool: return false
@@ -258,7 +285,8 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 	for name: Variant in e.modules:
 		if name not in ["grid","habitat","crew","garden"] or e.modules.count(name)!=1: return false
 	if not e.get("platform") is Dictionary or (not e.platform.is_empty() and not Outpost.platform_valid(e.platform)): return false
-	if job in Outpost.SURFACE and not scouting(e) and (e.site<0 or e.platform.is_empty()): return false
+	if s.training.id=="" and (e.base!=0 or not e.platform.is_empty() or job=="crew"): return false
+	if job in Outpost.SURFACE and not scouting(e) and (e.site<0 or (s.training.id!="" and e.platform.is_empty())): return false
 	if not Assembly.number(e.get("work"),0,WORK_TIME): return false
 	for k: String in ["placed","started"]:
 		if not Assembly.number(e.get(k),-1,s.time): return false

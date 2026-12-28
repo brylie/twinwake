@@ -153,8 +153,11 @@ func recover(id: String) -> void:
 			act("deploy")
 	print("  End ",f.s.time,"  peak ",f.s.training.peak,"  range ",f.s.training.range,
 		"  touchdown ",f.s.recovery.speed,"  missing ",Program.remaining(f.s,f.events))
-	check(Program.passed(f.s,f.events),id+" checklist and splash")
-	check(id in host.records and id in Session.new(folder).records,id+" earned, shared and persisted")
+	if id=="":
+		check(f.s.recovery.phase=="splash" and not Program.passed(f.s,f.events),"Free flight recovered without credit")
+	else:
+		check(Program.passed(f.s,f.events),id+" checklist and splash")
+		check(id in host.records and id in Session.new(folder).records,id+" earned, shared and persisted")
 	check(Link.valid_snapshot(host.snapshot()),"valid debrief")
 	check(not host.archive.restore(Archive.FINISH).is_empty(),"playback after recovery")
 
@@ -379,7 +382,7 @@ func docking(id: String) -> void:
 			host.advance(2)
 		if id=="rescue":
 			act("rescue",{},2)
-			check(o.passengers==2 and is_equal_approx(Flight.Vehicle.mass(f.s,f.stages)-mass,160),"two additional occupants")
+			check(o.passengers==2 and is_equal_approx(Flight.Vehicle.mass(f.s,f.stages)-mass,Assembly.Size.CREW_PAIR),"two additional suited occupants")
 		act("depart")
 	host.advance(58)
 	check(o.state=="" and Orbit.stable(f.s),"safe departure")
@@ -423,7 +426,7 @@ func coast_to_guard() -> void:
 func reach_oru(id: String) -> void:
 	launch(id)
 	if f==null or failures: return
-	if id in Program.LANDINGS:
+	if id in Program.LANDINGS or (id=="" and "lander" in f.s.ops.kits):
 		power()
 	act("plan")
 	go_plan()
@@ -499,7 +502,8 @@ func landing(field_job: Callable=Callable()) -> void:
 	if not host.flight: return
 	f = host.flight
 	l = f.s.lander
-	check(l.phase=="window" and l.date==saved_date and l.sample,"restored rendezvous and sample")
+	# The JSON round trip can change the last bit of an epoch in seconds.
+	check(l.phase=="window" and absf(l.date-saved_date)<1.0e-9 and l.sample,"restored rendezvous and sample")
 	if failures: return
 	coast_to_guard()
 	check(l.phase=="transfer","intercept maneuver")

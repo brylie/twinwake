@@ -140,7 +140,8 @@ func draw(v) -> void:
 	var h: float = v.size.y
 	var w: float = v.size.x
 	v.plate(Rect2(16,16,329,72))
-	v.label(31,43,"TRAIL   /   "+("ROVER LAB" if lab else "ORU"),14,UI.SEA,true)
+	var mode := "ROVER LAB" if lab else ("FREE FLIGHT" if v.s.training.id=="" else "ORU")
+	v.label(31,43,"TRAIL   /   "+mode,14,UI.SEA,true)
 	v.label(31,70,"%+.1f m/s" % r.speed,19,UI.PAPER,true)
 	v.label(151,70,"%s   ·   %d kg" % [job,Rover.mass(r)],14,UI.MUTED,true)
 	v.label(199,43,"%.0f m   ·   %d%%" % [r.odometer,r.charge*100],14,UI.PAPER,true,130,HORIZONTAL_ALIGNMENT_RIGHT)

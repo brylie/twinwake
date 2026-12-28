@@ -1,5 +1,49 @@
 # SPDX-License-Identifier: Apache-2.0
 extends "res://tests/views.gd"
+const Free := preload("res://tests/free_flight.gd")
+
+
+func fly_freight() -> void:
+	# Follow the in-flight guidance from a real capture. Pass the pilot
+	# seat to the guest so the host can use the engineer's own button.
+	var pilot := Free.Builder.new()
+	pilot.freight = "habitat"
+	pilot.reach_oru("")
+	check(pilot.failures==0,"Free capture")
+	if pilot.failures: return
+	game.link.authority = pilot.host
+	game.link.sync()
+	game.change_page()
+	f = pilot.f
+	await capture("free-capture",6)
+	click("guide:detach")
+	advance(4)
+	await draw_frames()
+	click("guide:gear")
+	for i in range(500):
+		pilot.host.advance(1)
+		if f.s.impacted or f.s.lander.phase!="descent": break
+	check(f.s.lander.phase=="surface" and not f.s.impacted,"Land the full payload")
+	advance(1)
+	await draw_frames()
+	click("guide:sample_rock")
+	advance(3)
+	await capture("free-pilot")
+	check(not game.view.regions.has("guide:deploy_rover"),"Pilot sees the other seat's task")
+	game.link.send({"op":"pass"})
+	await capture("free-engineer")
+	click("guide:deploy_rover")
+	advance(0.5)
+	root.size = Vector2i(928,580)
+	await capture("free-trail",8)
+	check(f.s.expedition.phase=="haul" and f.s.expedition.rover.cargo=="habitat","Host as engineer can board Trail")
+	key(KEY_M)
+	await capture("free-chart")
+	key(KEY_ESCAPE)
+	await draw_frames()
+	key(KEY_ESCAPE)
+	await capture("free-menu")
+	check(not game.view.regions.has("tasks") and game.view.regions.has("hangar"),"No assignment checklist in free flight")
 
 
 func exercise() -> void:
@@ -59,5 +103,11 @@ func exercise() -> void:
 	check(Assembly.kit(game.link.state.design,"lander").payload=="scout","Lark cargo")
 	click("freight:grid")
 	await capture("grid-pallet")
+	for id: String in ["solar","radio","port","lander"]:
+		click("kit:"+id)
+		await draw_frames()
+	click("freight:habitat")
+	await capture("free-freight")
+	await fly_freight()
 	print(shots," campus views: ",failures," failures")
 	quit(int(failures>0))

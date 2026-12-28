@@ -83,8 +83,14 @@ func build(load: String="empty") -> void:
 			0,-0.057],ALLOY,0,24)
 		belt(foot,-0.028,0.021,0.199,BRASS)
 		if i==1:
-			for j in range(6):
-				strut(knee,Vector3(-0.125,-0.17*j,0.12+j*0.137),Vector3(0.125,-0.17*j,0.12+j*0.137),0.019,SILVER)
+			# Ladder, standoffs and foot share the leg pivot during extension.
+			for d: float in [-1,1]:
+				strut(knee,Vector3(0.164*d,0.151,0.071),Vector3(0.164*d,0,0.147),0.016,HONEY)
+				strut(knee,Vector3(0.164*d,0,0.147),Vector3(0.164*d,-1.02,0.969),0.015,STEEL)
+				for j: int in [0,3,6]:
+					strut(knee,Vector3(0,-0.17*j,j*0.137),Vector3(0.164*d,-0.17*j,0.147+j*0.137),0.013,ALLOY)
+			for j in range(7):
+				strut(knee,Vector3(-0.164,-0.17*j,0.147+j*0.137),Vector3(0.164,-0.17*j,0.147+j*0.137),0.016,SILVER)
 	plate(pallet,Vector3(0,-0.572,0.812),Vector3(0.276,0.226,0.17),STEEL,0.03)
 	var guide := pivot(pallet,Vector3(0,-0.615,0.80))
 	ring(guide,-0.051,0.209,0.124,ALLOY)

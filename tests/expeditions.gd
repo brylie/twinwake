@@ -22,7 +22,8 @@ func operations() -> void:
 	var e: Dictionary = f.s.expedition
 	var start := host.outpost.duplicate(true)
 	var kg := Flight.Lander.dry(f.s.lander)
-	act("deploy_rover")
+	check(host.command(1,{"op":"deploy_rover"})!="","The engineer loads Trail even in free flight")
+	act("deploy_rover",{},2)
 	check(is_equal_approx(kg-Flight.Lander.dry(f.s.lander),Assembly.CARGO_KG[e.cargo]),"Cargo transferred once")
 	check(host.command(2,{"op":"deploy_rover"})!="","No duplicate transfer")
 	check(Link.valid_snapshot(host.snapshot()),"Rover telemetry")
@@ -31,7 +32,7 @@ func operations() -> void:
 			check(Driver.travel(host,Ground.site_at(index)),"Survey traverse")
 			if failures: return
 			check(Driver.scan(host,index),"Site scan")
-		act("claim_site")
+		act("claim_site",{},2)
 	else:
 		var prior := Driver.Rover.mass(e.rover)
 		check(Driver.travel(host,Ground.site_at(e.site)),"Haul to outpost")

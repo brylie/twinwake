@@ -91,6 +91,11 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 			return cue("Mapping   ·   %d×" % state.rate,"Time returns to 1× when the ship reaches 70° latitude.","warp:1","Normal time")
 		return {}
 	if id=="":
+		if s.body==Orbit.MOON and "lander" in s.ops.kits and not s.ops.lander_gone:
+			if "solar" in s.ops.kits and "radio" in s.ops.kits and "port" in s.ops.kits:
+				if not s.ops.link: return radio(s)
+				return cue("Lark   ·   "+Program.Assembly.MANIFEST[s.ops.freight],"Descend here or use O to plan a return.","detach","Fly lander")
+			return cue("Lark needs more equipment","Fit solar wings, radio and a collar to land next time.","plan","Plan return")
 		return {}
 	var done := Program.marks(state.events,s)
 	if id in Program.LANDINGS and s.body==Orbit.MOON and "rejoin" not in done:

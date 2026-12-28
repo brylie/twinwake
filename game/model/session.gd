@@ -183,17 +183,8 @@ func practice(task: String="practice", site: int=2) -> String:
 	s.ops.power = true
 	s.ops.wing_at = 0.0
 	s.ops.link = true
-	var base := Outpost.initial()
-	if task!="practice":
-		base.site = site
-		base.platform = Flight.Orbit.after(s,0)
-		base.grid = task!="grid"
-		base.habitat = task=="garden"
-		base.crew = base.habitat
-	s.expedition = Expedition.begin(task,s.ops.freight,base)
 	lab_round += 1
-	s.expedition.exercise = lab_round
-	s.expedition.synced = task!="practice"
+	s.expedition = Expedition.training_field(s.ops.freight,site,lab_round)
 	var issue := Flight.Lander.command(s,flight.events,"detach",flight.port_offset())
 	if issue!="":
 		finish_practice()

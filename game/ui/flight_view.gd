@@ -409,6 +409,8 @@ func owns_systems() -> bool:
 
 
 func allowed_action(op: String) -> bool:
+	if op in Flight.Expedition.ENGINEER:
+		return FieldHUD.systems(self) and not outside
 	if op in Program.SYSTEMS and link.state.assignment!="" and link.state.crew.size()==2:
 		return owns_systems() and not outside
 	return pilot or op in Coach.SHARED or op in Program.SLIDE or outside
@@ -432,7 +434,8 @@ func guidance() -> void:
 	label(32, y + 29, guide.title, 17, RED if s.impacted else GOLD, true, width - 27)
 	label(32, y + 53, detail, 14, PAPER, false, width - 27)
 	if has_action:
-		var who := "Engineer" if op in Program.SYSTEMS and link.state.assignment!="" else "Pilot"
+		var engineer: bool = op in Flight.Expedition.ENGINEER or (op in Program.SYSTEMS and link.state.assignment!="")
+		var who := "Engineer" if engineer else "Pilot"
 		var hint := who+" operates this control." if not active else ""
 		if active:
 			button("guide:" + op, Rect2(width + 17, y + 14, 141, 44), guide.caption, FIELD if op in ["cut", "cancel"] else GOLD, true, 15, hint)
@@ -548,7 +551,10 @@ func menu() -> void:
 			button("field:restart_lab",Rect2(x+182,y+389,174,38),"Start over",FIELD,link.seat==1,14)
 			button("field:exit",Rect2(x,y+441,174,40),"Campus",SEA,link.seat==1,14)
 		else:
-			button("tasks",Rect2(x+182,y+389,174,38),"Checklist   P",FIELD,true,14)
+			if s.training.id!="":
+				button("tasks",Rect2(x+182,y+389,174,38),"Checklist   P",FIELD,true,14)
+			else:
+				label(x+194,y+413,"Free flight",14,MUTED)
 			button("hangar",Rect2(x,y+441,174,40),"End flight?" if confirm=="hangar" else "Back to hangar",RED if confirm=="hangar" else FIELD,link.seat==1,14)
 		button("leave",Rect2(x+182,y+441,174,40),"End session?" if confirm=="leave" else "Leave session",RED if confirm=="leave" else FIELD,true,14)
 		if is_lab:

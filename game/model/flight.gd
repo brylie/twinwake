@@ -54,7 +54,10 @@ func _init(design: Dictionary, guided: bool = true, assignment: String = "", out
 	ports = Assembly.geometry(design).ports
 	s = Vehicle.on_pad(stages, design, guided)
 	s.training = Program.initial(assignment)
-	s.expedition = Expedition.begin(assignment,s.ops.freight,outpost if not outpost.is_empty() else Program.Outpost.initial())
+	if assignment=="":
+		s.expedition = Expedition.training_field(s.ops.freight)
+	else:
+		s.expedition = Expedition.begin(assignment,s.ops.freight,outpost if not outpost.is_empty() else Program.Outpost.initial())
 	if assignment == "hop":
 		s.recovery.auto = false
 	radar = not Assembly.kit(design, "mapper").is_empty()

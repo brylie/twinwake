@@ -230,7 +230,7 @@ func description(kind: String) -> Array:
 		"port":
 			return ["Locks onto Harbor or the lander.","Approach from a lower orbit."]
 		"cabin":
-			return ["Adds two return seats to the pod.","A full cabin adds 160 kg of crew."]
+			return ["Adds two return seats to the pod.","A full cabin adds %d kg of crew." % Assembly.Size.CREW_PAIR]
 		"lander":
 			return ["Carries fuel for a landing on Oru.","Uses the cargo bay mount."]
 	return []
@@ -353,10 +353,18 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 				label(930,339,"Oxygen %.0f kg    ·    Cells %.0f kWh" % [pack.air,pack.power],15,MUTED)
 			elif cargo=="scout":
 				label(930,313,"Trail    %.2f × %.2f m deployed" % [Assembly.Size.ROVER_LENGTH,Assembly.Size.ROVER_WIDTH],15,MUTED)
-				label(930,339,"2 seats    ·    0.73 m wheels",15,MUTED)
+				label(930,339,"2 seats    ·    %.2f m wheels" % (2*Assembly.Size.TYRE),15,MUTED)
 			else:
 				label(930,313,"Two seats    ·    775 kg propellant",15,MUTED)
-				label(930,339,"Pallet    1.46 × 0.70 × 0.78 m",15,MUTED)
+				label(930,339,"Pallet    %.2f × %.2f × %.2f m" % [Assembly.Size.PALLET.x,Assembly.Size.PALLET.y,Assembly.Size.PALLET.z],15,MUTED)
+			if current=="":
+				var hint := "Fly Lark in Oru orbit"
+				if cargo!="empty": hint = "Free survey   ·   Choose a site" if cargo=="scout" else "Trial delivery   ·   Copper Ridge"
+				for required: String in ["solar","radio","port"]:
+					if Assembly.kit(design,required).is_empty():
+						hint = "To land, fit "+Assembly.NAMES[required].to_lower()
+						break
+				label(930,364,hint,14,GOLD)
 		elif selected.kind in Assembly.KITS:
 			var notes := description(selected.kind)
 			label(930, 226, notes[0], 16, MUTED)
