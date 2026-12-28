@@ -1,9 +1,9 @@
 # Twinwake flight guide
 
-Each flight ends back on Ardin. You can reach the lunar surface in nine
-successful flights. Five other assignments let you survey the poles,
-service a satellite or take on a station emergency. Try alternating
-the pilot seat between flights so both players practice each job.
+Each assignment ends with recovery on Ardin. You can reach the lunar
+surface in nine successful flights. Then you can bring a rover, select
+a site and build a research station for two residents. Try alternating
+the pilot seat between flights so both players practise each job.
 
 ## Pick a route
 
@@ -23,6 +23,13 @@ the pilot seat between flights so both players practice each job.
 | 12 Lifeboat | 11 | Four-seat recovery |
 | 13 Around Oru | 07 | Oru lander |
 | 14 Oru and back | 09 and 13 | Return a lunar sample |
+| 15 First tracks | 14 | Land Trail, compare sites and choose a beacon |
+| 16 Waystation | 14 and 06 | Deploy a platform in lunar orbit |
+| 17 Power and ice | 15 and 16 | Set panel tilt and drill depth |
+| 18 Room to breathe | 17 | Expand a two-person pressure habitat |
+| 19 First residents | 18 | Move in and fly the empty craft home |
+| 20 Under glass | 19 | Grow food with water and power |
+| 21 Supply line | 19 | Send repeat deliveries and extend the research stay |
 
 **Shortest path to the landing** — Fly 01–04. Follow the communications
 branch through 06 and 09 and the spacewalk branch through 07 and 13.
@@ -170,7 +177,7 @@ and undock. The same thrust accelerates the lighter ship faster.
 
 **12 Lifeboat.** Harbor's ferry has failed. Fit rescue seats. Rendezvous
 and dock. The engineer brings Mira and Teo aboard. Check that four seats
-are occupied before the pilot departs. The extra 160 kg returns with the
+are occupied before the pilot departs. The extra 212 kg returns with the
 pod. Compare touchdown speed with the two-seat flight.
 
 ## 13–14 · Leave Ardin
@@ -196,6 +203,100 @@ Use **M** to compare paths, agree on the coasts and let the two timed
 maneuvers bring the ships together. The pilot completes docking. Bring
 the sample home using the return sequence from 13.
 
+## 15–16 · Where should we settle?
+
+Open the Oru page in Mission Control. **First tracks** and **Waystation**
+can fly in either order. The first finds a site on the ground. The
+second establishes a radio link for the later deliveries.
+
+**15 First tracks.** Check that Lark carries Trail. Fly the lunar
+landing from 14 and seal a rock sample. The engineer selects **Board
+Trail**. On the first flight you unload the rover itself. Later flights
+find it parked beside the landing pad.
+
+- **Pilot** · Drive with W/S, steer with A/D and brake with Space. Watch
+  the displayed stopping distance as the slope changes. At speed, a
+  sharp corner can demand more sideways force than the tyres can supply.
+  Slow down before turning. T gives a view from above.
+- **Engineer** · Select A, B or C with 1–3. Once parked within 8 m,
+  turn the mast with Q/E to centre the dot. Shift slows the movement.
+  Press F and keep the instrument steady for 2.4 s. The mast holds its
+  compass heading as the rover turns. Scan at least two separate sites.
+- **Together** · Compare sunlight and ice in **M**. Which resource will
+  run short if you grow food here? Park at a measured site and press
+  **F** to plant the beacon. On a replay the existing beacon stays put.
+  You can still add readings for the third site.
+
+Drive back to the marked pad next to Lark. Stop inside 3.4 m and have the
+pilot press **F**. Lift off, rendezvous and recover. Only a safe return
+commits the chosen site. The campus **Tracking** building will show it.
+
+**16 Waystation.** Carry the 318 kg platform in the cargo bay. Place
+the ship in stable Oru orbit with power and radio on. The engineer
+opens the doors, deploys Waystation and waits for a verified signal.
+Bring the crew home. Tracking now shows the orbit you actually achieved.
+
+## 17–19 · Make Oru habitable
+
+Before each descent, turn on the link in lunar orbit. The engineer
+downloads a site fix from Waystation. Collect a rock on the surface
+before boarding. Open **M** while hauling to compare the ground profile
+with the view ahead. This graph follows a straight line to the destination.
+If you see a red marker, go around the obstacle. Watch the braking estimate
+on the descent. Compare the stop from 6 m/s with the same reading on the
+empty trip back to Lark.
+
+Park within 3.65 m of the site centre, leaving room
+for the equipment. Aim the mast at the beacon and press **F**. The
+rover brakes while a module unfolds.
+
+For each paired test the pilot uses **A/D**, the engineer uses **Q/E**.
+Release the controls with both markers in the teal bands. Solo, set one
+and then the other. The rig checks both settings before it releases the
+rover. Finish every trip at Lark and recover the return vehicle on Ardin.
+
+**17 Power and ice.** Angle the array for local sunlight and lower
+the drill to the surveyed layer. A sunlit shelf can be short of water.
+An icy hollow may need extra batteries.
+
+**18 Room to breathe.** Try **U → Trail rover** in the assembly building
+first. Add 285 kg of habitat and watch the suspension settle. Will it
+stop as quickly at the same speed? At the site, fill the pressure shell
+and set the recycler to circulate two cabin volumes per hour. Use
+**U → Habitat** to check why that is about 62 m³/h.
+
+**19 First residents.** Deliver mixed stores and move the two researchers
+into the habitat. Both players stay in control of the program. Drive
+the lighter, empty rover back by radio. Fly the uncrewed lander up to
+the orbiter, dock and return the empty pod. Notice what happens to
+acceleration when the mass drops. Research shifts now become available.
+
+## 20–21 · Run a supply line
+
+These flights open together. You can send a supply shipment before
+installing the greenhouse. Stock is only consumed on a research shift.
+Closing the game, waiting for a friend and flying other missions cost
+the residents nothing.
+
+**20 Under glass.** Install the greenhouse. The pilot sets irrigation
+and the engineer sets lamp energy for the first leaf crop. After recovery,
+open **Research** on campus. Compare the same four days with resting
+beds, leaf greens and dwarf beans. The two residents need 6.4 kg of
+food on hand before harvest. Greens yield 3.28 kg per shift and beans
+yield 5.36 kg. Which leaves more days in reserve at your site?
+
+**21 Supply line.** Choose mixed stores, water tanks, rations or battery
+packs. Compare the expected days after delivery with the freight mass.
+Full tanks cap what you can keep. **Prepare supply flight** loads the
+chosen pallet. Verify the cargo on Lark, fly it to the beacon and recover.
+Each delivery attempts one four-day shift using the last committed crop.
+Changing the preview alone never spends supplies or changes that crop.
+
+To run a shift without launching, choose the crop and confirm **Run four
+days**. If the stores cannot cover it, the clock pauses and the supply
+shipment stays credited. Try a less demanding crop or launch another
+shipment. The running totals track days, harvest, driving and supply runs.
+
 ## When something goes wrong
 
 - **An action belongs to the other seat.** Check the role under **Tasks**.
@@ -209,3 +310,9 @@ the sample home using the return sequence from 13.
   to try the landing again. Check the actual Δv after staging.
 - **Recovered with a missing step.** Open **P** to see what the host
   observed. Replay the mission. Each attempt has its own checklist.
+- **Rover stuck.** Stop, then use **Esc → Tow to Lark**. Your cargo,
+  readings, mileage and charge stay with the vehicle. A crew change
+  applies the brakes and interrupts incomplete scans.
+- **Older outpost checkpoint.** Once a flight is credited or a research
+  shift runs, a previous delivery cannot be resumed for extra supplies.
+  Use the latest program and prepare a fresh launch.

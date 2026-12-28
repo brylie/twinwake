@@ -1,8 +1,10 @@
-# Twinwake 0.3.0
+# Twinwake 0.4.0
 
 A 3D space program for one or two people. Design a rocket, map Ardin,
-service a satellite, dock at Harbor and fly to Oru and home. Start with
-a short hop or open the hangar with every part available.
+service a satellite, dock at Harbor and fly to Oru. Choose a research
+site together, build a lunar outpost and plan the next supply flight.
+Start with a short hop, open the hangar with every part available or
+drive a rover in the lab right away.
 
 ## Connect
 
@@ -17,28 +19,65 @@ From a terminal, `./scripts/godot` finds `godot4`,
 1. Choose **Host a program** or **Free flight**. You can fly alone.
 2. On the second computer choose **Join** with the host's LAN address.
    Use the Wi-Fi or Ethernet IPv4 address if the hangar suggests a VPN.
-   Both computers need the same build. This version uses protocol 3.
+   Both computers need the same build. This version uses protocol 4.
 3. Keep the host running. Rejoin it after a disconnect for a fresh
    snapshot at 1×. The host keeps the design, program, chart and saves.
 
 Use a trusted private network. Twinwake listens on TCP 42821 without
 authentication or encryption. It has no accounts, relay or public lobby.
 For two local windows, run one command in each terminal. These start in
-the hangar. Press **P** for missions. Use `--host` for LAN hosting.
+the hangar. Press **K** for the campus or **P** for missions. Use
+`--host` for LAN hosting.
 
 ```sh
 ./scripts/godot -- --host-local
 ./scripts/godot -- --join=127.0.0.1
 ```
 
-Press **U** in the vehicle assembly building to check crew fit. Switch
-between the two-seat capsule, four-seat rescue cabin and Lark lander.
-**T** looks down through the roof. The cutaways use the flight suits,
-with the backpacks stowed, and show dimensions in metres.
+## Start at Ardin Space Centre
+
+**Host a program** opens the campus. Click a building's sign to enter.
+Each player can look around independently. The host chooses the flight.
+
+| Building | What to try |
+| --- | --- |
+| Mission Control · P | Select a mission, check prerequisites and prepare the rocket. |
+| Vehicle assembly · V | Edit the shared rocket. Press **U** for Crew Fit and **T** for the overhead view. |
+| Rover Lab · R | Practise surveying and hauling with either one or two players. |
+| Tracking | Follow Waystation's saved orbit or inspect the surface site. Drag and scroll to look around. |
+| Research | Compare crops, check days of supplies left and prepare a delivery. |
+
+In **Crew Fit**, compare the two-seat capsule, the four-seat rescue cabin,
+Lark, Trail and the expanded habitat. Each uses the same metre and the
+same 1.94 m suited astronaut. Try adding the habitat to the rover.
+Watch the deck drop as the load compresses the suspension.
+
+## Drive on Oru now
+
+1. Choose **Host a program → Rover Lab**. The pilot drives with **W/S**,
+   steers with **A/D** and brakes with **Space**. Aim for Sunrise Shelf
+   straight ahead. **T** switches between chase and overhead. **H** shows
+   mouse controls. **C** resets the camera.
+2. The engineer picks a route with **1–3**, turns the scanner with
+   **Q/E** and holds **Shift** for fine aim. Park inside 8 m. Centre the
+   dot, press **F** and hold still for the scan. Use **M** to compare
+   readings. Solo, operate both seats.
+3. Measure a second site. Mark a surveyed site with **F**, drive back to
+   Lark and park with **F**. For a stuck vehicle, stop and choose
+   **Esc → Tow to Lark**.
+4. In the lab, the host can use **Esc → Power, Habitat or Crops** to try
+   a loaded trip. These use your marked site or default to Copper Ridge.
+   Open **M** for terrain and braking distance. Park inside the delivery
+   circle, aim the mast and press **F**. Set
+   both instruments in the teal bands with **A/D** and **Q/E**.
+   Release them to run the check. Return via **Esc → Campus**.
+
+Practice preserves the original rocket, fuel, records and supplies. To
+keep a site in the program, fly **15 First tracks** and recover on Ardin.
 
 ## First splash
 
-1. Select **01 First splash → Prepare flight**. Either builder can fit
+1. Select **Mission Control → 01 First splash → Prepare flight**. Either builder can fit
    **Parachutes** under **Equipment**. The pilot chooses **Go to launch pad**.
 2. Open **P** for the checklist. Pick a step for the reason behind it.
    Try the prediction question before flying. The mission clock waits
@@ -50,7 +89,7 @@ with the backpacks stowed, and show dimensions in metres.
 4. Splash down at 12 m/s or less and open **Debrief → Missions**. The
    host unlocks the next flight after a safe return with all steps complete.
 
-The [flight guide](mission-series.md) covers the 14 missions, their
+The [flight guide](mission-series.md) covers the 21 missions, their
 prerequisites, the crew jobs and the physics to try along the way.
 **Esc → Pass the pilot seat** exchanges flight jobs. During a repair the
 two workstations stay assigned to the astronauts who started it.
@@ -90,7 +129,16 @@ Choose a part and a **+** socket. Build from the nose down through one pod,
 tanks and an engine. Add a decoupler, tanks and another engine for a second
 inline stage. The protective sleeve leaves with the core. Side boosters
 detach together. **Modules** adds a radio, solar wings, cargo bay, arm,
-docking collar, rescue seats and lander. Select the bay to choose a load.
+docking collar, rescue seats and lander. Select the bay or Lark to choose
+its load. The mass appears in the vehicle budget.
+
+To try a lunar payload before earning it, add the docking collar, solar
+wings, radio and Lark to the starter. Select **Trail rover** to explore
+the field or load a pallet for a trial delivery at Copper Ridge. After
+capture, power the radio and choose **Fly lander**. Extend the legs,
+collect a rock, board Trail, complete the work and park at Lark.
+Free flight uses its own site. Only assigned missions change the
+outpost and its stores.
 
 Click to reserve one part. Gold and teal identify the two builders. Both
 can edit different parts. **Release** or Esc frees yours. Delete removes
@@ -122,6 +170,8 @@ mission unlocks unchanged.
 | Suit attitude | Arrows pitch and yaw. Comma and period roll. Release to stabilize at the new angle. |
 | Repairs | F approaches or interacts. Hover and click the workpiece. Drag the tool or use Shift + WASD. Shift + D turns the crank. R toggles the operator's work camera. |
 | Harbor | R port camera. The pilot adjusts closing speed with W/S and holds with Space. The engineer taps arrows to translate and X to brake both axes. |
+| Trail | W/S drive, A/D steer, Space brake. Engineer uses 1–3 for sites and Q/E for the mast. F interacts. M shows survey results or a delivery route. T toggles the overhead camera. |
+| Commissioning | A/D and Q/E adjust one system per seat. Shift moves slowly. Release both inside their target bands. |
 | Local settings | F2 clear view, F6 lightning, F7 reentry vibration, F8 sound, F11 fullscreen. |
 
 ## Host saves
@@ -133,8 +183,12 @@ persist separately across flights. Each new save replaces its own slot.
 
 Godot stores these under `user://`. On macOS look in
 `~/Library/Application Support/Godot/app_userdata/Twinwake/`.
-Format 3 imports earlier designs and flight saves. Back up the folder
-before switching versions if you also intend to use an older build.
+Designs use format 3, flights use format 4 and the program uses format 2.
+Earlier records and coasting saves load without overwriting the originals.
+Back up the folder first if you intend to return to an earlier build.
+Each new outpost flight remembers the program revision at launch. Once
+a shipment or research shift changes the outpost, start a new delivery
+instead of reusing an older checkpoint. The last recovery remains viewable.
 
 ## Verify and distribute
 
@@ -145,10 +199,13 @@ before switching versions if you also intend to use an older build.
   saves. It prints the screenshots folder. To run two suites in the background,
   use `./scripts/test-visuals --minimize school operations`. Run
   `./scripts/test-visuals --minimize keyboard` to play both EVA repairs
-  using the keyboard controls.
+  using the keyboard controls. For the new facilities, run
+  `./scripts/test-visuals --minimize fit campus_views field_views outpost_views`.
 - `./scripts/film repair` records the crank close-up. Use `duet` for two
-  live seats side by side or `preview` for the flight to Oru and home.
-  Scripted inputs drive the game in all three. Each run creates a fresh
+  live seats side by side, `preview` for the flight to Oru and home or
+  `field` for a chaptered tour of the campus, crew measurements,
+  rover routes and outpost campaign.
+  Scripted inputs drive the game. Each run creates a fresh
   folder under `build/` with an MP4, stills, game sound and logs. Allow
   3 GB for temporary frames and use FFmpeg with AAC and either VideoToolbox
   or libx264. Set `FFMPEG` to its executable path if needed.
@@ -163,7 +220,7 @@ before switching versions if you also intend to use an older build.
   on Linux for pull requests. To share a build with your crew, use
   **Actions → Desktop builds → Run workflow**, choose the branch and
   download its desktop artifact when the build finishes. A matching
-  version tag such as `v0.3.0` publishes the ZIPs on GitHub Releases in
+  version tag such as `v0.4.0` publishes the ZIPs on GitHub Releases in
   a repository with release permissions. There is no in-game updater.
 
 The Mac build is signed ad hoc and lacks notarization. On the Apple

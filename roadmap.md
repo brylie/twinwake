@@ -49,6 +49,27 @@
 - Format 3 designs and saves with migration, protocol 3, independent
   program and survey files, desktop visual tests and preview scripts.
 
+## Added in 0.4.0
+
+- One metre per local unit across the launch stack, suits, lander,
+  rover and outpost. Inspect seat, hatch and pallet clearances in Crew Fit.
+- A coastal campus with a Vehicle Assembly Building, Mission Control,
+  Rover Lab, Research and Tracking. Enter the lab on day one to practise
+  surveying, driving and setting up equipment.
+- [Seven more assignments](mission-series.md)
+  after sample return. Fly First tracks and Waystation in either order,
+  then ferry the grid, habitat, crew, greenhouse and repeat supplies.
+- A two-person rover with four tyre contacts, load-dependent motor
+  acceleration, spring travel, tracks, dust and ballistic motion on Oru.
+  Drive and operate the scanner independently.
+- Three sites with different light and ice. Pitch the array, drill for ice,
+  test pressure and airflow, then balance irrigation and grow lights.
+  Leave two residents at the habitat and fly an uncrewed return.
+- Persistent stock, four-day research shifts, crop forecasts and a
+  repeatable choice of four supply manifests. Replaying a checkpoint
+  cannot duplicate deliveries. Flight format 4, program format 2 and
+  protocol 4 retain earlier flight records and qualifications on the host.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
@@ -56,17 +77,27 @@ one crew-controlled ship, one or two inline stages and one optional pair
 of liquid side boosters. The lander can leave its orbiter above Oru.
 The planner favors low equatorial orbits. Arbitrary designs can run out
 of propellant. The model omits planetary rotation, wind forces, lift,
-surface relief collisions, independent debris physics and finite suit or
-attitude-jet fuel. Close approach translation and lander thrust use fuel.
+independent debris physics and finite suit or attitude-jet fuel. Flight
+and landing use spherical surfaces. Trail drives on local terrain.
+Close approach translation and lander thrust use fuel.
 The sky and ocean are procedural scenery. There is no forecast simulation.
 
-Each assignment uses fixed initial target orbits. Deployed satellites
-persist in their flight save. There is no fleet simulation between launches.
+Harbor and Kite use fixed initial target orbits. Deployed satellites
+persist in their flight save. Waystation also persists in the program as
+an uncrewed navigation relay with a view in Tracking. Harbor is the
+docking destination. There is no fleet simulation between launches.
 Rescue and supplies use mass and mission state. The passengers are not
 extra playable seats. Harbor assists fine centering after a good brake.
 The grapple and supply transfers follow fixed joint paths. Lark's
 descent, ascent and final approach are assisted. Its two rendezvous
 burns are impulsive.
+
+The three site choices share one local field with a 97 m radio radius.
+Later deliveries return to this field. Tracking shows the installed
+equipment. The habitat interior is a scale cutaway. Surface travel uses
+the rover. The game accounts for resident needs only during explicit
+research shifts and supply runs. Crops offset some of the food demand
+and replenishment remains necessary.
 
 Next, playtest on two physical computers and on Windows, Linux and Intel
 Mac. Evaluate slower integrated graphics and high-resolution displays.
@@ -76,9 +107,10 @@ A public download channel requires a repository with release permissions.
 ## Possible later branches
 
 - Continue a survey pin into targeted recovery or terrain-aware landing.
-- Track a deployed relay across missions, then diagnose and service that
-  exact satellite. Add independent power budgets for long eclipses.
-- Expand the Oru surface mission with walking, a rover and sample choices.
+- Add docking and servicing at Waystation and independent power budgets
+  for long eclipses.
+- Expand the Oru landing field with surface walks, interior experiments,
+  sample choices and overland routes between distant beacons.
 - Add manual descent, docking without fine centering, solid motors and more
   flexible mounting. Other possibilities include space planes and a research economy.
 - Revisit browser delivery with a compatible transport and an export and

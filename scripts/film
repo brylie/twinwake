@@ -8,7 +8,8 @@ case "$scene" in
     repair) rate=13800 ;;
     duet) rate=16700 ;;
     preview) rate=10600 ;;
-    *) echo "Use repair, duet or preview." >&2; exit 2 ;;
+    field) rate=12200 ;;
+    *) echo "Use repair, duet, preview or field." >&2; exit 2 ;;
 esac
 ffmpeg=${FFMPEG:-ffmpeg}
 encoders=$("$ffmpeg" -hide_banner -encoders)
@@ -34,8 +35,11 @@ if grep -Eq 'ERROR:|^FAIL' "$work/record.log" ||
     exit 1
 fi
 movie="$work/$scene.mp4"
-"$ffmpeg" -hide_banner -loglevel error -nostdin -n -framerate 30 \
-    -i "$work/%05d.jpg" -i "$work/game.wav" -map 0:v:0 -map 1:a:0 \
+inputs=(-framerate 30 -i "$work/%05d.jpg" -i "$work/game.wav")
+if [[ -s "$work/chapters.ffmeta" ]]; then
+    inputs+=(-f ffmetadata -i "$work/chapters.ffmeta" -map_metadata 2 -map_chapters 2)
+fi
+"$ffmpeg" -hide_banner -loglevel error -nostdin -n "${inputs[@]}" -map 0:v:0 -map 1:a:0 \
     -vf scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p \
     -colorspace bt709 -color_trc bt709 -color_primaries bt709 "${codec[@]}" \
     -c:a aac -ar 44100 -b:a 96k -movflags +faststart "$movie"

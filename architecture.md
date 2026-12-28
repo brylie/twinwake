@@ -8,7 +8,7 @@ send intentions through `Session.command`. Only the host advances `Flight`.
 A client renders a snapshot, controls its own camera, and has no separate
 physics simulation to reconcile.
 
-`Link` uses protocol 3 on TCP 42821 for one guest on a trusted LAN. `Channel`
+`Link` uses protocol 4 on TCP 42821 for one guest on a trusted LAN. `Channel`
 frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
 partial reads and writes and times out silent peers after eight seconds.
 Idle seats send a heartbeat every second of wall time. Each poll checks
@@ -27,7 +27,7 @@ clear votes and reset the clock to 1×. Rejoining gets a complete snapshot.
 
 ## Program and seats
 
-`Program.FLIGHTS` defines 14 assignments, each with prerequisites,
+`Program.FLIGHTS` defines 21 assignments, each with prerequisites,
 equipment, steps, a science question in `MissionPanel` and a reward.
 `Session` selects a blueprint and keeps the previous free-flight design
 while the group is in the program. It checks unlocks on edit and preflight.
@@ -37,6 +37,13 @@ Only `Session.award` after a safe splash can add a result to the ledger.
 The map, checklists and predictions are local presentations of that model.
 Answers have no effect on access to later assignments.
 
+Ardin Space Centre is the 3D entry point for the program. Mission Control,
+Vehicle Assembly, Tracking and Research all read the same host state.
+The Rover Lab borrows the current seats and starts a temporary flight
+at the lunar surface. It uses the actual driving, work and commissioning
+rules. Leaving it restores the prior design and assignment without
+writing an award, save, survey or delivery.
+
 The pilot controls flight. In paired assignments `Program.SYSTEMS`
 reserves navigation planning, equipment, chute deployment and port-height
 correction for the other seat. Passing control exchanges these roles.
@@ -44,11 +51,29 @@ Free flight keeps equipment open to both players. EVA uses its own
 station assignments, fixed at first exit. A lone operator can perform all
 the commands. Gating runs at the same authority boundary in every mode.
 
+## Metric construction
+
+One local 3D unit is one metre. `game/model/dimensions.gd` defines the
+physical reference points used by the rig, suit skeleton, cabin seats,
+lander, rover and habitat. A standing suited crew member measures
+1.9435 m from sole to helmet. The seat reference places the helmet crown
+1.649 m above the floor. Adjacent seats are 0.86 m apart. The pod has a
+2.54 m internal diameter and 1.84 m clear height. Rescue seats form a
+second, rear-facing row. Lark offers two seats with a 2.23 m internal
+diameter and 1.79 m clear height. Flight seats exclude the detachable
+29 kg backpacks. The rover seats and habitat hatch accommodate them.
+
+The VAB cutaways use the flight suit and its actual joints. `tests/fit.gd`
+measures posed vertices against the floor, roof, wall, neighboring suit,
+pallet and hatch. Its driving checks include both steering extremes.
+The camera scale is independent of part length.
+
 ## Rocket and flight model
 
 `Assembly` format 3 stores a revision, increasing part IDs, the next ID, up
 to twelve inline parts, six equipment types, seven module types, finishes,
-cargo and explicit port connections.
+cargo and explicit port connections. A lander without a freight field
+loads with its original empty manifest.
 The nose starts at zero. Each lower port adds the preceding length in metres.
 The radial pair attaches to opposite sides of the last tank, sensors to the
 first tank, and recovery gear to the pod. Connections are regenerated and
@@ -57,8 +82,8 @@ camera keeps a fixed world scale across edits.
 
 | Part | Length × diameter in metres | Dry kg |
 | --- | --- | ---: |
-| Nose | 1.35 × 1.55 | 60 |
-| Pod | 1.65 × 1.6 | 400 |
+| Nose | 1.70 × 2.62 | 60 |
+| Pod | 2.30 × 2.76 | 188 + two suited crew at 106 each |
 | Engine | 1.15 × 1.65 | 200 |
 | Decoupler | 0.35 × 1.8 | 65 |
 | Tank | 1–5 × 1.2–2.6 in 0.1 m steps | 40 + 10% of capacity |
@@ -69,9 +94,17 @@ camera keeps a fixed world scale across edits.
 | Surface radar | On the upper tank | 18 |
 | Radio and wings | Separate deployable parts | 14 and 46 |
 | Cargo bay and arm | Empty bay, optional articulated arm | 92 and 55 |
-| Cargo | Kite, Tern, food or medical kits | 95, 126, 210 or 142 |
-| Collar and rescue seats | Two additional occupants add 160 kg | 66 and 114 |
-| Lark | 445 kg dry plus 775 kg propellant | 1,220 loaded |
+| Cargo | Kite, Tern, food, medical kits or Waystation | 95, 126, 210, 142 or 318 |
+| Collar and rescue seats | Two additional occupants add 212 kg | 66 and 114 |
+| Lark | 2.42 m cabin diameter | 445 plus 775 propellant |
+| Surface hardware | Rover, grid, habitat or greenhouse | 226, 202, 285 or 168 |
+| Resupply | Mixed, water, food or cells | 108, 142, 92 or 133 |
+
+Two 82 kg occupants each wear a 24 kg suit. Their mass transfers from
+the orbiter to Lark for the descent. Freight leaves Lark at deployment.
+The residency mission leaves both astronauts and their packs on Oru.
+The return lander loses 270 kg and the remote pod comes home 212 kg
+lighter. Additional rescue passengers count from the time they board.
 
 Fuel in kg is 500 × π × (diameter / 2)² × length per tank. Each active engine
 delivers up to 220 kN with effective exhaust velocity 1,650 m/s. Flow is
@@ -200,6 +233,54 @@ The pilot commands final closure from a nominal 23 m hold. Collar offsets
 account for the assembled length. After docking the original orbiter and
 its remaining fuel resume the journey. There is no second flight clock.
 
+## Oru field and research
+
+The driving field uses metres east and south of Lark. A 97 m radio
+boundary encloses three graded sites and a field of rocks. `LunarGround`
+interpolates the same 1 m triangles the player sees beneath each tyre.
+The four contact samples set the pitch, bank and mean ground height.
+At a crest, the vehicle can leave the surface and follow a ballistic
+path. Gravity is Oru's μ/R², about 3.06 m/s², for every load.
+
+Trail's wheelbase is 2.08 m and its track is 1.80 m. Each of four motors
+provides up to 75 N·m at a tyre radius of 0.365 m. Tractive force divided
+by vehicle mass gives acceleration, limited by available grip and
+adjusted for slope and rolling resistance. Steering curvature uses
+tan(angle) / wheelbase and a lateral grip limit. Braking deceleration
+on level ground is the smaller of 1,280 N / mass and 0.88 g. Each
+7,600 N/m spring carries a quarter of the static load. The 496 kg
+crewed rover settles 50 mm. The habitat adds 285 kg, increasing sag to
+79 mm. The HUD estimates stopping distance from speed, load and grade.
+The delivery chart samples ground height and rover clearance every
+0.5 m or less along a straight line. The first obstruction is marked
+at the edge of the rover's clearance radius. The driver steers around
+it. Level braking tests compare the integrated distance to v²/(2a).
+
+The pilot drives and parks. The engineer selects a site and pans a
+stabilized scanner. The host expires unattended inputs after 0.31 s
+and brakes on disconnect. A scan needs 2.4 s at rest within 8 m and
+10° of aim. A delivery uses 3.65 m. Two scans qualify the crew to mark
+a site. Power, habitat and greenhouse commissioning each require two
+independently adjusted readings, stationary in tolerance for 1.85 s.
+Solo players adjust them in turn. Hardware follows the accepted readings.
+
+`Expedition` keeps work in the flight until recovery. The host commits
+the site, Waystation's orbital state, modules and supplies to `Outpost`
+only if the departing revision still matches. Loading the same checkpoint
+twice cannot deliver a second pallet. The relay provides the location
+fix for later landings. Tracking displays its orbit and the selected
+site even between flights.
+
+Time at the site advances in four-day shifts, confirmed at Research or
+attempted after a successful resupply. Two residents use 1.6 kg of food
+per day. The water loop reclaims 65% of 6 L/day and oxygen recovery
+reclaims 75% of 1.6 kg/day. Electrolysis consumes another 0.42 L/day and
+returns 0.36 kg/day of oxygen. Sun and ice scores scale the array and
+drill output. Lamps and irrigation add to base demand. Leaves and beans
+yield 0.82 and 1.34 kg/day respectively, credited at harvest. The crew
+must have rations through the entire shift. Forecasts enforce storage
+limits and pause before a shortage. Closing the game uses no resources.
+
 ## EVA, science and recovery
 
 `Spacewalk` integrates each suit's Cartesian displacement and velocity relative
@@ -316,10 +397,15 @@ and event history. Only clear 1× coasts qualify. The lunar and splashdown
 records are automatic. Restores start at 1× with the host piloting and no
 locks, votes, observation stops or suits outside. Version 1 upgrades add
 equipment and recompute burn duration for changed dry mass. Unsafe old plans
-are cleared with an event asking for a new plan. Format 3 imports versions
-1 and 2 as free flight with default program, work and payload state.
-New saves retain the active assignment, repair progress and lander
+are cleared with an event asking for a new plan. Format 4 imports versions
+1 and 2 as free flight with default program, work and payload state. It
+updates the collar clearance of version 3 landers. A rescue with two
+passengers already aboard keeps its earlier 160 kg allowance through
+recovery, including after saving again.
+
+New saves retain the assignment, repair progress, expedition, lander
 epoch and rendezvous when present. `ardin.json` and `program.json`
-are separate host files. Rewinding a flight preserves survey coverage and
-earned qualifications. Invalid charts or ledgers are left on disk and
+are separate host files. Program format 2 imports version 1 records
+with a fresh outpost. Rewinding a flight preserves coverage, qualifications
+and committed deliveries. Invalid charts or ledgers are left on disk and
 the affected progress stays in memory with a warning.
