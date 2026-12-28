@@ -428,7 +428,7 @@ func coast_to_guard() -> void:
 func reach_oru(id: String) -> void:
 	launch(id)
 	if f==null or failures: return
-	if id in Program.LANDINGS or (id=="" and "lander" in f.s.ops.kits):
+	if id in Program.LANDINGS or id in Program.Cargo.PROJECTS or (id=="" and "lander" in f.s.ops.kits):
 		power()
 	act("plan")
 	go_plan()

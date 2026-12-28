@@ -49,8 +49,11 @@ static func pallet_pose(source: Transform3D, destination: Transform3D, phase: fl
 	var out := smoothstep(0.0,0.18,t)
 	var p := start+Vector3(signf(start.x)*0.87,0.115,0)*out
 	p.z = lerpf(start.z,AISLE,smoothstep(0.12,0.33,t))
-	var cross := smoothstep(0.59,0.8,t) if habitat else smoothstep(0.30,0.51,t)
-	var along := smoothstep(0.29,0.62,t) if habitat else smoothstep(0.42,0.80,t)
+	var central := habitat or absf(end.x)<0.20
+	# Stay outboard until the wrist has passed the shoulder. Crossing
+	# underneath a central socket first makes the elbow singular.
+	var cross := smoothstep(0.59,0.8,t) if central else smoothstep(0.30,0.51,t)
+	var along := smoothstep(0.29,0.62,t) if central else smoothstep(0.42,0.80,t)
 	p.x = lerpf(p.x,end.x,cross)
 	p.y = lerpf(p.y,end.y,along)
 	p.z = lerpf(p.z,end.z,smoothstep(0.81,1.0,t))

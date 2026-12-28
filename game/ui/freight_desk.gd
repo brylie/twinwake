@@ -9,13 +9,15 @@ const Logistics := Draft.Logistics
 const Outpost := Draft.Outpost
 const UI := preload("res://game/ui/surface.gd")
 const Art := UI.Art
-const ITEMS := ["grid","habitat","garden","mixed","water","food","cells","fuel","loft","shell","bench","empty"]
+const ITEMS := ["grid","habitat","garden","mixed","water","food","cells","fuel","shell","bench","loft","truss","pier","empty"]
 const DETAIL := {
 	"grid":"Collect water and power the site. Install this before the habitat or propellant pumps.",
 	"habitat":"Build a pressurised home. Bring researchers on First residents once the air loop works.",
 	"garden":"Grow food during four-day shifts. Light and irrigation draw on local reserves.",
 	"fuel":"A 156 kg pallet adds 120 kg of usable propellant to the 360 kg surface tank.",
 	"loft":"Install a pressurised module with four storage berths at Waystation. This stays in orbit.",
+	"truss":"Folded solar wings. Join the bus bar on EVA after fitting the orbital habitat.",
+	"pier":"A ferry dock with four chilled sample lockers. Fit the pump to the powered station.",
 	"shell":"Bring both lab parts in either order. The first waits in storage beside the habitat.",
 	"bench":"Deliver the instrument bench. Mount the completed lab on the habitat and calibrate it.",
 	"empty":"With one empty rack, choose at least one case to bring home."
@@ -45,6 +47,10 @@ func close(c: UI) -> void:
 	c.focus_id = ""
 
 
+func map_button(c: UI) -> String:
+	return "program:waystation" if c.browsing and c.lessons.page=="waystation" else "program:freight"
+
+
 func press(c: UI, action: String) -> void:
 	var value := action.get_slice(":",2)
 	var state := c.link.state
@@ -60,7 +66,12 @@ func press(c: UI, action: String) -> void:
 			else: draft.bay = int(value)
 		"item": draft.choose(value)
 		"route": p.slots[draft.bay].route = value
-		"back": p.back = int(value)
+		"back":
+			p.back = int(value)
+			if not p.back: p.erase("cache")
+		"cache":
+			if p.get("cache",false): p.erase("cache")
+			elif p.back: p.cache = true
 		"pump": p.top_up = not p.top_up
 		"stack": draft.stack = value
 		"convert","shift":
@@ -88,7 +99,7 @@ func draw(c: UI) -> void:
 	c.button("ship:plan",Rect2(324,30,153,40),"Flight plan",UI.SEA if page=="plan" else UI.FIELD,true,16)
 	c.button("ship:review",Rect2(487,30,152,40),"Flight review",UI.SEA if page=="review" else UI.FIELD,true,16)
 	c.button("ship:stores",Rect2(649,30,204,40),"Stores and projects",UI.SEA if page=="stores" else UI.FIELD,true,16)
-	c.button("program:freight",Rect2(900,30,170,40),"Missions    P",UI.FIELD,true,15)
+	c.button(map_button(c),Rect2(900,30,170,40),"Missions    P",UI.FIELD,true,15)
 	c.button("ship:close",Rect2(1082,30,167,40),"Back    Esc",UI.FIELD,true,15)
 	if page=="stores":
 		inventory(c)
@@ -115,7 +126,7 @@ func editor(c: UI) -> void:
 	var wide := Cargo.wide(p)
 	var career := draft.project!=""
 	c.box(Rect2(30,93,752,644),INK,16,UI.EDGE)
-	var name: String = Program.number(draft.project)+"     "+Program.FLIGHTS[draft.project].name if career else "Free flight    /    Rehearsal"
+	var name: String = Program.FLIGHTS[draft.project].name if career else "Free flight    /    Rehearsal"
 	c.label(54,133,name,22,UI.GOLD,true)
 	var sub := "Practice with a temporary site. Career stock and awards stay unchanged."
 	if career:
@@ -141,30 +152,31 @@ func editor(c: UI) -> void:
 	c.label(320,295,"Maximum on board   ·   540 kg",14,UI.MUTED,false,436,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in range(ITEMS.size()):
 		var k: String = ITEMS[i]
-		var rect := Rect2(54+238*(i%3),309+58*floori(i/3.0),227,50)
+		var rect := Rect2(54+238*(i%3),304+48*floori(i/3.0),227,44)
 		var chosen: bool = line.kind==k
 		var hover := c.hot("ship:item:"+k,rect,detail(k))
 		c.box(rect,TEAL if chosen else UI.FIELD,8,UI.PAPER if hover else (UI.SEA if chosen else UI.EDGE))
 		var at := rect.position
-		symbol(c,k,at+Vector2(24,25),UI.SEA if chosen else UI.SKY)
-		c.label(at.x+48,at.y+21,Cargo.NAMES[k],15,UI.PAPER,true)
+		symbol(c,k,at+Vector2(24,22),UI.SEA if chosen else UI.SKY)
+		c.label(at.x+48,at.y+18,Cargo.NAMES[k],15,UI.PAPER,true)
 		var text := "%.0f kg" % Cargo.KG[k]
 		var rack: Array = c.link.state.outpost.freight.rack
 		if career and k in rack: text += "   ·   %d in orbit" % rack.count(k)
 		if k=="fuel": text += "   ·   120 kg usable"
-		c.label(at.x+48,at.y+40,text,13,UI.MUTED)
+		c.label(at.x+48,at.y+36,text,13,UI.MUTED)
 	c.label(55,564,"ROUTE",13,UI.SKY,true)
 	for i in range(3):
 		var key: String = Cargo.ROUTES[i]
-		var enabled: bool = (key=="store" if line.kind=="loft" else key=="direct" or line.kind!="empty")
+		var enabled: bool = (key=="store" if line.kind in Cargo.HARDWARE else key=="direct" or line.kind!="empty")
 		c.button("ship:route:"+key,Rect2(54+238*i,577,227,39),Cargo.ROUTE_NAMES[i],UI.SEA if line.route==key else UI.FIELD,enabled,15,
 			["Unload this pallet at the surface beacon.","Dock with Waystation and leave the pallet in lunar orbit.","Launch this rack empty and collect a stored pallet before descent."][i])
 	c.line(54,639,756,639)
-	c.label(55,670,"Sample cases home",16,UI.PAPER,true)
+	c.label(55,670,"Sample cases",16,UI.PAPER,true)
 	c.label(55,699,"32 kg each",14,UI.MUTED)
 	for i in range(3):
-		c.button("ship:back:"+str(i),Rect2(240+53*i,659,46,43),str(i),UI.SEA if i==p.back else UI.FIELD,i<=p.slots.size(),16,"Carry one sealed case in each empty rack after unloading.")
-	c.button("ship:pump",Rect2(436,659,321,43),"Refuel Lark at site    "+("ON" if p.top_up else "OFF"),UI.SEA if p.top_up else UI.FIELD,true,15,"Pump up to 120 kg from surface stock into Lark before ascent.")
+		c.button("ship:back:"+str(i),Rect2(195+53*i,659,46,43),str(i),UI.SEA if i==p.back else UI.FIELD,i<=p.slots.size(),16,"Carry one sealed case in each empty rack after unloading.")
+	c.button("ship:cache",Rect2(370,659,170,43),"To Waystation" if p.get("cache",false) else "To Ardin",UI.SEA if p.get("cache",false) else UI.FIELD,p.back>0,15,"Switch between returning the cases to Ardin and leaving them for Sample courier at the pier.")
+	c.button("ship:pump",Rect2(551,659,206,43),"Refuel at site    "+("ON" if p.top_up else "OFF"),UI.SEA if p.top_up else UI.FIELD,true,15,"Pump up to 120 kg from surface stock into Lark before ascent.")
 
 
 static func detail(kind: String) -> String:
@@ -182,7 +194,7 @@ static func symbol(c: UI, kind: String, at: Vector2, color: Color) -> void:
 				c.box(Rect2(6*i-5,-11,10,23),color,4)
 				c.line(i*6,-14,i*6,-11,UI.PAPER,3)
 				c.box(Rect2(i*6-5,0,10,5),UI.GOLD if kind=="fuel" else UI.FIELD,1)
-		"grid","loft":
+		"grid","loft","truss":
 			for i in [-1,1]:
 				c.box(Rect2(9*i-5,-8,10,16),UI.FIELD,1,color)
 				for y in [-3,2]: c.line(9*i-4,y,9*i+4,y,color,1)
@@ -209,7 +221,10 @@ static func symbol(c: UI, kind: String, at: Vector2, color: Color) -> void:
 
 func performance(c: UI, state: Dictionary, stats: Dictionary) -> void:
 	var p := draft.plan
-	var swap := not Cargo.transfers(p).is_empty()
+	var outward := Cargo.transfers(p).size()
+	var cache: bool = p.get("cache",false)
+	var transfers := outward+int(cache)
+	var swap := transfers>0
 	var landing := Cargo.landing(p)
 	c.box(Rect2(802,93,448,644),INK,16,UI.EDGE)
 	c.label(828,132,"Vehicle",21,UI.PAPER,true)
@@ -222,7 +237,7 @@ func performance(c: UI, state: Dictionary, stats: Dictionary) -> void:
 			["Keep every edited part of the current rocket.","Load the standard two-stage carrier and side boosters.","Fit longer tanks, a wider core and larger side boosters."][i])
 	var points := [Vector2(871,249),Vector2(1027,226),Vector2(1178,249)]
 	var track := Color("40617b")
-	c.draw_line(points[0],points[2],track if swap else UI.SEA,1.8,true)
+	c.draw_line(points[0],points[2],track if outward else UI.SEA,1.8,true)
 	c.draw_line(points[0],points[1],UI.SEA if swap else track,1.8,true)
 	c.draw_line(points[1],points[2],UI.SEA if swap and landing else track,1.8,true)
 	Art.planet(c,points[0],19.5)
@@ -230,13 +245,13 @@ func performance(c: UI, state: Dictionary, stats: Dictionary) -> void:
 	Art.moon(c,points[2],18.0)
 	for i in range(3):
 		var sub: String = ["Ardin","Waystation","Outpost"][i]
-		var values := ["%.0f kg" % stats.pad,("%d transfers" % Cargo.transfers(p).size() if Cargo.transfers(p).size()!=1 else "1 transfer") if swap else "Direct","%.0f kg" % stats.down if landing else "No landing"]
+		var values := ["%.0f kg" % stats.pad,("%d transfers" % transfers if transfers!=1 else "1 transfer") if swap else "Direct","%.0f kg" % stats.down if landing else "No landing"]
 		c.centered(Rect2(points[i].x-64,274,128,21),sub,14,UI.MUTED,false)
 		c.centered(Rect2(points[i].x-64,296,128,21),values[i],15,UI.SEA if i==1 and swap else UI.PAPER)
 	c.line(827,333,1224,333)
 	var rows := [["Launch mass","%.2f t" % (stats.wet/1000.0)],["Thrust / weight","%.2f" % stats.twr],
 		["Carrier Δv","%.0f m/s" % stats.dv],["Lark Δv at separation","%.0f m/s" % stats.lander if landing else "—"],
-		["Return cargo","%.0f kg" % stats.home]]
+		["To cold storage","%.0f kg" % (p.back*Cargo.CASE_KG)] if p.get("cache",false) else ["Return cargo","%.0f kg" % stats.home]]
 	for i in range(rows.size()):
 		var y := 364.0+i*30
 		c.label(829,y,rows[i][0],16,UI.MUTED)
@@ -244,6 +259,9 @@ func performance(c: UI, state: Dictionary, stats: Dictionary) -> void:
 	c.line(827,504,1224,504)
 	var tip := "These pallets cost %.0f m/s of launch Δv compared with empty racks on this rocket." % stats.cost
 	if stats.cost<0.5: tip = "An empty launch saves carrier fuel. Collecting stock later adds mass to the descent."
+	if cache:
+		tip = "After the landing, dock the orbiter at the pier to store the cases. A courier can collect them later."
+		if outward>0: tip = "Dock twice. Transfer the pallet before descent. After ascent, return to store the cases at the pier."
 	c.paragraph(829,531,392,tip,15,UI.SKY,21)
 	var issue: String = stats.problem
 	var replacing: bool = draft.stack!="keep" or state.assignment!=draft.project
@@ -265,21 +283,21 @@ func inventory(c: UI) -> void:
 	c.box(Rect2(30,93,603,643),INK,16,UI.EDGE)
 	c.label(54,134,"Projects",23,UI.PAPER,true)
 	c.label(210,133,"%d freight flights    ·    %d pallets lifted" % [d.flights,d.pallets],15,UI.MUTED,false,394,HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in range(Cargo.PROJECTS.size()):
-		var id: String = Cargo.PROJECTS[i]
+	for i in range(Cargo.FREIGHT.size()):
+		var id: String = Cargo.FREIGHT[i]
 		var ready := Program.available(id,state.records)
 		var y := 158+i*90
 		var text := Logistics.progress(d,id)
 		if not ready:
 			var needs := PackedStringArray()
 			for k: String in Program.FLIGHTS[id].needs:
-				if k not in state.records: needs.append(Program.number(k)+"  "+Program.FLIGHTS[k].name)
+				if k not in state.records: needs.append(Program.FLIGHTS[k].name)
 			text = "Requires  "+"  ·  ".join(needs)
 		c.box(Rect2(54,y,553,79),UI.FIELD,10)
-		c.label(70,y+32,Program.number(id)+"    "+Program.FLIGHTS[id].name,17,UI.SEA if id in state.records else UI.PAPER,true)
+		c.label(70,y+32,Program.FLIGHTS[id].name,17,UI.SEA if id in state.records else UI.PAPER,true)
 		c.label(70,y+58,text,14,UI.MUTED,false,390)
 		c.button("ship:project:"+id if ready else "brief:"+id,Rect2(475,y+19,114,41),"Plan" if ready else "View",TEAL if ready else UI.PANEL,true,15)
-	c.button("ship:project:sustain",Rect2(55,635,267,43),"Plan resupply" if o.crew else "Resupply after 19",TEAL,o.crew,16,
+	c.button("ship:project:sustain",Rect2(55,635,267,43),"Plan resupply" if o.crew else "Needs First residents",TEAL,o.crew,16,
 		"Compare all four supply pallets and suggest the one with the most research days for your crop.")
 	c.button("ship:project:practice",Rect2(333,635,274,43),"Rehearse in Free flight",UI.FIELD,true,16)
 	c.label(55,708,"Rehearsals use a temporary site. Your program stays unchanged.",14,UI.MUTED)
@@ -295,7 +313,11 @@ func inventory(c: UI) -> void:
 		symbol(c,kind,Vector2(x+25,y+25),UI.SKY)
 		var title: String = Cargo.NAMES[kind] if d.depot else "Fit orbital habitat"
 		c.label(x+52,y+31,title,15,UI.PAPER if kind!="empty" else UI.MUTED,kind!="empty")
-	c.line(676,292,1224,292)
+	c.label(677,295,("Pier online     ·     %d / %d cold lockers used" % [d.cold,Cargo.COLD]) if d.pier else ("Power online" if d.truss else "Plan the next module"),14,UI.SEA,true)
+	if map_button(c)=="program:waystation":
+		c.button("program:freight",Rect2(1053,273,171,32),"Freight map   ›",UI.FIELD,true,14)
+	else:
+		c.button("program:waystation",Rect2(1053,273,171,32),"Station map   ›",UI.FIELD,true,14)
 	c.label(677,330,"Surface stores",21,UI.PAPER,true)
 	c.label(948,329,"Day %d    ·    %d cases ready" % [o.days,d.cases],15,UI.SEA,true,275,HORIZONTAL_ALIGNMENT_RIGHT)
 	c.label(677,364,"Propellant     %.0f / %.0f kg" % [d.fuel,Cargo.CAPACITY],16,UI.GOLD,true)
@@ -326,7 +348,7 @@ func review(c: UI, stats: Dictionary) -> void:
 	c.label(55,133,"On safe return" if career else "Practice outcome",22,UI.GOLD,true)
 	c.button("ship:plan:edit",Rect2(620,108,136,37),"Edit cargo",UI.FIELD,true,15)
 	var goals := PackedStringArray()
-	for id: String in view.get("awards",[]): goals.append(Program.number(id)+"  "+Program.FLIGHTS[id].name)
+	for id: String in view.get("awards",[]): goals.append(Program.FLIGHTS[id].name)
 	var heading := "New awards    ·    " if career else "Would complete    ·    "
 	var summary := heading+"     /     ".join(goals)
 	if goals.is_empty():
@@ -399,6 +421,7 @@ func stores_preview(c: UI, view: Dictionary) -> void:
 		if after>0: c.box(Rect2(x,y+10,339*after/cap,5),tint,2)
 		c.line(x+339*before/cap,y+7,x+339*before/cap,y+18,UI.PAPER,1.8)
 	var line := "Lab parts  %d / 2     ·     Propellant %.0f / %.0f kg     ·     Science home %.0f kg" % [d.parts.size(),d.fuel,Cargo.CAPACITY,d.returned*Cargo.CASE_KG]
+	if d.pier: line = "Cold lockers  %d / %d     ·     Ferry runs  %d     ·     Science home %.0f kg" % [d.cold,Cargo.COLD,d.ferries,d.returned*Cargo.CASE_KG]
 	c.label(55,502,line,15,UI.PAPER,true)
 	var advice := "Bring the crew to a powered habitat to begin research shifts."
 	if next.crew:

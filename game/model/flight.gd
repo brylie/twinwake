@@ -15,6 +15,7 @@ const Skywatch := preload("res://game/model/skywatch.gd")
 const Survey := preload("res://game/model/survey.gd")
 const Program := preload("res://game/model/program.gd")
 const Payload := preload("res://game/model/payload.gd")
+const Yard := Payload.Yard
 const Rendezvous := preload("res://game/model/rendezvous.gd")
 const Lander := preload("res://game/model/lander.gd")
 const Expedition := preload("res://game/model/expedition.gd")
@@ -62,6 +63,9 @@ func _init(design: Dictionary, guided: bool = true, assignment: String = "", out
 		s.expedition = Expedition.training_field(s.ops.freight)
 	else:
 		s.expedition = Expedition.begin(assignment,s.ops.freight,outpost if not outpost.is_empty() else Program.Outpost.initial())
+		if assignment=="courier":
+			s.ops.collect = mini(2,s.expedition.get("stock",{}).get("cold",0))
+			s.ops.cases = 0
 	if assignment == "hop":
 		s.recovery.auto = false
 	radar = not Assembly.kit(design, "mapper").is_empty()
@@ -204,7 +208,7 @@ func eva_reason() -> String:
 	if s.ops.remote: return "The researchers are on Oru. This return is remote."
 	if not s.lander.is_empty():
 		return "Return to the orbiter before a spacewalk."
-	if Payload.busy(s) or s.ops.state not in ["","grappled"]:
+	if Payload.busy(s) or (s.ops.state not in ["","grappled"] and not Yard.docked(s.ops)):
 		return "Wait for the payload arm and approach to finish."
 	if s.training.id=="eva" and not s.ops.power:
 		return "Extend the solar wings to reach the damaged hinge."
@@ -272,16 +276,20 @@ func spacewalk(player: int, cmd: Dictionary, paired: bool=false, pilot: int=1) -
 		normal()
 		watch = {}
 		Attitude.target(s, s.pitch, s.heading)
-		Maintenance.start(s,pilot)
+		eva.station_port = INF
+		if not Yard.docked(s.ops): Maintenance.start(s,pilot)
 		eva.wings = s.ops.power
 		eva.lark = "lander" in s.ops.kits and not s.ops.lander_gone
 		eva.service = s.work.kind=="kite" and s.ops.state=="grappled"
 		eva.exit_pod(player,ports[stages[s.stage].part_count],stages[s.stage].diameter,
 			eva.service and Maintenance.station(s.work,player,paired)=="site")
+		if Yard.docked(s.ops): Yard.enter(s,eva,player,pilot)
 		mark("walk")
 		return ""
 	if not who in eva.suits:
 		return "Leave the pod to inspect the hull."
+	if Yard.docked(s.ops):
+		return Yard.command(s,events,eva,player,cmd,paired)
 	var w: Dictionary = s.work
 	var place := Maintenance.station(w,player,paired)
 	if cmd.op in ["move","board","brake","spin"]:
@@ -314,6 +322,9 @@ func spacewalk(player: int, cmd: Dictionary, paired: bool=false, pilot: int=1) -
 
 func update_eva(dt: float) -> void:
 	eva.advance(dt)
+	if Yard.docked(s.ops):
+		Yard.advance(s,events,eva,dt,paired_eva)
+		return
 	var w: Dictionary = s.work
 	if w.fitted and not eva.on_site(w,"site",str(3-int(w.operator)) if paired_eva else "1"):
 		Maintenance.interrupt(w,"site")
@@ -423,7 +434,7 @@ func control(cmd: Dictionary) -> String:
 			if cmd.target in Rendezvous.PORTS and "port" not in s.ops.kits:
 				return "Fit a docking collar before meeting a station."
 			if cmd.target=="waystation":
-				if "manifest" not in s.ops or s.ops.exchanged>=Assembly.Cargo.transfers(s.ops.manifest).size():
+				if not Payload.waiting(s.ops):
 					return "Schedule a transfer at Waystation in the freight desk."
 			if cmd.target=="kite" and "arm" not in s.ops.kits:
 				return "Fit the cargo arm to capture Kite."
@@ -607,7 +618,7 @@ func tick(dt: float) -> void:
 			if Expedition.active(s): field.step(s,events,dt)
 		return
 	if s.ops.state!="":
-		if not eva.suits.is_empty():
+		if not eva.suits.is_empty() or "fit" in s.ops:
 			update_eva(dt)
 		Rendezvous.follow(s,stages,events,dt,arrival_offset(),eva.panel_radius-Spacewalk.PANEL_OFFSET)
 		return

@@ -21,8 +21,14 @@ const FREIGHT := {
 	"depot":Vector2(122,342),"heavy":Vector2(320,342),"fuel":Vector2(515,342),
 	"annex":Vector2(722,342),"returns":Vector2(722,514)
 }
-var chapter := false
-var shipping := false
+const WAYSTATION := {
+	"platform":Vector2(151,187),"depot":Vector2(435,187),"truss":Vector2(715,187),
+	"scout":Vector2(151,340),"pier":Vector2(435,340),"annex":Vector2(715,340),
+	"ferry":Vector2(260,495),"courier":Vector2(610,495)
+}
+const PAGES := {"flight":LOCATIONS,"oru":LUNAR,"freight":FREIGHT,"waystation":WAYSTATION}
+const TABS := {"flight":"Spaceflight","oru":"Oru outpost","freight":"Lunar freight","waystation":"Waystation"}
+var page := "flight"
 var locations := LOCATIONS
 const MUTED_LINE := Color("36506d")
 const MIST := Color("b8cce1")
@@ -32,37 +38,59 @@ var selected := ""
 
 
 func open(state: Dictionary, next: bool = false) -> void:
-	choose(state.assignment if state.assignment!="" and not next else Program.next_flight(state.records))
-
-
-func choose(id: String) -> void:
-	selected = id
-	shipping = id in Program.Cargo.PROJECTS
-	if shipping:
-		chapter = true
-		locations = FREIGHT
+	if state.assignment!="" and not next:
+		choose(state.assignment)
 		return
-	if id!="land": chapter = id in LUNAR
-	locations = LUNAR if chapter else LOCATIONS
+	var last: Dictionary = Program.Assembly.kit(state.design,"lander").get("manifest",{})
+	if next and last.get("cache",false) and state.outpost.freight.cold>0 and Program.available("courier",state.records):
+		choose("courier")
+	else:
+		choose(Program.next_flight(state.records,state.assignment))
 
 
-func switch_page(lunar: bool, records: Dictionary) -> void:
-	shipping = false
-	chapter = lunar
-	locations = LUNAR if chapter else LOCATIONS
-	for id: String in locations:
-		if id!="land" and id not in records:
-			choose(id)
-			return
-	choose("sustain" if lunar else "land")
+func choose(id: String, stay: bool=false) -> void:
+	selected = id
+	# A shared milestone belongs to more than one map. Keep the crew
+	# where they clicked. Links to off-page prerequisites open its map.
+	if stay and id in locations: return
+	if id in Program.Cargo.TERMINAL or id=="depot": page = "waystation"
+	elif id in Program.Cargo.FREIGHT: page = "freight"
+	elif id in LUNAR and id!="land": page = "oru"
+	else: page = "flight"
+	locations = PAGES[page]
 
 
-func projects(records: Dictionary) -> void:
-	for id: String in Program.Cargo.PROJECTS:
+func switch_page(name: String, records: Dictionary) -> void:
+	page = name
+	locations = PAGES[page]
+	var candidates: Array = locations.keys()
+	if page=="waystation": candidates = ["platform","depot"]+Program.Cargo.TERMINAL
+	elif page=="freight": candidates = Program.Cargo.FREIGHT
+	elif page=="oru": candidates.erase("land")
+	for id: String in candidates:
 		if id not in records and Program.available(id,records):
-			choose(id)
+			selected = id
 			return
-	choose("heavy")
+	for id: String in candidates:
+		if id not in records:
+			selected = id
+			return
+	selected = {"flight":"land","oru":"sustain","freight":"heavy","waystation":"ferry"}[page]
+
+
+func neighbour(direction: Vector2) -> void:
+	# Keyboard navigation follows the visible layout, independent of
+	# how the mission definitions happen to be ordered on disk.
+	var best := INF
+	var current: Vector2 = locations[selected]
+	for id: String in locations:
+		var offset: Vector2 = locations[id]-current
+		var along := direction.dot(offset)
+		var across := absf(direction.cross(offset))
+		if along<32.0 or across>along*1.6: continue
+		if along+across*1.2<best:
+			best = along+across*1.2
+			selected = id
 
 
 func draw(c: UI) -> void:
@@ -75,12 +103,14 @@ func draw(c: UI) -> void:
 	c.draw_arc(Vector2(683,640),129,-2.96,0.68,100,Color("3752774e"),1.0,true)
 	Art.logo(c,Vector2(51,46),1.1)
 	c.label(91,55,"Lunar start" if state.get("lunar_start",false) else "Flight program",30,UI.PAPER,true)
-	c.label(340,53,"%02d / %d  milestones" % [records.size(),Program.FLIGHTS.size()],16,UI.SEA,true)
+	c.label(340,53,"%d / %d  milestones" % [records.size(),Program.FLIGHTS.size()],16,UI.SEA,true)
+	var progress := 307.0/Program.FLIGHTS.size()
 	for j in range(Program.FLIGHTS.size()):
-		c.box(Rect2(535+j*12,42,9,6),UI.SEA if Program.FLIGHTS.keys()[j] in records else UI.EDGE,3)
-	c.button("program:flight",Rect2(31,83,203,36),"01–14   ·   Spaceflight",UI.FIELD if chapter else UI.SEA,true,15)
-	c.button("program:oru",Rect2(243,83,213,36),"15–21   ·   Oru outpost",UI.SEA if chapter and not shipping else UI.FIELD,true,15)
-	c.button("program:freight",Rect2(465,83,222,36),"22–26   ·   Lunar freight",UI.SEA if shipping else UI.FIELD,true,15)
+		c.box(Rect2(535+j*progress,42,progress*0.73,6),UI.SEA if j<records.size() else UI.EDGE,3)
+	var tab := 0
+	for key: String in TABS:
+		c.button("program:"+key,Rect2(31+tab*169,83,160,36),TABS[key],UI.SEA if page==key else UI.FIELD,true,15)
+		tab += 1
 	c.button("campus",Rect2(708,83,138,36),"Campus    K",UI.FIELD,true,15)
 	c.button("free_flight",Rect2(878,24,179,44),"Free flight",UI.FIELD,c.link.seat==1,16,"Open the unrestricted hangar.")
 	c.button("hangar_view",Rect2(1068,24,184,44),"Back to hangar",UI.FIELD,true,16)
@@ -91,19 +121,21 @@ func draw(c: UI) -> void:
 			hover = id
 	for id: String in locations:
 		for before: String in Program.FLIGHTS[id].needs:
-			if before in locations and (not shipping or id in Program.Cargo.PROJECTS): path(c,before,id,records)
+			if before in locations and (page!="freight" or id in Program.Cargo.PROJECTS): path(c,before,id,records)
 	for id: String in locations:
 		badge(c,id,records,hover==id)
-	if shipping:
+	if page=="waystation":
+		terminal(c,state)
+	elif page=="freight":
 		var d: Dictionary = state.outpost.freight
 		c.box(Rect2(41,438,543,235),Color("0c1c33ec"),12,UI.EDGE)
-		c.label(64,475,"Copper Ridge   ·   Flights 01–16 complete" if state.get("lunar_start",false) else "Across all flights",21,UI.PAPER,true)
+		c.label(64,475,"Copper Ridge   ·   Survey recovered" if state.get("lunar_start",false) else "Across all flights",21,UI.PAPER,true)
 		c.label(64,507,"%.0f kg fuel     ·     %d / 2 lab parts     ·     %d kg returned" % [d.fuel,d.parts.size(),d.returned*Program.Cargo.CASE_KG],16,UI.SEA,true)
 		c.paragraph(64,543,490,"Pack two pallets together or make several trips. Each safe return counts toward every goal you worked on.",16,MIST,22)
 		c.button("logistics:stock",Rect2(64,604,228,43),"Stores and projects",UI.FIELD,true,15)
 		c.button("logistics:practice",Rect2(303,604,255,43),"Rehearse in Free flight",UI.FIELD,true,15)
 		c.paragraph(622,620,207,"Optional branches stay open as the base grows.",14,MIST,20)
-	elif chapter:
+	elif page=="oru":
 		var o: Dictionary = state.outpost
 		var place: String = Program.Outpost.Ground.SITES[o.site].name if o.site>=0 else "Site not selected"
 		c.box(Rect2(36,465,246,199),Color("0c1c33ec"),12,UI.EDGE)
@@ -118,8 +150,21 @@ func draw(c: UI) -> void:
 		c.draw_circle(Vector2(spec[0],721),5,spec[1],true,-1,true)
 		c.label(spec[0]+14,726,spec[2],14,MIST)
 	if state.assignment!="":
-		c.label(600,726,"Current    "+Program.number(state.assignment)+"   "+Program.FLIGHTS[state.assignment].name,14,UI.GOLD,true,245,HORIZONTAL_ALIGNMENT_RIGHT)
+		c.label(600,726,"Current    "+Program.FLIGHTS[state.assignment].name,14,UI.GOLD,true,245,HORIZONTAL_ALIGNMENT_RIGHT)
 	c.footer(state.program_error if state.program_error!="" else "Both seats can browse. The host chooses the flight. Earn each award by returning safely.")
+
+
+func terminal(c: UI, state: Dictionary) -> void:
+	var d: Dictionary = state.outpost.freight
+	var seen: bool = not state.outpost.platform.is_empty()
+	c.box(Rect2(40,593,796,84),Color("0c1c33ec"),12,UI.EDGE)
+	c.label(59,625,"Oru orbit   /   "+("Ferry terminal" if d.pier else ("Power online" if d.truss else ("Cargo depot" if d.depot else ("Core online" if seen else "Proposed")))),18,UI.PAPER,true)
+	var cargo := "%d / %d berths" % [d.rack.size(),Program.Cargo.RACK]
+	if d.pier: cargo += "     ·     %d / %d cold lockers" % [d.cold,Program.Cargo.COLD]
+	elif d.depot: cargo += "     ·     Next up, "+("Ferry pier" if d.truss else "Power truss")
+	c.label(59,654,cargo if d.depot else "Practise building in orbit with either seat.",15,UI.SEA)
+	c.button("logistics:stock",Rect2(444,614,160,43),"Station stores",UI.FIELD,true,15)
+	c.button("eva_lab",Rect2(615,614,200,43),"EVA lab    E",UI.SEA,c.link.seat==1,16,"Start docked in a simulator. Career progress is safe.")
 
 
 func path(c: UI, before: String, after: String, records: Dictionary) -> void:
@@ -183,7 +228,7 @@ func badge(c: UI, id: String, records: Dictionary, hovered: bool) -> void:
 		c.draw_circle(q,10,PAD,true,-1,true)
 		c.draw_arc(q-Vector2(0,1.5),3,PI,TAU,16,UI.MUTED,1.6,true)
 		c.box(Rect2(q-Vector2(4,1),Vector2(8,6)),UI.MUTED,1)
-	var caption: String = Program.number(id)+"   "+Program.FLIGHTS[id].name
+	var caption: String = Program.FLIGHTS[id].name
 	c.centered(Rect2(p+Vector2(-93,39),Vector2(186,23)),caption,15,UI.GOLD if chosen else (UI.PAPER if ready or hovered else UI.MUTED))
 
 
@@ -191,6 +236,25 @@ func insignia(c: UI, at: Vector2, id: String) -> void:
 	c.draw_set_transform(at,0,Vector2.ONE*1.35)
 	var center := Vector2.ZERO
 	match id:
+		"truss":
+			c.line(-16,0,16,0,UI.PAPER,3)
+			for i in [-1,1]:
+				c.box(Rect2(11*i-5,-10,10,20),UI.SKY,1)
+				for k in [-5,0,5]: c.line(11*i-4,k,11*i+4,k,UI.BG,1)
+			c.line(0,-12,0,12,UI.GOLD,4)
+		"pier":
+			c.box(Rect2(-13,-12,26,10),UI.PAPER,2)
+			for i in range(4): c.box(Rect2(-11+6*i,-10,4,6),UI.SKY,1)
+			c.line(0,-3,0,5,UI.PAPER,5)
+			c.draw_circle(Vector2(0,8),7,UI.SEA,false,3,true)
+		"ferry":
+			Art.equipment(c,"lander",center-Vector2(0,4))
+			c.draw_arc(Vector2(0,31),19,-2.36,-0.79,22,UI.GOLD,2.7,true)
+		"courier":
+			c.draw_arc(center,15,0.2,4.7,30,UI.SKY,2,true)
+			c.box(Rect2(-6,-8,12,17),UI.PAPER,3)
+			c.line(-6,-3,6,-3,UI.GOLD,3)
+			c.draw_polyline(PackedVector2Array([Vector2(4,-11),Vector2(13,-11),Vector2(13,-2)]),UI.SEA,2,true)
 		"heavy":
 			for i in [-1,1]:
 				c.box(Rect2(7*i-6,-10,12,18),UI.PAPER,3)
@@ -299,11 +363,12 @@ func insignia(c: UI, at: Vector2, id: String) -> void:
 
 func info(c: UI, records: Dictionary) -> void:
 	var item: Dictionary = Program.FLIGHTS[selected]
+	var shipping := selected in Program.Cargo.PROJECTS
 	var ready := Program.available(selected,records)
 	var host := c.link.seat==1
 	var x := 899.0
 	var status := "RECOVERED" if selected in records else ("AVAILABLE" if ready else "LOCKED")
-	c.label(x,119,("PROJECT   " if shipping else "MISSION   ")+Program.number(selected),15,UI.GOLD,true)
+	c.label(x,119,"PROJECT" if shipping else "MISSION",15,UI.GOLD,true)
 	c.label(x,119,status,14,UI.SEA if selected in records else UI.MUTED,true,343,HORIZONTAL_ALIGNMENT_RIGHT)
 	c.label(x,167,item.name,29,UI.PAPER,true)
 	c.paragraph(x,202,342,item.goal,17,UI.PAPER,23)
@@ -320,13 +385,18 @@ func info(c: UI, records: Dictionary) -> void:
 			var id: String = item.needs[i]
 			var rect := Rect2(x,549+i*24,342,24)
 			var hover := c.hot("need:"+id,rect)
-			c.label(x,rect.position.y+18,Program.number(id)+"   "+Program.FLIGHTS[id].name,15,UI.GOLD if hover else UI.PAPER,true)
+			c.label(x,rect.position.y+18,Program.FLIGHTS[id].name,15,UI.GOLD if hover else UI.PAPER,true)
 			c.label(x,rect.position.y+18,"Done" if id in records else "View  ›",14,UI.SEA if id in records else UI.MUTED,true,342,HORIZONTAL_ALIGNMENT_RIGHT)
 	c.label(x,624,Program.Logistics.progress(c.link.state.outpost.freight,selected) if shipping else "AFTER RECOVERY",13,UI.MUTED,true)
 	c.label(x,649,item.award,15,UI.SEA,true,348)
 	var title := "Fly again" if selected in records else "Prepare flight"
-	if shipping: title = "Plan a shipment"
-	if shipping and ready:
+	if selected=="courier" and ready:
+		if c.link.state.outpost.freight.cold==0:
+			c.button("logistics:courier",Rect2(x,673,346,52),"Send cases to the pier",UI.GOLD,true,18)
+			return
+		title = "Prepare courier"
+	elif shipping and ready:
+		title = "Plan a shipment"
 		c.button("logistics:"+selected,Rect2(x,673,346,52),title,UI.GOLD,true,18)
 		return
 	if not host: title = "Host selects the flight"

@@ -148,7 +148,7 @@ func older_lane() -> void:
 	o.platform = {"time":0.0,"body":Orbit.MOON,"x":r,"y":0.0,"z":0.0,"vx":0.0,"vy":sqrt(Orbit.LUNAR_MU/r),"vz":0.0}
 	pilot.check(Outpost.valid(o,pilot.host.records),"earlier near-surface relay still loads")
 	var p := Logistics.proposal(o,"depot")
-	pilot.check(Logistics.issue(o,p).contains("16") and Logistics.issue(o,Cargo.plan("fuel"))=="","only docking needs a different orbit")
+	pilot.check(Logistics.issue(o,p).contains(Program.FLIGHTS.platform.name) and Logistics.issue(o,Cargo.plan("fuel"))=="","only docking needs a different orbit")
 	var s := {"time":5300.0,"ops":{"signal":true,"cargo":"platform","deployed":good},"expedition":{"job":"platform","base":o.revision}}
 	pilot.check(Outpost.complete(o,s) and Logistics.issue(o,p)=="","a replacement deployment restores station access")
 	pilot.check(o.platform==good and o.freight.elapsed==s.time,"replacement starts its own service clock")

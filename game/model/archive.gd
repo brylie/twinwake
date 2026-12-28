@@ -6,7 +6,7 @@ const Assembly := preload("res://game/model/assembly.gd")
 const Flight := preload("res://game/model/flight.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Objectives := preload("res://game/model/objectives.gd")
-const FORMAT := 7
+const FORMAT := 8
 const DESIGN := "design.json"
 const COAST := "campaign.json"
 const RECORD := "oru.json"
@@ -98,6 +98,11 @@ func restore(name: String) -> Dictionary:
 			s.lander.remote = false
 	if raw.format==4 and s is Dictionary and s.get("expedition") is Dictionary and not s.expedition.is_empty():
 		Flight.Expedition.upgrade(s.expedition)
+	if raw.format<8 and s is Dictionary and s.get("expedition") is Dictionary:
+		for key: String in ["stock","trip"]:
+			if s.expedition.get(key) is Dictionary:
+				Flight.Program.Logistics.upgrade_station(s.expedition[key])
+				if key=="trip": s.expedition.trip.cached = false
 	if raw.format<7 and "lander" in design and s is Dictionary and s.get("ops") is Dictionary:
 		# Old saves start in space or after recovery. Keep the original
 		# payload mass, propellant and burn times, with the fairing gone.
@@ -128,6 +133,14 @@ func restore(name: String) -> Dictionary:
 	for key: String in Flight.Maintenance.INTEGER_FIELDS:
 		f.s.work[key] = int(f.s.work[key])
 	f.events = raw.events
+	if raw.format<8:
+		# Older recovery logs printed the mission order inside the award
+		# text. Keep the earned names and physical counts on screen. The
+		# archive on disk stays intact.
+		var ordinal := RegEx.create_from_string("(^Earned +|· +)[0-9]{2} +")
+		for event: Dictionary in f.events:
+			if event.id in ["earned","receipt"] and event.title.begins_with("Earned "):
+				event.title = ordinal.sub(event.title,"$1",true)
 	if raw.format == 1 and not f.s.plan.is_empty():
 		upgrade_burn(f)
 	f.normal("Resumed at 1×.")
@@ -202,7 +215,7 @@ static func valid_plan(plan: Variant, s: Dictionary) -> bool:
 		return Assembly.number(plan.get("pe"), -2010,-1990) and absf(Orbit.metrics(plan.departure).pe-plan.pe)<0.1
 	if plan.kind in ["rendezvous","match"]:
 		if s.body==Orbit.MOON:
-			if plan.get("target")!="waystation" or s.ops.target!="waystation" or "manifest" not in s.ops: return false
+			if plan.get("target")!="waystation" or s.ops.target!="waystation" or ("manifest" not in s.ops and "collect" not in s.ops): return false
 			if not Assembly.number(plan.get("pe"),Orbit.LUNAR_CLEAR,40000) or not Orbit.stable(plan.departure): return false
 			return plan.kind=="match" or Assembly.number(plan.get("arrival"),plan.departure.time+5,plan.departure.time+12000)
 		if plan.get("target")=="waystation" or plan.get("target") not in Flight.Rendezvous.TARGETS or plan.target!=s.ops.target or not Assembly.number(plan.get("pe"),Orbit.HOME_CLEAR,45000):

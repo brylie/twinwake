@@ -1,4 +1,4 @@
-# Twinwake 0.7.0
+# Twinwake 0.8.0
 
 A 3D space program for one or two people. Design a rocket, map Ardin,
 service a satellite, dock at Harbor and fly to Oru. Choose a research
@@ -6,9 +6,11 @@ site together, build a lunar outpost and plan the next supply flight.
 Start with a short hop, open the hangar with every part available or
 step straight onto Oru to practise driving, sampling and building.
 
-**New in 0.7.0** · Fly [Lark as a rocket stage](#fly-lark-to-oru).
-Launch a satellite from the orbiter, take the lander down to Oru and
-return to the same ship in one flight.
+**New in 0.8.0** · [Build Waystation together](#assemble-waystation).
+Take separate spacewalks from the same hatch. Carry a service unit,
+torque the bolts and bring the new module online. The mission map uses
+names and prerequisites so you can switch between branches whenever
+you return. To jump straight to the tools, choose **EVA lab**.
 
 ## Connect
 
@@ -24,7 +26,7 @@ From a terminal, `./scripts/godot` finds `godot4`,
    You can fly alone.
 2. On the second computer choose **Join** with the host's LAN address.
    Use the Wi-Fi or Ethernet IPv4 address if the hangar suggests a VPN.
-   Both computers need the same build. This version uses protocol 7.
+   Both computers need the same build. This version uses protocol 8.
 3. Keep the host running. Rejoin it after a disconnect for a fresh
    snapshot at 1×. The host keeps the design, program, chart and saves.
 
@@ -45,11 +47,12 @@ to open the separate lunar program.
 **Host a program** opens the campus. Click a building's sign to enter.
 Each player can look around independently. The host chooses the flight.
 
-| Building | What to try |
+| Destination | What to try |
 | --- | --- |
 | Mission Control · P | Select a mission, check prerequisites and prepare the rocket. |
 | Vehicle assembly · V | Edit the shared rocket. Press **U** for Crew Fit and **T** for the overhead view. |
 | Rover Lab · R | Practise surveying and hauling with either one or two players. |
+| EVA lab · E | Practise orbital construction from either seat, already docked at Oru. |
 | Build on Oru · B | Plan and build a working base in a separate lab save. |
 | Tracking | Follow Waystation's saved orbit or inspect the surface site. Drag and scroll to look around. |
 | Research | Compare crops, check days of supplies left and prepare a delivery. |
@@ -80,7 +83,7 @@ Watch the deck drop as the load compresses the suspension.
    on foot, then run its instrument checks. Use **Esc → Campus** to leave.
 
 Practice preserves the original rocket, fuel, records and supplies. To
-keep a site in the program, fly **15 First tracks** and recover on Ardin.
+keep a site in the program, fly **First tracks** and recover on Ardin.
 
 ## Leave the rover
 
@@ -131,18 +134,45 @@ the base. One player can also complete every step alone.
    **Start over** asks for confirmation before replacing the lab.
 
 The lab is separate from the flight program. In the program, choose
-your site on flight 15 and deploy Waystation on 16. Plan from Research
+your site in **First tracks** and deploy **Waystation core**. Plan from Research
 or Tracking, then take one or two kits per flight. Bring the crew home
 safely to keep the new work.
+
+## Assemble Waystation
+
+**For a quick practice**, click **EVA lab** on the title screen.
+Join a crewmate as usual or fly alone. The engineer selects **Lift
+module**. When the boom stops, both players can press **V**. Press
+**P** for the guide. **Esc** starts another exercise or takes you back.
+
+- **Rigger** — Reach the rack with **F**. Grip the part with **G**. Press
+  **F** to stop short of the receiver. Roll to fit the key, tap **J** once
+  to coast in and press **F** within 15 cm to latch it. If you drop a
+  spinning part, either player can reel it back with **T**.
+- **Mechanic** — Fly to the upper bolt with **F** while the rigger is
+  moving. Hold **F** or the driver button and release inside the green
+  torque band. Wait for the latch before tightening the lower bolt.
+- The rigger tests the connection with **F**. Both board with **V**.
+  Deploy from inside. Switch jobs with **B** when your hands are free.
+  Solo, each new task selects the tool you need.
+
+**In the campaign**, open **P → Waystation**. Place the core, add the
+habitat, wire the solar truss and fit the refrigerated pier. You can
+take each module separately or combine two loads on Lark XL. Return
+safely to keep your work. The [station guide](mission-series.md#build-waystation)
+explains how to send supplies down to a surveyed site and return
+samples on a later flight without a lander. While docked at the finished
+pier, press **R** to inspect the cold lockers. An amber bar moves as the
+case travels through the tunnel. A steady mint bar marks a stored case.
 
 ## Plan a lunar shipment
 
 **Play across several launches.** Choose **Lunar start** on the title
-screen. You inherit a program after flight 16 with a surveyed site at
+screen. You inherit a program with a surveyed site at
 Copper Ridge and Waystation in orbit. All three building plots are open.
-Choose **22 Heavy lift → Plan a shipment** to take the power plant and
-habitat together. Pick **23 Orbital harbour** to start with the station.
-For a single delivery, select **15–21 Oru outpost → 17 Power and ice**.
+Choose **Heavy lift → Plan a shipment** to take the power plant and
+habitat together. Pick **Waystation → Orbital harbour** to start with the station.
+For a single delivery, select **Oru outpost → Power and ice**.
 Choose **Lunar start** again to resume. This save stays separate from
 **Host a program**, where you fly from the first launch and choose a site.
 
@@ -163,10 +193,10 @@ site lets you fly the route without spending supplies or earning awards.
    Bring the crew home in the orbiter.
 4. For a different rehearsal, choose an **Orbital habitat** in A and
    **Propellant** in B. Set both routes to **Ardin → orbit**. Dock at
-   Waystation, move each load and return directly from orbit.
+   Waystation, install the habitat on EVA, store the fuel and return directly from orbit.
 
-**In the program**, choose **P → 22–26 Lunar freight**. The first
-branch opens after 16. Your program keeps multiple projects in progress
+**In the program**, choose **P → Lunar freight**. The orbital
+branch opens after **Waystation core**. Your program keeps multiple projects in progress
 while the crew flies one ship at a time. Store cargo at Waystation,
 bring provisions and fuel to the surface or collect research cases.
 **Plan resupply** suggests a pallet based on current research needs.
@@ -174,12 +204,12 @@ Use **Current** to mount a new load on your own rocket. To reuse it
 after a restart, **Load design**, press **J**, choose an unlocked
 project under **Stores and projects**, then select **Current**.
 
-See [the freight flight guide](mission-series.md#2226--lunar-freight)
+See [the freight flight guide](mission-series.md#lunar-freight)
 for orbital transfers, fuel, sample returns and example routes.
 
 ## First splash
 
-1. Select **Mission Control → 01 First splash → Prepare flight**. Either builder can fit
+1. Select **Mission Control → First splash → Prepare flight**. Either builder can fit
    **Parachutes** under **Equipment**. The pilot chooses **Go to launch pad**.
 2. Open **P** for the checklist. Pick a step for the reason behind it.
    Try the prediction question before flying. The mission clock waits
@@ -188,10 +218,11 @@ for orbital transfers, fuel, sample returns and example routes.
 3. On descent the pilot separates the capsule. The engineer opens the
    drogue first and the main chutes once the airspeed and height allow.
    Follow the prompts at the lower left. Solo, perform both jobs.
-4. Splash down at 12 m/s or less and open **Debrief → Missions**. The
-   host unlocks the next flight after a safe return with all steps complete.
+4. Splash down at 12 m/s or less and open **Debrief → Missions**.
+   A safe return with all steps complete opens the next branches.
+   Pick any available flight. The map highlights a suggestion.
 
-The [flight guide](mission-series.md) covers all 26 milestones, their
+The [flight guide](mission-series.md) covers the milestones, their
 prerequisites, the crew jobs and the physics to try along the way.
 **Esc → Pass the pilot seat** exchanges flight jobs. During a repair the
 two workstations stay assigned to the astronauts who started it.
@@ -284,7 +315,7 @@ mission unlocks unchanged.
    empty Lark drift away. Plan the return from the orbiter and recover
    the pod on Ardin.
 
-Solo players operate both seats. See [mission 14](mission-series.md)
+Solo players operate both seats. See [Oru and back](mission-series.md#leave-ardin)
 for the crew roles. Free flight uses its own site. Only assigned missions
 change the outpost and its stores.
 
@@ -301,6 +332,7 @@ change the outpost and its stores.
 | Spacewalk | V exit or board. W/S up/down, A/D left/right, Q away from the camera, E toward it. Release to drift. Space or X brakes. |
 | Suit attitude | Arrows pitch and yaw. Comma and period roll. Release to stabilize at the new angle. |
 | Repairs | F approaches or interacts. Hover and click the workpiece. Drag the tool or use Shift + WASD. Shift + D turns the crank. R toggles the operator's work camera. |
+| Waystation EVA | H for help, F to approach, latch, test or hold the driver. G grab or release, T recall, J/K pulse, Shift trim, Z roll assist, B change job, R joint camera. |
 | Docking at Harbor, Waystation or the orbiter | R port camera. The pilot adjusts closing speed with W/S and holds with Space. The engineer taps arrows to translate and X to brake both axes. |
 | Trail | W/S drive, A/D steer, Space brake. Engineer uses 1–3 for sites and Q/E for the mast. F interacts. M shows survey results or a delivery route. T toggles the overhead camera. |
 | On foot | V step out or board. WASD walk, Shift bound, Space jump, Q/E turn. B site plan, F use tool, M field map. |
@@ -316,7 +348,9 @@ persist separately across flights. Each new save replaces its own slot.
 
 Godot stores these under `user://`. On macOS look in
 `~/Library/Application Support/Godot/app_userdata/Twinwake/`.
-Designs use format 5, flights use format 7 and the program uses format 4.
+Designs use format 6, flights use format 8 and the program uses format 5.
+A previous orbital habitat keeps its stored cargo. The truss, pier and
+courier open through play.
 Opening an older lander design moves Lark to the nose and preserves
 its load. Existing orbital checkpoints start with the fairing gone.
 The separate `building-lab.json` holds the construction lab. Reopening
@@ -339,8 +373,11 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   `./scripts/test-visuals --minimize keyboard` to play both EVA repairs
   using the keyboard controls. For the new facilities, run
   `./scripts/test-visuals --minimize fit campus_views field_views boots outpost_views`.
-  Use `./scripts/test-visuals --minimize freight_views waystation_views` for
-  planning, docking, shipment and return checks.
+  Use `./scripts/test-visuals --minimize freight_views waystation_views terminal_views`
+  for planning, docking, shipment, orbital storage and return checks.
+- `./scripts/test-visuals --minimize yard_views` plays all three EVA builds
+  with two connected seats. `./scripts/film yard` records a portrait video
+  of orbital construction, cargo storage and sample collection.
 - `./scripts/test-visuals --minimize lark_views` checks the fairing,
   launch, relay deployment, separation, landing, port camera and clamps.
   `./scripts/film lark` records this flight with a crew-flown docking.
@@ -369,7 +406,7 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   on Linux for pull requests. To share a build with your crew, use
   **Actions → Desktop builds → Run workflow**, choose the branch and
   download its desktop artifact when the build finishes. A matching
-  version tag such as `v0.7.0` publishes the ZIPs on GitHub Releases in
+  version tag such as `v0.8.0` publishes the ZIPs on GitHub Releases in
   a repository with release permissions. There is no in-game updater.
 
 The Mac build is signed ad hoc and lacks notarization. On the Apple

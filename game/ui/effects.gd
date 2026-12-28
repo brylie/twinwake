@@ -97,12 +97,50 @@ func strike(player: AudioStreamPlayer) -> void:
 	struck.emit(player)
 
 
+func construction_sound(vessel: Dictionary, seat: int) -> float:
+	var f: Dictionary = vessel.ops.get("fit",{})
+	var last: Dictionary = previous.get("ops",{}).get("fit",{})
+	if f.is_empty() or f.stage!="work": return 0.0
+	if f.driver and seat in [0,int(f.driver)]:
+		var age: float = vessel.time-f.started
+		# The pitch sags as the nut takes up load. Each ratchet click
+		# comes from this suit, transmitted through the tool handle.
+		if last.get("driver")!=f.driver or floori(age*9)>floori((previous.time-last.started)*9):
+			strike(ratchet)
+		return clampf(0.94-age*0.17,0.42,0.94)
+	if f.checker and seat in [0,int(f.checker)]: return 0.36
+	return 0.46 if f.item=="reeling" else 0.0
+
+
+func station_contact(ops: Dictionary) -> void:
+	var f: Dictionary = ops.get("fit",{})
+	var last: Dictionary = previous.ops.get("fit",{})
+	if last.is_empty() and f.is_empty():
+		if previous.ops.operation not in ["transfer_cases","transfer_pallet"] or ops.operation!="": return
+		transient.stream = catch
+	elif f.is_empty():
+		if last.stage!="deploy": return
+		transient.stream = lock
+	elif last.is_empty() or f.stage!=last.stage:
+		transient.stream = catch
+	elif f.verified!=last.verified:
+		transient.stream = lock
+	elif f.bolts!=last.bolts or f.item!=last.item:
+		transient.stream = latch if f.item in ["carried","fitted"] else clip
+	elif f.result!=last.result and f.result in ["slip","early","interrupted"]:
+		transient.stream = clip
+	else:
+		return
+	strike(transient)
+
+
 func drive_sound(vessel: Dictionary, seat: int=0) -> void:
 	# Follow accepted motion, including the short run-down after release.
 	# The motor stays quiet when the brake is on or the arm is at rest.
 	var w: Dictionary = vessel.work
 	var effort := Vector2(w.vx,w.vy).length()
 	if vessel.ops.operation!="": effort = 0.53
+	if "fit" in vessel.ops: effort = maxf(effort,construction_sound(vessel,seat))
 	var expedition: Dictionary = vessel.get("expedition",{})
 	if expedition.get("phase")=="commission":
 		var rates: Array = expedition.setup.rates
@@ -204,6 +242,8 @@ func observe(state: Dictionary, seat: int=0) -> void:
 		elif vessel.ops.state!=previous.ops.state and vessel.ops.target in ["harbor","waystation"] and vessel.ops.state in ["capture","locking","docked","releasing"]:
 			transient.stream = lock if vessel.ops.state=="docked" else (catch if vessel.ops.state=="capture" else latch)
 			strike(transient)
+		elif vessel.ops.target=="waystation" and vessel.ops.state=="docked":
+			station_contact(vessel.ops)
 		elif vessel.work.routed and not previous.work.routed:
 			transient.stream = clip
 			strike(transient)

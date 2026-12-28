@@ -4,6 +4,7 @@ extends "res://game/world/studio.gd"
 const LaunchSite := preload("res://game/world/launch_site.gd")
 const Suit := preload("res://game/world/suit.gd")
 const Spacewalk := preload("res://game/model/spacewalk.gd")
+const Yard := preload("res://game/model/yard.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Solar := preload("res://game/model/solar.gd")
 const Skywatch := preload("res://game/model/skywatch.gd")
@@ -22,6 +23,7 @@ var sky_material := ShaderMaterial.new()
 var cloud_material := ShaderMaterial.new()
 var cloud_buffer := SubViewport.new()
 var view_mode := "horizon"
+var locker_pair := 0
 var rotation_frame := Basis.IDENTITY
 var walkers := {}
 const Cable := preload("res://game/world/umbilical.gd")
@@ -110,6 +112,21 @@ func magnify(factor: float) -> void:
 
 func center_suit() -> void:
 	center_camera()
+
+
+func locker_camera(s: Dictionary) -> void:
+	var stock: Dictionary = s.expedition.get("trip",s.expedition.get("stock",{}))
+	if not Yard.docked(s.ops) or not stock.get("pier",false): return
+	center_camera()
+	view_mode = "lockers"
+	# Follow the first case affected by the exchange, including when
+	# previewing the destination while still waiting at the collar.
+	var slot: int = stock.cold-1
+	if Rig.Modules.Payload.waiting_cases(s.ops):
+		if not "collect" in s.ops: slot += 1
+	elif "collect" in s.ops:
+		slot += s.ops.cases
+	locker_pair = int(slot>=2)
 
 
 func center_camera() -> void:
@@ -269,6 +286,10 @@ func update_sky(s: Dictionary, normal_time: bool) -> void:
 func update_walk(state: Dictionary, seconds: float, dt: float) -> void:
 	var celebration: float = state.vessel.time-state.greeting if state.get("greeting",-1.0)>=0.0 else -1.0
 	var w: Dictionary = state.vessel.work
+	var ops: Dictionary = state.vessel.ops
+	var yard := Yard.docked(ops)
+	var fit: Dictionary = ops.get("fit",{})
+	var t: Dictionary = state.vessel.expedition.get("trip",state.vessel.expedition.get("stock",{}))
 	for who: String in ["1", "2"]:
 		if who in walkers and not is_instance_valid(walkers[who]):
 			walkers.erase(who)
@@ -294,9 +315,27 @@ func update_walk(state: Dictionary, seconds: float, dt: float) -> void:
 		if other in state.suits:
 			partner = Spacewalk.position(state.suits[other])+Vector3.UP*(craft.height*0.5-Spacewalk.HATCH)
 		var suit: Dictionary = state.suits[who]
-		var contact := craft.work_point(suit,w)
+		var contact: Vector3
+		var task := w
+		if yard:
+			contact = Vector3(suit.tx,suit.ty+craft.height*0.5-Spacewalk.HATCH,suit.tz)
+			task = {}
+			if suit.station=="bolt":
+				var done: bool = fit.bolts==2
+				var revs := Yard.torque(fit,state.vessel.time)/Yard.requested(fit)
+				task = {"kind":"driver","packed":done,"fitted":not done,"surveyed":true,"turns":revs}
+				contact.z -= 0.023*revs
+			elif suit.station=="rig" and fit.item=="fitted" and fit.bolts==2:
+				var keyed := Yard.keyed(fit.kind)
+				contact += keyed*Suit.Frame.TEST_PORT
+				task = {"kind":"probe","packed":false,"fitted":fit.checker==int(who),"surveyed":true,"socket":keyed}
+		else:
+			contact = craft.work_point(suit,w)
 		var model: Suit = walkers[who]
-		model.pose(suit,craft.height,seconds,contact,partner,state.vessel.panel!="fixed",celebration,dt,w)
+		model.pose(suit,craft.height,seconds,contact,partner,yard or state.vessel.panel!="fixed",celebration,dt,task)
+		model.work_light(lerpf(1.47,0.28,sunlit) if yard or state.vessel.panel!="fixed" else 0.0)
+		if fit.get("holder")==int(who) and operations.hub:
+			operations.hub.terminal.frames[fit.kind].held_by(model)
 		var line: Cable = lines[who]
 		line.visible = true
 		var reel := Spacewalk.anchor(who,suit.aft)+Vector3.UP*(craft.height*0.5-Spacewalk.HATCH)
@@ -306,6 +345,11 @@ func update_walk(state: Dictionary, seconds: float, dt: float) -> void:
 			wing = craft.equipment.wings[0].position.y
 		line.lark = craft.lander and craft.lander.visible
 		line.freight = line.lark and craft.lander.rack!=null
+		line.station_port = craft.docking_height() if yard else INF
+		line.loft = t.get("depot",false)
+		line.truss = t.get("truss",false)
+		line.pier = t.get("pier",false)
+		line.work_y = Yard.LEVEL[fit.kind] if not fit.is_empty() else 0.0
 		line.tether(reel,end,model.transform,dt,state.design.parts[2].diameter*0.5,craft.height*0.5,wing,maxf(Spacewalk.LINE_LENGTH,craft.height+6.0))
 	for who: String in walkers:
 		walkers[who].update_visor(walkers.get("1" if who == "2" else "2"),sunlit)
@@ -457,6 +501,8 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		trail_camera(s.expedition,dt)
 		return
 	if view_mode=="work" and not can_watch_work(state): center_camera()
+	if view_mode=="joint" and (not walking or "fit" not in s.ops): center_camera()
+	if view_mode=="lockers" and (walking or not Yard.docked(s.ops)): center_camera()
 	if view_mode=="port":
 		var dock := Operations.Rendezvous.controls(s)
 		if dock.target in Operations.Rendezvous.COLLARS and dock.state in ["hold","ready","approach","final"]:
@@ -494,7 +540,17 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 	var span := maxf(4.4,(craft.height+craft.fore)*2.45)
 	var pitch := acos(clampf(Orbit.radius(s.body) / m.r, 0.0, 1.0)) - 0.055
 	var home_frame := Basis(Vector3.UP, -0.33) * Basis(Vector3.RIGHT, -maxf(pitch,0.12))
-	if view_mode=="work":
+	if view_mode=="lockers":
+		var pod: Node3D = operations.hub.terminal.modules[locker_pair]
+		target = pod.to_global(Vector3(0,0.015,0.514))
+		span = 2.09*maxf(1.0,1.10/size.aspect())
+		rotation_frame = pod.global_basis*Basis(Vector3.UP,0.24 if locker_pair==1 else -0.24)*Basis(Vector3.RIGHT,-0.13)
+	elif view_mode=="joint":
+		var joint := Yard.frame(s.ops.fit.kind)+Vector3.UP*(craft.height*0.5-Spacewalk.HATCH)
+		target = craft.basis*(joint+Vector3(0,0.06,0.32))
+		span = 3.35*maxf(1.0,1.58/size.aspect())
+		rotation_frame = Basis(Vector3.UP,0.24)*Basis(Vector3.RIGHT,-0.4)
+	elif view_mode=="work":
 		# Reference the fixed hull and bearing, never the second suit.
 		# The operator sees their input move the load in this frame.
 		match s.work.kind:
@@ -521,7 +577,18 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		var angle := 0.26 if suit.station=="desk" else -0.33
 		if s.work.kind=="kite":
 			angle += PI*smoothstep(-1.6,1.6,-at.z)
-		if suit.station=="meet":
+		if Yard.docked(s.ops):
+			# Look across the work rather than into the back of a helmet.
+			# Each astronaut can still roll and orbit the camera freely.
+			var rig: bool = suit.station=="rig"
+			angle = -0.97 if rig else -0.62
+			if suit.station=="inspect": angle = -0.33
+			span = (3.99+1.28*weight)*maxf(1.0,1.2/size.aspect())
+			var wide := 1.0-smoothstep(0.42,0.84,zoom)
+			if "fit" in s.ops:
+				var work := Yard.frame(s.ops.fit.kind)+Vector3.UP*(craft.height*0.5-Spacewalk.HATCH)
+				target = target.lerp(craft.basis*work,wide*0.65)
+		elif suit.station=="meet":
 			target = craft.basis*point.lerp(at,0.19+weight*0.81)
 			angle = -0.22
 			span = 5.42
@@ -592,9 +659,18 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 			var span_dock := 3.18+1.34*(reach-tip).length()
 			span = lerpf(span_wide,span_dock,near)*wide
 			home_frame = Basis(Vector3.UP,lerpf(-0.47,-0.18,near))*Basis(Vector3.RIGHT,-0.22)
-			if s.ops.target=="waystation" and s.ops.state in ["docked","releasing"]:
-				target = reach*0.58+Vector3.FORWARD*0.73
-				span = 16.8*wide
+			if s.ops.target=="waystation" and s.ops.state in ["docked","releasing","backing"]:
+				var stock: Dictionary = s.expedition.get("trip",s.expedition.get("stock",{}))
+				var extension := 1.0 if stock.get("truss",false) else 0.0
+				if s.ops.get("fit",{}).get("kind")=="truss" and s.ops.fit.stage=="deploy":
+					extension = smoothstep(0.0,0.72,(s.time-s.ops.arm_at)/Yard.UNFOLD)
+				var habitat := 1.0 if stock.get("depot",false) else 0.0
+				if s.ops.get("fit",{}).get("kind")=="loft" and s.ops.fit.stage=="deploy":
+					habitat = smoothstep(0.0,0.72,(s.time-s.ops.arm_at)/Yard.UNFOLD)
+				var separation: float = s.ops.gap if s.ops.state=="backing" else 0.0
+				var out := smoothstep(0.0,28.0,separation)
+				target = reach*lerpf(0.62+habitat*0.14,0.5,out)+Vector3.FORWARD*0.38
+				span = (17.6+habitat*1.3+extension*5.7+separation*1.28)*wide
 				home_frame = Basis(Vector3.UP,2.77)*Basis(Vector3.RIGHT,-0.48)
 			if s.ops.door_at>=0.0:
 				var opening := smoothstep(0.0,Rig.Modules.Payload.DOOR_TIME,s.time-s.ops.door_at)

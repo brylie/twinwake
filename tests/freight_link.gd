@@ -176,6 +176,59 @@ class Team extends Pilot:
 		poll(8)
 		check(guest.agreed and guest.notice.contains("cargo"),"invalid plan does not disconnect crew")
 
+	func reconnect_outside() -> void:
+		guest.stop()
+		poll(12)
+		check(host.crew==[1] and not "2" in f.eva.suits,"disconnect removes the loose suit")
+		handshake()
+		check(guest.state.phase=="flight" and not "2" in guest.state.suits,"return inside the ship")
+
+	func yard_recovery() -> void:
+		var before := host.outpost.duplicate(true)
+		act("eva_lab",{"kind":"truss"},1)
+		f = host.flight
+		if failures: return
+		var team := AssemblyPilot.new(host)
+		act("transfer_pallet",{},2)
+		host.advance(Flight.Yard.LIFT+0.1)
+		act("eva",{},1)
+		act("eva",{},2)
+		act("switch_job",{},1)
+		act("switch_job",{},2)
+		act("approach",{},2)
+		team.wait_for(2)
+		act("grab",{},2)
+		act("approach",{},2)
+		host.advance(1.0)
+		server.sync()
+		poll()
+		if failures: return
+		check(guest.state.vessel.ops.fit.holder==2 and guest.state.suits["2"].load_kg==14,"remote rigger in transit")
+		reconnect_outside()
+		check(guest.state.vessel.ops.fit.item=="reeling" and guest.state.suits["1"].station=="rig","see retrieval after reconnect")
+		host.advance(9.0)
+		act("approach",{},1)
+		team.wait_for(1)
+		act("grab",{},1)
+		act("eva",{},2)
+		act("approach",{},2)
+		team.wait_for(2)
+		act("drive",{},2)
+		host.advance(0.52)
+		check(f.s.ops.fit.driver==2,"guest restarts with a torque driver")
+		reconnect_outside()
+		var copy: Dictionary = guest.state.vessel.ops.fit
+		check(copy.holder==1 and copy.bolts==0 and copy.driver==0 and copy.result=="interrupted","no ghost torque, host retains the unit")
+		act("eva",{},2)
+		act("approach",{},2)
+		team.wait_for(2)
+		act("drive",{},2)
+		host.advance(Flight.Yard.requested(f.s.ops.fit)/Flight.Yard.RATE)
+		act("release_driver",{},2)
+		check(team.error=="" and guest.state.vessel.ops.fit.bolts==1,"recovered guest can finish the interrupted bolt")
+		act("hangar",{},1)
+		check(guest.state.phase=="hangar" and host.outpost==before,"practice never changes inventory")
+
 	func exercise() -> void:
 		resume_program()
 		check(server.host(0,"127.0.0.1",folder),"start local freight host")
@@ -192,6 +245,7 @@ class Team extends Pilot:
 		act("hangar")
 		check(host.command(1,{"op":"resume"})!="","stale checkpoint cannot duplicate stock")
 		check(host.outpost==before,"no double recovery")
+		if not failures: yard_recovery()
 
 
 func _initialize() -> void:

@@ -5,17 +5,23 @@ extends RefCounted
 ## contributes to descent mass. The return cases use the emptied berths.
 const ROUTES := ["direct","store","fetch"]
 const ROUTE_NAMES := ["Ardin → site","Ardin → orbit","Orbit → site"]
-const KINDS := ["grid","habitat","garden","mixed","water","food","cells","fuel","shell","bench","loft"]
+const HARDWARE := ["loft","truss","pier"]
+const KINDS := ["grid","habitat","garden","mixed","water","food","cells","fuel","shell","bench"]+HARDWARE
 const BASE := ["grid","habitat","garden"]
 const ANNEX := ["shell","bench"]
 const STORES := ["mixed","water","food","cells"]
-const PROJECTS := ["heavy","depot","fuel","annex","returns"]
-const DISPATCH := BASE+["sustain"]+PROJECTS
+const FREIGHT := ["heavy","depot","fuel","annex","returns"]
+const TERMINAL := ["truss","pier","ferry","courier"]
+const PROJECTS := FREIGHT+TERMINAL
+const DISPATCH := BASE+["sustain"]+FREIGHT+["truss","pier","ferry"]
 const KG := {"empty":0.0,"grid":202.0,"habitat":285.0,"garden":168.0,"mixed":108.0,
-	"water":142.0,"food":92.0,"cells":133.0,"fuel":156.0,"shell":252.0,"bench":184.0,"loft":298.0}
+	"water":142.0,"food":92.0,"cells":133.0,"fuel":156.0,"shell":252.0,"bench":184.0,
+	"loft":298.0,"truss":188.0,"pier":236.0}
 const NAMES := {"empty":"Empty","grid":"Array + ice drill","habitat":"Habitat","garden":"Greenhouse",
 	"mixed":"Mixed supplies","water":"Water tanks","food":"Rations","cells":"Batteries",
-	"fuel":"Propellant","shell":"Lab hull","bench":"Lab instruments","loft":"Orbital habitat"}
+	"fuel":"Propellant","shell":"Lab hull","bench":"Lab instruments","loft":"Orbital habitat",
+	"truss":"Power truss","pier":"Ferry pier"}
+const COLD := 4
 const CASE_KG := 32.0
 const CAN_KG := 120.0
 const CAPACITY := 360.0
@@ -42,7 +48,8 @@ static func plan(first: String, second: String="", back: int=0) -> Dictionary:
 
 
 static func valid(p: Variant) -> bool:
-	if not p is Dictionary or p.size()!=3 or not p.get("slots") is Array or p.slots.size() not in [1,2]: return false
+	if not p is Dictionary or p.size()!=3+int("cache" in p) or not p.get("slots") is Array or p.slots.size() not in [1,2]: return false
+	if not p.get("cache",false) is bool: return false
 	if not p.get("top_up") is bool or not (p.get("back") is int or p.get("back") is float): return false
 	if not is_finite(p.back) or p.back!=floorf(p.back) or p.back<0 or p.back>p.slots.size(): return false
 	for line: Variant in p.slots:
@@ -87,7 +94,7 @@ static func aboard(s: Dictionary) -> Array:
 	var o: Dictionary = s.ops
 	var p: Dictionary = o.manifest
 	var result := loaded(p,o.exchanged)
-	if o.operation=="transfer_pallet":
+	if o.operation=="transfer_pallet" or "fit" in o:
 		result[transfer_bay(p,o.exchanged)] = "empty"
 	var e: Dictionary = s.expedition
 	if e.phase=="packed": return result
@@ -141,7 +148,8 @@ static func capacity_issue(p: Dictionary) -> String:
 		var kg := mass(loaded(p,i))
 		if kg>MAX_LOAD: return "Lark limit 540 kg. Remove %.0f kg or split the loads." % (kg-MAX_LOAD)
 	for line: Dictionary in p.slots:
-		if line.kind=="loft" and line.route!="store": return "Send the orbital habitat to Waystation."
+		if line.kind in HARDWARE and line.route!="store": return "Send the "+NAMES[line.kind].to_lower()+" to Waystation."
+	if p.get("cache",false) and p.back==0: return "Select at least one sample case for Waystation."
 	if p.top_up and not landing(p): return "There is no landing on this route."
 	return ""
 

@@ -41,7 +41,7 @@ static func begin(job: String, freight: String, base: Dictionary) -> Dictionary:
 		"rover":{},"setup":{},"crop":base.crop,"platform":Outpost.at_launch(base),"placed":-1.0,"started":-1.0}
 	if base.freight.flights:
 		result.stock = {}
-		for k: String in ["rack","depot","fuel","parts"]: result.stock[k] = base.freight[k]
+		for k: String in ["rack","depot","truss","pier","cold","fuel","parts"]: result.stock[k] = base.freight[k]
 		result.stock = result.stock.duplicate(true)
 	return result
 
@@ -496,16 +496,24 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 	var job: String = s.training.id
 	var shipping: bool = "manifest" in s.ops
 	if shipping!=("trip" in e): return false
+	if "assembly_lab" in e:
+		if not allow_lab or job!="" or not shipping or not Assembly.whole(e.assembly_lab,1,2147483647): return false
+		if s.ops.manifest.slots.size()!=1 or s.ops.manifest.slots[0].kind not in Cargo.HARDWARE: return false
+		if s.ops.state!="docked" or s.ops.target!="waystation": return false
 	if "stock" in e:
 		var stock: Variant = e.stock
-		if shipping or not stock is Dictionary or not stock.get("depot") is bool: return false
+		if shipping or not stock is Dictionary or not Logistics.station_ok(stock): return false
 		if not Logistics.stock_ok(stock.get("rack")) or not Logistics.parts_ok(stock.get("parts")): return false
 		if not Assembly.number(stock.get("fuel"),0,Cargo.CAPACITY): return false
+	if ("collect" in s.ops)!=(job=="courier"): return false
+	if job=="courier":
+		if not e.get("stock",{}).get("pier",false) or not e.get("platform") is Dictionary or e.platform.is_empty(): return false
+		if e.stock.cold+s.ops.cases>Cargo.COLD or mini(2,e.stock.cold+s.ops.cases)!=s.ops.collect: return false
 	if e.is_empty(): return job not in Outpost.JOBS and not s.ops.remote
 	if shipping:
 		if job=="": job = "heavy"
 		if job not in Cargo.DISPATCH or practice(s) or s.ops.remote or not Logistics.valid_trip(e,s): return false
-		if s.ops.lander_gone and s.lander.is_empty() and (e.phase!="done" or s.ops.cases!=e.trip.back): return false
+		if s.ops.lander_gone and s.lander.is_empty() and (e.phase!="done" or s.ops.cases!=(0 if e.trip.cached else e.trip.back)): return false
 	elif practice(s):
 		if not allow_lab or job!="" or e.get("job") not in EXERCISES: return false
 		if not Assembly.whole(e.exercise,1,2147483647): return false
@@ -513,7 +521,7 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 	elif job=="":
 		job = task_for(s.ops.freight)
 	if job not in Outpost.JOBS+["practice","builder"] or e.get("job")!=job: return false
-	if not shipping and (e.get("cargo")!=s.ops.freight or job in Cargo.PROJECTS or e.get("phase")=="collect"): return false
+	if not shipping and (e.get("cargo")!=s.ops.freight or (job in Cargo.PROJECTS and job!="courier") or e.get("phase")=="collect"): return false
 	if job=="builder" and (not practice(s) or e.cargo!="scout"): return false
 	if not shipping and job in Outpost.SURFACE and (e.cargo not in Outpost.SUPPLIES if job=="sustain" else e.cargo!=Outpost.FREIGHT[job]): return false
 	if not Assembly.whole(e.get("base"),0,2147483647) or not e.get("synced") is bool: return false

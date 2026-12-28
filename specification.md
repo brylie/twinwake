@@ -1,4 +1,4 @@
-# Twinwake 0.7.0
+# Twinwake 0.8.0
 
 ## Scope and assumptions
 
@@ -19,7 +19,7 @@ The flight crew operates one rocket at a time. Several projects may earn
 credit on one recovery, and a multi-part project retains work across
 returns. Practice drives and freight rehearsals leave the campaign alone.
 Lunar start opens a separate persistent campaign at Copper Ridge with
-the first 16 flights already flown and no buildings on site.
+First tracks and Waystation core complete and no buildings on site.
 
 ## Acceptance checks
 
@@ -32,7 +32,7 @@ the first 16 flights already flown and no buildings on site.
 | Launch | The vehicle waits for ignition. Assisted ascent explains the turn, booster release, coast and insertion. Manual controls take over. Lateral and inline separations drop hardware. | `tests/ascent.gd`, `tests/views.gd` |
 | Flight | Engines consume fuel, steering has acceleration and braking, both seats see the same orbit and the pilot can hand over. The map previews actual conics. | `tests/orbit.gd`, `tests/mission.gd`, `scripts/smoke` |
 | Time | All connected seats must agree to a faster coast. Either can stop it. Burns, air, turning, staging, EVA and approaching events protect the clock. | `tests/checks.gd`, `tests/mission.gd` |
-| Flight program | The first four missions teach recovery, Δv, downrange flight and circularization. Ten branch into observation, operations and lunar flight. Seven more establish a research station. Five freight projects can progress together. Only a safe return with the current goals earns credit. | `tests/program.gd`, `tests/pilot.gd`, `tests/school.gd`, `tests/expeditions.gd` |
+| Flight program | The map uses names and prerequisite paths for observation, operations, lunar flight, the surface base, freight and the orbital terminal. Progress can span branches and flights. Only a safe return with the current goals earns credit. | `tests/program.gd`, `tests/pilot.gd`, `tests/school.gd`, `tests/expeditions.gd` |
 | Crew jobs | Pilot and engineer have complementary permissions. A player can review a burn set by the other. The signed entry exercise changes the actual finite burn. | `tests/operations.gd`, `tests/pilot.gd`, `tests/teamwork.gd` |
 | Spacewalk | Independent translation, pitch, yaw, roll, cameras, safety lines and boarding. Either player can drift away without steering the other. | `tests/attitude.gd`, `tests/lines.gd`, `tests/crew.gd`, `scripts/smoke` |
 | Repair | Balance the spring as the technician fits, turns and removes a portable crank. On Kite, position the arm, guide a cable through its clip with pliers, connect it, stow the tool and aim the dish. Solo works sequentially. | `tests/teamwork.gd`, `tests/views.gd`, `tests/operations.gd`, `tests/keyboard.gd` |
@@ -50,12 +50,14 @@ the first 16 flights already flown and no buildings on site.
 | Build lab | Start at a site with all three kits, restore a partial build from its own file and clear it explicitly without spending campaign resources. | `tests/moonwalk.gd`, `tests/boots.gd` |
 | Free flight | Assemble Lark and its support equipment without unlocks. Land each of eight loads, finish its field task, recover and leave the program unchanged. | `tests/free_flight.gd`, `tests/campus_views.gd` |
 | Outpost | Place Waystation in Oru orbit. Deliver and commission the grid and habitat. Settle two researchers, return remotely, plant crops and fly repeat supplies. | `tests/expeditions.gd`, `tests/lab.gd`, `tests/outpost_views.gd` |
-| Station arm | Move a pallet from either Lark rack to any of four berths or install the orbital habitat. Reverse the path for pickups. Check grip, joint travel and hull clearance throughout the 6.4 s transfer. | `tests/loader.gd`, `tests/waystation_views.gd` |
+| Station arm | Move a pallet from either Lark rack to any of four berths or lift each construction kit. Reverse the path for pickups. Check grip, joint travel and hull clearance. | `tests/loader.gd`, `tests/waystation_views.gd` |
+| Orbital construction | Start docked in the EVA lab or visit the real core. Carry a massive unit with RCS, recover it from free drift, align, seat, torque two bolts and test. Switch jobs or finish alone after a disconnect. Check contact between hands, handles, probe and driver. | `tests/yard.gd`, `tests/yard_views.gd` |
+| Ferry and courier | Commission the habitat, truss and pier across flights. Ferry stored supplies down, return with a case, rendezvous again, refrigerate samples and recover them later without a lander. Validate capacity and prevent double credit. | `tests/terminal.gd`, `tests/freight_pilot.gd` |
 | Research | Forecast oxygen, water, food and energy by site, cargo and crop. Four-day shifts pause on shortage. Recovery commits a delivery once. The host can reopen the site between launches. | `tests/outpost.gd`, `tests/expeditions.gd`, `tests/campus_views.gd` |
 | Exploration | Flight fills the window. Orbit and roll pass through the poles. Five shared stops reveal sunrise, reefs, aurora, daytime storms and local night flashes. Flash settings are local and acceleration suppresses lightning. | `tests/views.gd`, `tests/weather.gd`, `tests/observations.gd`, `tests/checks.gd` |
 | Outbound | Finite departure and capture burns yield bounded, engines-off orbits. Ardin requires periapsis altitude ≥ 8 km and apoapsis radius < 395 km. Oru requires ≥ 2 km and < 85 km respectively. | `tests/transfer_windows.gd`, `tests/design_flights.gd`, `tests/mission.gd` |
 | Return | Preview, arm and fly a finite escape burn. Release the pod, consume ablator and deploy the drogue and mains. Recovery requires mains and speed ≤ 12 m/s. | `tests/recovery.gd`, `tests/mission.gd`, `tests/design_flights.gd` |
-| Continuity | Host saves retain design revision, flight, readings, work and log. Design formats 1–4, flight formats 1–6 and program formats 1–3 upgrade. Survey and program survive rewinds. A returning guest gets a complete 1× refresh. Incompatible peers get an explanation. | `tests/archive.gd`, `tests/lark.gd`, `tests/hangar.gd`, `tests/teamwork.gd`, `tests/rover_link.gd`, `scripts/smoke` |
+| Continuity | Host saves retain design revision, flight, readings, work and log. Design formats 1–5, flight formats 1–7 and program formats 1–4 upgrade. Survey and program survive rewinds. A returning guest gets a complete 1× refresh. Incompatible peers get an explanation. | `tests/archive.gd`, `tests/lark.gd`, `tests/hangar.gd`, `tests/teamwork.gd`, `tests/rover_link.gd`, `scripts/smoke` |
 | Distribution | Versioned desktop and source ZIPs can be built locally or via the Desktop builds workflow. The extracted Mac game can host a guest editing Lark XL and can join a shared construction exercise. | `scripts/export all`, `scripts/test-macos` |
 
 The end-to-end pass requires both processes to agree on the design, lunar

@@ -40,7 +40,11 @@ func stop_renderer() -> void:
 	# Leave the audio server time to retire the last sound before the
 	# fixed-rate test destroys its window and exits the process.
 	if game.effects.enabled: game.effects.toggle()
+	var retire := Time.get_ticks_msec()+200
 	await draw_frames(6)
+	# --fixed-fps can finish six rendered frames before the dummy
+	# audio thread has consumed the stop command.
+	while Time.get_ticks_msec()<retire: await process_frame
 	game.queue_free()
 	await draw_frames(4)
 

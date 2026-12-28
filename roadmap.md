@@ -86,10 +86,10 @@
 
 ## Added in 0.6.0
 
-- Projects 22–26 extend the lunar branch. One manually flown shipment
+- Freight projects extend the lunar branch. One manually flown shipment
   can advance several goals. Partial inventories persist across flights.
 - Start the main program at first launch or take over Copper Ridge
-  after flight 16 with a separate set of saves in Lunar start.
+  after Waystation core with a separate set of saves in Lunar start.
 - Unlock longer and wider tanks, compare Standard and Heavy carriers,
   keep an edited design and load Lark XL. The freight desk compares
   launch, landing and return mass, research days and storage overflow.
@@ -116,6 +116,21 @@
 - Import earlier lander blueprints and flights. Design format 5, flight
   format 7, program format 4 and LAN protocol 7.
 
+## Added in 0.8.0
+
+- Pick a named route on the map. Spaceflight, Oru outpost, Lunar freight
+  and Waystation share prerequisites and progress.
+- Practise with a friend in the EVA lab, then use the same skills outside
+  the docked ship. Carry or recover a spinning part, align a keyed
+  connector with suit jets and seat it. The other suit controls a torque
+  driver. Test the connection together and deploy from the cabin.
+- Build the orbital habitat, solar truss and ferry pier. Deliver individual
+  kits or combine two loads. Follow the station from Tracking after
+  recovery. Bring supplies down from orbit and keep cases chilled for
+  collection by a later crew flying without a lander.
+- Keep existing saves and cargo. Design format 6, flight format 8,
+  program format 5 and LAN protocol 8.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
@@ -130,7 +145,8 @@ The sky and ocean are procedural scenery. There is no forecast simulation.
 
 Harbor and Kite use fixed initial target orbits. Deployed satellites
 persist in their flight save. Waystation also persists in the program as
-a navigation relay with an optional orbital habitat and cargo rack.
+a navigation relay with a buildable terminal, solar wings, cargo rack
+and cold storage. The station has a single active approach corridor.
 Waystation and Harbor both accept docking. The orbital habitat has no
 simulated residents. The crew flies one active ship at a time. Other
 rockets do not execute planned burns between launches.

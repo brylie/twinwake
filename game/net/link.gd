@@ -6,7 +6,7 @@ const Skywatch := preload("res://game/model/skywatch.gd")
 const Session := preload("res://game/model/session.gd")
 const Survey := preload("res://game/model/survey.gd")
 const Channel := preload("res://game/net/channel.gd")
-const PROTOCOL := 7
+const PROTOCOL := 8
 const PORT := 42821
 
 var server: TCPServer
@@ -210,6 +210,8 @@ func receive(message: Dictionary) -> void:
 			return
 		if state.is_empty() and body.phase=="hangar" and body.assignment=="" and body.get("lunar_start",false):
 			show_program = true
+		if state.get("phase")=="flight" and body.phase=="hangar" and body.assignment!="" and Session.Program.passed(state.vessel,state.events):
+			show_program = true
 		# Godot decodes JSON numbers as float. Array membership tests, hashes
 		# and part lookups require integer identifiers on both sides.
 		body.design = decoded
@@ -286,6 +288,7 @@ static func valid_snapshot(body: Dictionary) -> bool:
 			return false
 	if not Assembly.whole(body.vessel.get("stage"), 0, body.stages.size() - 1):
 		return false
+	var yard := Session.Flight.Yard.docked(body.vessel.ops)
 	if not body.get("suits") is Dictionary:
 		return false
 	for who: String in body.suits:
@@ -294,11 +297,12 @@ static func valid_snapshot(body: Dictionary) -> bool:
 			return false
 		if not suit.get("near") is bool or not suit.get("ready") is bool or not suit.get("meeting") is bool:
 			return false
-		if suit.get("station") not in ["site","desk","meet"] or not Assembly.number(suit.get("range"),0,140):
-			return false
-		var expected := "meet" if suit.meeting else Session.Flight.Maintenance.station(body.vessel.work,int(who),true)
-		if suit.station!=expected or (suit.meeting and body.vessel.panel!="fixed"):
-			return false
+		if not Assembly.number(suit.get("range"),0,140): return false
+		if yard:
+			if suit.get("station") not in ["rig","bolt","inspect"]: return false
+		else:
+			var expected := "meet" if suit.meeting else Session.Flight.Maintenance.station(body.vessel.work,int(who),true)
+			if suit.get("station")!=expected or (suit.meeting and body.vessel.panel!="fixed"): return false
 		if suit.get("mode") not in ["hold","panel","board","drift","brake","rescue"] or not suit.get("auto") is bool:
 			return false
 		if not suit.get("aft") is bool: return false
@@ -308,5 +312,6 @@ static func valid_snapshot(body: Dictionary) -> bool:
 		for key: String in ["x","y","z","vx","vy","vz","ax","ay","az","tx","ty","tz","gx","gy","gz"]:
 			if not Assembly.number(suit.get(key), -100.0, 100.0):
 				return false
+	if yard and not Session.Flight.Yard.valid_crew(body.vessel,body.suits): return false
 	if body.vessel.work.fitted and not body.suits.get(str(3-int(body.vessel.work.operator)),{}).get("ready",false): return false
 	return body.get("votes") is Dictionary and Assembly.whole(body.get("rate"), 1, 200)

@@ -22,6 +22,11 @@ var head := Vector3.ZERO
 var hip := Vector3.ZERO
 var lark := false
 var freight := false
+var station_port := INF
+var loft := false
+var truss := false
+var pier := false
+var work_y := 0.0
 
 
 func _init() -> void:
@@ -130,6 +135,7 @@ func solve(a: Vector3, b: Vector3, hull: float, top: float, wing: float) -> void
 			var radial := p-axis
 			if radial.length_squared()<radius*radius: p = axis+radial.normalized()*radius
 			if lark: p = Size.clear_lark(p,top,0.028,freight)
+			if is_finite(station_port): p = Size.clear_station(p,station_port,0.028,loft,truss,pier,work_y)
 			if wing<INF and absf(p.y-wing)<0.56 and absf(p.x)<hull+3.01 and absf(p.z)<0.102:
 				p.z = 0.102 if past[j].z>=0 else -0.102
 			if p.distance_squared_to(board)<0.053:

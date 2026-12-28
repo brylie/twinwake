@@ -9,6 +9,7 @@ var lever: Node3D
 var status: MeshInstance3D
 var kind := ""
 var grip := GRIP
+var spindle: Node3D
 
 
 func board() -> void:
@@ -43,9 +44,51 @@ func tool(job: String) -> void:
 	if job=="kite":
 		grip = PLIERS
 		pliers()
+	elif job=="driver":
+		grip = Vector3(0.132,0,0.216)
+		driver()
+	elif job=="probe":
+		grip = Vector3(0.073,0,0.143)
+		probe()
 	else:
 		crank()
-	instance_fittings(self,[])
+	instance_fittings(self,[spindle] if spindle else [])
+
+
+func probe() -> void:
+	# Spring sleeve, twin contacts, rubber handle and a small readout
+	# on the end facing the operator. The whole tool leaves with them.
+	strut(self,Vector3.ZERO,Vector3.BACK*0.033,0.046,ALLOY,8)
+	strut(self,Vector3.BACK*0.03,Vector3.BACK*0.071,0.028,STEEL,16)
+	strut(self,Vector3.BACK*0.057,Vector3.BACK*0.081,0.039,HONEY,24)
+	plate(self,Vector3(0.035,0,0.079),Vector3(0.144,0.079,0.037),CERAMIC,0.012)
+	strut(self,Vector3(0.073,0,0.089),Vector3(0.073,0,0.22),0.03,CARBON,16)
+	strut(self,Vector3(0.073,0,0.207),Vector3(0.073,0,0.232),0.036,STEEL,16)
+	plate(self,Vector3(0.073,0,0.243),Vector3(0.104,0.088,0.048),OXIDE,0.011)
+	plate(self,Vector3(0.073,0,0.27),Vector3(0.089,0.066,0.009),DARK,0.006)
+	for i in range(5):
+		var height := 0.009+0.006*i
+		block(self,Vector3(0.045+i*0.014,-0.019+height*0.5,0.276),Vector3(0.009,height,0.002),MINT,true)
+
+
+func driver() -> void:
+	# A rigid reaction handle keeps the wrist still. Only the hex bit,
+	# witness mark and impact collar rotate against the captive bolt.
+	spindle = pivot(self,Vector3.ZERO)
+	strut(spindle,Vector3(0,0,-0.032),Vector3(0,0,0.025),0.055,ALLOY,6)
+	strut(spindle,Vector3(0,0,0.023),Vector3(0,0,0.081),0.031,STEEL,16)
+	block(spindle,Vector3(0,0.033,0.053),Vector3(0.015,0.006,0.046),HONEY)
+	instance_fittings(spindle)
+	strut(self,Vector3(0,0,0.078),Vector3(0,0,0.216),0.057,OXIDE,24)
+	for z: float in [0.085,0.132,0.144,0.206]:
+		strut(self,Vector3(0,0,z),Vector3(0,0,z+0.009),0.06,STEEL,24)
+	plate(self,Vector3(0.056,0,0.145),Vector3(0.211,0.067,0.044),HONEY,0.011)
+	strut(self,Vector3(grip.x,0,0.156),Vector3(grip.x,0,0.297),0.032,CARBON,18)
+	for z: float in [0.163,0.286]:
+		strut(self,Vector3(grip.x,0,z),Vector3(grip.x,0,z+0.012),0.038,STEEL,18)
+	plate(self,Vector3(0,0,0.234),Vector3(0.113,0.096,0.051),ALLOY,0.014)
+	plate(self,Vector3(0,0,0.262),Vector3(0.089,0.06,0.008),DARK,0.008)
+	for i in range(3): block(self,Vector3((i-1)*0.023,0,0.268),Vector3(0.016,0.024,0.003),MINT,true)
 
 
 func crank() -> void:

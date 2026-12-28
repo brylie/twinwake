@@ -7,6 +7,7 @@ const Recovery := preload("res://game/model/recovery.gd")
 const Objectives := preload("res://game/model/objectives.gd")
 const Spacewalk := preload("res://game/model/spacewalk.gd")
 const Worksite := preload("res://game/ui/worksite.gd")
+const YardHUD := preload("res://game/ui/yard_hud.gd")
 const Coach := preload("res://game/ui/coach.gd")
 
 
@@ -22,6 +23,7 @@ static func countdown(seconds: float) -> String:
 
 static func suggest(state: Dictionary, seat: int) -> Dictionary:
 	var s: Dictionary = state.vessel
+	if Flight.Yard.docked(s.ops) and not state.suits.is_empty(): return YardHUD.advise(state,seat)
 	var lesson := Coach.lesson(state,seat)
 	if not lesson.is_empty():
 		return lesson

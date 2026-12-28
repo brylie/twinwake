@@ -15,6 +15,8 @@ const Guidance := preload("res://game/ui/guidance.gd")
 const Program := Flight.Program
 const Coach := Guidance.Coach
 const Worksite := Guidance.Worksite
+const Yard := Flight.Yard
+const YardHUD := Guidance.YardHUD
 const FieldHUD := preload("res://game/ui/field_hud.gd")
 var field := FieldHUD.new()
 const MissionPanel := preload("res://game/ui/mission_panel.gd")
@@ -36,6 +38,7 @@ var chart := Chart.new()
 var atlas := Atlas.new()
 var lessons := MissionPanel.new()
 var tools := Worksite.Tools.new()
+var yard := YardHUD.new()
 var mapping := false
 var plan_map := false
 var drawer := ""
@@ -108,6 +111,7 @@ func present(delta: float, focused: bool) -> void:
 	progress = Objectives.completed(link.state.events)
 	outside = str(link.seat) in link.state.suits
 	any_outside = not link.state.suits.is_empty()
+	if drawer=="yard_help" and not Yard.docked(s.ops): toggle_drawer("")
 	pilot = link.state.pilot == link.seat and not s.impacted and not any_outside and s.recovery.phase != "splash"
 	if clock - confirm_at > 4:
 		confirm = ""
@@ -134,7 +138,7 @@ func present(delta: float, focused: bool) -> void:
 		if amount != 0:
 			scene.roll(amount * delta * 1.6)
 		scene.update_world(render_snapshot(), clock)
-	tools.advance(self,delta)
+	if not Yard.docked(s.ops): tools.advance(self,delta)
 	if not outside:
 		moving = false
 		spinning = false
@@ -143,6 +147,8 @@ func present(delta: float, focused: bool) -> void:
 		int(held(KEY_DOWN,"pitch_down"))-int(held(KEY_UP,"pitch_up")),
 		int(held(KEY_RIGHT,"yaw_right"))-int(held(KEY_LEFT,"yaw_left")),
 		int(held(KEY_COMMA,"bank_left"))-int(held(KEY_PERIOD,"bank_right")))
+	var trim := 0.22 if Yard.docked(s.ops) and Input.is_key_pressed(KEY_SHIFT) else 1.0
+	rotation_stick *= trim
 	var turning := not rotation_stick.is_zero_approx()
 	if turning!=spinning or (turning and clock>=next_spin):
 		spinning = turning
@@ -155,16 +161,16 @@ func present(delta: float, focused: bool) -> void:
 	if has_input != moving or (has_input and clock >= next_input):
 		moving = has_input
 		next_input = clock + 0.1
-		var axis := scene.thrust_direction(Vector3(x, y, z))
+		var axis := scene.thrust_direction(Vector3(x, y, z))*trim
 		link.send({"op": "move", "x": axis.x, "y": axis.y, "z": axis.z})
 
 
 func held(code: Key, control: String) -> bool:
 	if Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_X):
 		return false
-	if Input.is_key_pressed(KEY_SHIFT) and code in [KEY_A,KEY_D,KEY_S,KEY_W]:
+	if Input.is_key_pressed(KEY_SHIFT) and not Yard.docked(s.ops) and code in [KEY_A,KEY_D,KEY_S,KEY_W]:
 		return false
-	return drawer != "menu" and (Input.is_key_pressed(code) or pressed_id == "suit:" + control)
+	return drawer not in ["menu","yard_help"] and (Input.is_key_pressed(code) or pressed_id == "suit:" + control)
 
 
 func render_snapshot() -> Dictionary:
@@ -231,11 +237,23 @@ func magnify(factor: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and outside and Yard.docked(s.ops):
+		var id := hit(event.position)
+		if not event.pressed and yard.driving:
+			yard.finish(self)
+			pressed_id = ""
+			accept_event()
+			return
+		if event.pressed and (id=="guide:drive" or (id=="yard:target" and YardHUD.advise(link.state,link.seat).action=="drive")):
+			pressed_id = id
+			yard.start(self)
+			accept_event()
+			return
 	if field.board.showing:
 		if field.board.pointer(self,event): accept_event()
 		else: super(event)
 		return
-	if outside and not clean and drawer=="" and not atlas.visible and dragging==0 and pressed_id=="":
+	if outside and not Yard.docked(s.ops) and not clean and drawer=="" and not atlas.visible and dragging==0 and pressed_id=="":
 		if tools.pointer_event(self,event):
 			accept_event()
 			return
@@ -286,12 +304,21 @@ func _gui_input(event: InputEvent) -> void:
 	super(event)
 
 
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode in [KEY_F,KEY_ENTER] and not event.pressed and yard.driving:
+		yard.finish(self)
+		get_viewport().set_input_as_handled()
+		return
+	super(event)
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		pressed_id = ""
 		dragging = 0
 		atlas.panning = false
 		if tools and link: tools.stop(self)
+		if yard and link: yard.finish(self)
 
 
 func _draw() -> void:
@@ -318,10 +345,13 @@ func _draw() -> void:
 	nav()
 	if outside:
 		pack()
-		Worksite.overlay(self,link.state,link.seat)
+		if Yard.docked(s.ops): YardHUD.overlay(self)
+		else: Worksite.overlay(self,link.state,link.seat)
 	else:
 		var docking := Flight.Rendezvous.controls(s)
-		if drawer=="" and not mapping and Coach.Docking.visible(docking):
+		if drawer=="" and not mapping and Yard.docked(s.ops):
+			station_status()
+		elif drawer=="" and not mapping and Coach.Docking.visible(docking):
 			Coach.Docking.draw_panel(self,docking)
 		else:
 			shared_time()
@@ -331,6 +361,7 @@ func _draw() -> void:
 		if drawer=="" and not chart.system and chart.trial_allowed:
 			BurnTrial.draw_panel(self)
 	match drawer:
+		"yard_help": YardHUD.guide(self)
 		"tasks": lessons.task_list(self,link.state)
 		"ops": lessons.controls(self,link.state,pilot)
 		"menu": menu()
@@ -379,7 +410,9 @@ func status() -> void:
 			plate(Rect2(16, 89, 217, 30))
 			label(29,109,current.kind.capitalize() if s.lander.is_empty() else "Lander",13,MUTED,true)
 			label(109, 109, thrust, 13, GOLD, true, 111, HORIZONTAL_ALIGNMENT_RIGHT)
-	if link.state.assignment!="":
+	if "assembly_lab" in s.expedition:
+		button("yard_help",Rect2(350,16,146,34),"EVA guide    P",SEA if drawer=="yard_help" else TILE,true,14,"How to build together. L opens the event log.")
+	elif link.state.assignment!="":
 		var count: int = Program.steps(s).size()
 		var done := count-Program.remaining(s,link.state.events).size()
 		button("tasks",Rect2(350,16,146,34),"Tasks   %d / %d    P" % [done,count],SEA if drawer=="tasks" else TILE,true,14,"Checklist, explanations and a prediction. L opens the event log.")
@@ -388,7 +421,11 @@ func status() -> void:
 	if link.state.crew.size() > 1:
 		var role := "You pilot" if link.seat==link.state.pilot else ("Engineer" if Program.split_roles(s,link.state.crew.size()) else "Crewmate pilots")
 		var tip_text := "Use the menu to pass controls and exchange flight roles."
-		if outside:
+		if outside and Yard.docked(s.ops):
+			var place: String = link.state.suits[str(link.seat)].station
+			role = {"rig":"Rigger","bolt":"Mechanic","inspect":"Free EVA"}[place]
+			tip_text = "Switch jobs with B when your hands are free."
+		elif outside:
 			role = "Operator" if s.work.operator==link.seat else "Technician"
 			if s.panel=="fixed": role = "Free EVA"
 			tip_text = "Spacewalk jobs stay with the same suit until the repair is done."
@@ -397,8 +434,12 @@ func status() -> void:
 
 func nav() -> void:
 	var x := size.x - 16
+	if Yard.docked(s.ops) and not "assembly_lab" in s.expedition and ("fit" in s.ops or outside):
+		button("yard_help",Rect2(x-274,57,120,33),"EVA guide   H",SEA if drawer=="yard_help" else TILE,true,14)
 	button("menu", Rect2(x - 100, 16, 100, 34), "Menu  Esc", SEA if drawer == "menu" else TILE, true, 14, "Camera, display, sound, crew, saves and hangar")
-	if outside and scene.can_watch_work(link.state):
+	if outside and Yard.docked(s.ops):
+		button("yard_lens",Rect2(x-209,16,101,34),"Suit    R" if scene.view_mode=="joint" else "Joint    R",SEA if scene.view_mode=="joint" else TILE,"fit" in s.ops,14,"Look directly at the service frame without moving your suit.")
+	elif outside and scene.can_watch_work(link.state):
 		var remote := scene.view_mode=="work"
 		var job: String = {"wing":"Wing","kite":"Arm","panel":"Latch"}[s.work.kind]
 		button("work_lens",Rect2(x-209,16,101,34),"Suit   R" if remote else job+" cam  R",SEA if remote else TILE,true,14,
@@ -443,7 +484,7 @@ func guidance() -> void:
 	var active := allowed_action(op)
 	var has_action := not op.is_empty()
 	var detail: String = guide.detail
-	if link.state.assignment!="" and not lessons.hints and op!="debrief":
+	if link.state.assignment!="" and not lessons.hints and op!="debrief" and not Yard.docked(s.ops):
 		detail = "P   ·   Open the checklist for a hint"
 	var width := maxf(330.0, maxf(heavy.get_string_size(guide.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x, font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)) + 33.0
 	var choice := 151.0 if op=="rejoin" and pilot else 0.0
@@ -493,6 +534,32 @@ func shared_time() -> void:
 		button("warp:%d" % rate, Rect2(x + 10 + i * 72, y + 30, 66, 32), "%d×" % rate, accent, enabled, 14, hint)
 
 
+func station_status() -> void:
+	var x := size.x-338
+	var y := size.y-88
+	var t: Dictionary = s.expedition.get("trip",s.expedition.get("stock",{}))
+	plate(Rect2(x,y,322,72))
+	var lab: bool = "assembly_lab" in s.expedition
+	label(x+13,y+25,"EVA LAB   /   WAYSTATION" if lab else "WAYSTATION   ·   Docked",14,SEA,true)
+	if "fit" in s.ops:
+		var f: Dictionary = s.ops.fit
+		label(x+13,y+51,"%s    ·    %d / 2 bolts    ·    %d outside" % [Yard.PART[f.kind],f.bolts,link.state.suits.size()],14,PAPER)
+	else:
+		var line_text := "Core online   ·   Cargo arm ready"
+		if t.get("depot",false):
+			var service := "Solar wings online" if t.truss else "Habitat online"
+			line_text = "%d / 4 berths    ·    " % t.rack.size()+service
+			if t.pier: line_text = "Berths %d/4    ·    Cold %d/%d" % [t.rack.size(),t.cold,Yard.Cargo.COLD]
+		label(x+13,y+51,line_text,14,PAPER)
+	if lab and link.seat==1:
+		button("lab_menu",Rect2(x+211,y+9,101,26),"Lab options",FIELD,true,13)
+	elif not lab and t.get("pier",false):
+		var close: bool = scene.view_mode=="lockers"
+		button("locker_lens",Rect2(x+211,y+9,101,26),"Ship   R" if close else "Lockers   R",SEA if close else FIELD,true,13,"Inspect the cold lockers. Amber shows a moving case. Mint confirms storage.")
+		if close:
+			button("locker_bank",Rect2(x+211,y+39,101,26),"Other pair",FIELD,true,13)
+
+
 func pack() -> void:
 	var suit: Dictionary = link.state.suits[str(link.seat)]
 	var x := size.x - 338
@@ -500,6 +567,7 @@ func pack() -> void:
 	plate(Rect2(x, y, 322, 72))
 	label(x + 13, y + 24, "RCS   ·   " + suit.mode.capitalize() + "   ·   1×", 14, SEA, true)
 	var distance := "   ·   %.2f m to mark" % suit.range if s.panel!="fixed" or suit.meeting else "   ·   Free EVA"
+	if Yard.docked(s.ops): distance = "   ·   Shift trims" if suit.station=="inspect" else "   ·   %.2f m to mark" % suit.range
 	label(x + 13, y + 51, "%.2f m/s" % Spacewalk.velocity(suit).length()+distance, 13, PAPER)
 	button("brake", Rect2(x + 210, y + 12, 100, 48), "Brake", FIELD, true, 14, "Space or X   ·   Cancel autopilot and brake to a stop")
 
@@ -567,6 +635,15 @@ func menu() -> void:
 		label(x + 182 * i, y + 276, text, 14, GOLD if i == 0 else SEA, true)
 	button("pass", Rect2(x, y + 293, 356, 37), "Pass the pilot seat", FIELD, state.pilot == link.seat and state.crew.size() == 2, 14)
 	line(x, y + 350, x + 356, y + 350)
+	if "assembly_lab" in s.expedition:
+		label(x,y+376,"EVA lab    /    Start a new exercise",14,SKY,true)
+		for i in range(Yard.Cargo.HARDWARE.size()):
+			var k: String = Yard.Cargo.HARDWARE[i]
+			button("restart_eva:"+k,Rect2(x+121*i,y+389,113,38),["Habitat","Truss","Pier"][i],FIELD,link.seat==1,14,Yard.PART[k])
+		button("hangar",Rect2(x,y+443,175,38),"Back to hangar",FIELD,link.seat==1,14)
+		button("leave",Rect2(x+182,y+443,174,38),"Leave session",FIELD,true,14)
+		label(x,y+510,"No cargo, awards or checkpoints change.",14,MUTED)
+		return
 	if FieldHUD.visible(s):
 		var is_lab := Flight.Expedition.practice(s)
 		var building: bool = s.expedition.job=="builder"
@@ -672,16 +749,17 @@ func suit_controls(x: float, y: float) -> void:
 	panel(16, y, 324, 529, "Thruster pack")
 	var suit: Dictionary = link.state.suits[str(link.seat)]
 	metric(x, y + 79, 292, "Astronauts outside", str(link.state.suits.size()))
-	metric(x, y + 106, 292, Worksite.task(suit,s.work), "%.2f m" % suit.range, SEA if suit.ready else GOLD)
+	var station := Yard.docked(s.ops)
+	metric(x, y + 106, 292, "Work target" if station else Worksite.task(suit,s.work), "%.2f m" % suit.range, SEA if suit.ready else GOLD)
 	var names := [["up", "Up   W"], ["down", "Down   S"], ["left", "Left   A"], ["right", "Right   D"], ["in", "Away   Q"], ["out", "Closer   E"],
 		["pitch_up","Pitch up   ↑"],["pitch_down","Pitch down   ↓"],["yaw_left","Yaw left   ←"],["yaw_right","Yaw right   →"],
 		["bank_left","Roll left   ,"],["bank_right","Roll right   ."]]
 	for i in range(names.size()):
 		button("suit:" + names[i][0], Rect2(x + (i % 2) * 150, y + 120 + floori(i / 2.0) * 43, 142, 36), names[i][1], FIELD, true, 14)
-	button("approach", Rect2(x, y + 385, 292, 35), "Fly to work   F", FIELD, suit.mode!="panel" and s.panel!="fixed", 14)
+	button("approach", Rect2(x, y + 385, 292, 35), "Fly to work   F", FIELD, suit.mode!="panel" and (suit.station!="inspect" if station else s.panel!="fixed"), 14)
 	button("return", Rect2(x, y + 425, 292, 35), "Fly back to hatch   V", FIELD, suit.mode != "board", 14)
 	label(x, y + 487, "Release to coast. Space brakes to a stop.", 13, MUTED)
-	label(x, y + 509, "F interacts. Shift + WASD moves tools.", 13, MUTED)
+	label(x, y + 509, "Shift trims jets. J/K pulse in/out." if station else "F interacts. Shift + WASD moves tools.", 13, MUTED)
 
 
 func can_view_surface() -> bool:
@@ -785,6 +863,31 @@ func show_map(on: bool, system: bool = false) -> void:
 
 func press(id: String) -> void:
 	id = id.trim_prefix("guide:")
+	if id=="lab_menu": id = "menu"
+	if id=="locker_lens":
+		if scene.view_mode=="lockers": scene.center_camera()
+		else: scene.locker_camera(s)
+		return
+	if id=="locker_bank":
+		scene.locker_pair = 1-scene.locker_pair
+		scene.last_span = -1
+		return
+	if id.begins_with("restart_eva:"):
+		link.send({"op":"restart_lab","kind":id.get_slice(":",1)})
+		return
+	if id=="yard_lens":
+		if scene.view_mode=="joint": scene.center_camera()
+		elif "fit" in s.ops:
+			scene.center_camera()
+			scene.view_mode = "joint"
+		return
+	if id=="yard:target" and outside:
+		id = YardHUD.advise(link.state,link.seat).action
+		if id=="": return
+	if id in Yard.OPS and outside and Yard.docked(s.ops):
+		if id=="drive": yard.start(self)
+		else: link.send({"op":id})
+		return
 	if id.begins_with("plan:"):
 		field.board.press(self,id.trim_prefix("plan:"))
 		return
@@ -818,6 +921,7 @@ func press(id: String) -> void:
 		return
 	if id in Flight.Payload.ACTIONS or id in ["gear","sample_rock"]:
 		link.send({"op":id})
+		if id in ["transfer_pallet","transfer_cases","commission"]: toggle_drawer("")
 		if mapping: show_map(false)
 		return
 	if id.begins_with("explain:"):
@@ -831,12 +935,15 @@ func press(id: String) -> void:
 		atlas.press(self,id)
 		return
 	match id:
+		"yard_help":
+			toggle_drawer(id)
 		"tasks","debrief":
 			lessons.quiz = false
 			lessons.focus = ""
 			toggle_drawer("tasks" if link.state.assignment!="" else "log")
 		"ops":
-			toggle_drawer("ops")
+			if outside and Yard.docked(s.ops): toggle_drawer("yard_help")
+			else: toggle_drawer("ops")
 		"follow_step":
 			lessons.focus = ""
 		"hints":
@@ -923,7 +1030,7 @@ func press(id: String) -> void:
 				toggle_drawer("")
 			link.send({"op": id})
 		"leave", "hangar":
-			if link.seat == 1 and confirm != id:
+			if link.seat == 1 and confirm != id and not "assembly_lab" in s.expedition:
 				confirm = id
 				confirm_at = clock
 				link.inform("Press again to end this shared flight. Unsaved progress will be lost.")
@@ -1017,6 +1124,12 @@ func key(code: Key, echo: bool) -> void:
 	if FieldHUD.visible(s):
 		if not echo: field.key(self,code)
 		return
+	if Yard.docked(s.ops) and (code==KEY_H or (code==KEY_P and "assembly_lab" in s.expedition)):
+		if not echo:
+			clean = false
+			press("yard_help")
+		return
+	if yard.key(self,code,echo): return
 	if outside and code in [KEY_SPACE, KEY_X]:
 		if not echo:
 			tools.stop(self)
@@ -1029,6 +1142,9 @@ func key(code: Key, echo: bool) -> void:
 		return
 	if outside and code==KEY_R and not echo and drawer=="":
 		if scene.can_watch_work(link.state): activate("work_lens")
+		return
+	if code==KEY_R and not echo and "locker_lens" in regions:
+		activate("locker_lens")
 		return
 	if not outside and drawer=="" and not mapping and Flight.Rendezvous.controls(s).state in Coach.Docking.LOCAL:
 		if code==KEY_R:

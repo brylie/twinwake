@@ -33,7 +33,7 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 		var title: String = "Recovered   ·   %.1f m/s" % s.recovery.speed if not s.impacted else state.events.back().title
 		var text := "Review the missed steps and retry with the same design."
 		if passed:
-			title = "Mission "+Program.number(id)+" complete   ·   %.1f m/s" % s.recovery.speed
+			title = Program.FLIGHTS[id].name+" complete   ·   %.1f m/s" % s.recovery.speed
 			text = Program.FLIGHTS[id].award
 			if "trip" in s.expedition:
 				title = "Shipment recovered   ·   %.1f m/s" % s.recovery.speed
@@ -49,7 +49,7 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 	if id!="" and s.mode=="pad":
 		if id in Program.POLAR and s.course!=90:
 			return cue("Launch toward the north pole","Set a 90° path on the radar map before ignition.","atlas","Set course")
-		var title: String = Program.number(id)+"   "+Program.FLIGHTS[id].name
+		var title: String = Program.FLIGHTS[id].name
 		var text: String = {
 			"hop":"Ignite, then watch the climb speed. The engine cuts itself.",
 			"edge":"Climb straight through the 6.5 km atmosphere.",
@@ -105,8 +105,13 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 		if id=="polar" and "high_latitude" not in Program.marks(state.events,s):
 			return cue("Mapping   ·   %d×" % state.rate,"Time returns to 1× when the ship reaches 70° latitude.","warp:1","Normal time")
 		return {}
-	if "manifest" in s.ops and s.body==Orbit.MOON:
+	if ("manifest" in s.ops or "collect" in s.ops) and s.body==Orbit.MOON:
 		if not s.ops.link: return radio(s)
+		if Payload.waiting_cases(s.ops):
+			var cargo := "Collect cold cases" if "collect" in s.ops else "Store the samples"
+			return cue(cargo,"Match Waystation and dock at the ferry pier.","meet_waystation","Meet station")
+		if "collect" in s.ops:
+			return cue("Samples aboard   ·   %.0f kg" % (s.ops.cases*Program.Cargo.CASE_KG),"Bring them to Ardin for analysis.","plan","Plan return")
 		var manifest: Dictionary = s.ops.manifest
 		if s.ops.exchanged<Program.Cargo.transfers(manifest).size():
 			return cue("Waystation   ·   Match orbits","Fly a phasing orbit, then arm the second burn to match speed.","meet_waystation","Meet station")
@@ -195,6 +200,12 @@ static func radio(s: Dictionary) -> Dictionary:
 
 
 static func moving_part(s: Dictionary) -> Dictionary:
+	if s.ops.operation=="transfer_cases":
+		return cue("Sample transfer","A sealed case moves through the pressurised tunnel.")
+	if "fit" in s.ops:
+		if s.ops.fit.stage=="deploy":
+			return cue("Deploying   ·   "+Program.Cargo.NAMES[s.ops.fit.kind],"Stay clear until the hinges lock.")
+		return cue("Moving the pallet","The arm will hold it steady for your spacewalk.")
 	if s.ops.operation=="transfer_pallet":
 		var remaining := maxf(0.0,Program.Cargo.TRANSFER-(s.time-s.ops.arm_at))
 		return cue("Station arm   ·   %.1f s" % remaining,"The arm pulls the pallet clear before turning. Wait for the latch.")
@@ -260,11 +271,21 @@ static func approach(s: Dictionary, paired: bool, pilot: bool) -> Dictionary:
 			return cue("Antenna repaired","Swing the arm away to put Kite back in service.","release_sat","Release Kite")
 		"docked":
 			if o.target=="waystation":
-				var transfers := Program.Cargo.transfers(o.manifest)
-				if o.exchanged<transfers.size():
+				if Payload.waiting_cases(o):
+					if "collect" in o:
+						return cue("Cold lockers   ·   %.0f kg" % (o.collect*Program.Cargo.CASE_KG),"Load the sample cases before releasing the collar.","transfer_cases","Load samples")
+					return cue("Waystation   ·   Preserve samples","Store these cases for a later courier flight.","transfer_cases","Store samples")
+				if "fit" in o:
+					if o.fit.verified: return cue("Joint verified","Retract the boom and bring the new module online.","commission","Deploy")
+					var duty: String = "Bring the "+Flight.Yard.PART[o.fit.kind].to_lower()+" from Lark." if pilot else "Take the torque driver to the upper bolt."
+					return cue("Boom secured   ·   EVA ready",duty,"eva","Leave pod   V")
+				var transfers := Program.Cargo.transfers(o.get("manifest",{}))
+				if o.get("exchanged",0)<transfers.size():
 					var line: Dictionary = transfers[o.exchanged]
-					var action := "Take aboard" if line.route=="fetch" else ("Install" if line.kind=="loft" else "Store")
+					var action := "Take aboard" if line.route=="fetch" else ("Lift module" if line.kind in Program.Cargo.HARDWARE else "Store")
 					return cue("Transfer   %d / %d   ·   %s" % [o.exchanged+1,transfers.size(),Program.Cargo.NAMES[line.kind]],"Run the arm to move %.0f kg between the ship and station." % Program.Cargo.KG[line.kind],"transfer_pallet",action)
+				if "assembly_lab" in s.expedition:
+					return cue("EVA lab complete","Try another module in Esc or return to the hangar.","menu","Lab options")
 				return cue("Waystation   ·   Load secured","Open the clamps and back away before firing the engines.","depart","Undock")
 			if "cabin" in o.kits and o.passengers==0:
 				return cue("Docked   ·   Two spare seats","Mira and Teo need a ride home. Check your return mass.","rescue","Board crew")

@@ -56,12 +56,13 @@ func _draw() -> void:
 	label(160, 117, "COOPERATIVE SPACE PROGRAM", 16, SEA, true)
 	label(93, 229, "Twinwake", 84, PAPER, true)
 	label(101, 287, "Build one rocket. Fly it together.", 24, PAPER, true)
-	label(101, 325, "%d missions from liftoff to a lunar base." % Link.Session.Program.FLIGHTS.size(), 18, MUTED)
+	label(101, 325, "From your first launch to a base on Oru.", 18, MUTED)
 	button("host", Rect2(100, 356, 240, 56), "Host a program", GOLD, link.seat == 0, 19)
 	button("free", Rect2(351, 356, 147, 56), "Free flight", FIELD, link.seat == 0, 18)
-	button("lunar", Rect2(100, 429, 155, 51), "Lunar start", FIELD, link.seat == 0, 18)
-	label(273, 450, "Pick up after flight 16", 16, SEA, true)
-	label(273, 473, "Separate save at Copper Ridge", 15, MUTED)
+	button("lunar", Rect2(100, 426, 194, 48), "Lunar start", FIELD, link.seat == 0, 18,"Continue from the site survey in a separate save.")
+	button("eva_lab", Rect2(305, 426, 193, 48), "EVA lab", FIELD, link.seat == 0, 18,"Start docked at Waystation. Practise together without changing your program.")
+	label(101,497,"Site and relay ready",14,MUTED)
+	label(307,497,"Practise in orbit",14,SEA)
 	label(100, 531, "JOIN A CREWMATE", 14, MUTED, true)
 	button("join", Rect2(362, 552, 136, 50), "Join" if link.seat == 0 else "Cancel", SEA, true, 18)
 	label(100, 635, "Use the host’s LAN address on the same network.", 16, MUTED)
@@ -72,7 +73,9 @@ func _draw() -> void:
 
 
 func press(id: String) -> void:
-	if id=="lunar":
+	if id=="eva_lab":
+		if link.host(): link.send({"op":"eva_lab"})
+	elif id=="lunar":
 		link.host(Link.PORT,"*","user://",true)
 	elif id in ["host","free"]:
 		if link.host():

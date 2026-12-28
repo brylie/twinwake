@@ -28,7 +28,7 @@ func migrate(pilot: Previous) -> void:
 	pilot.come_home("sustain")
 	var desk := Pilot.Session.new(pilot.folder)
 	pilot.check(not desk.damaged_program and desk.outpost.runs==2 and desk.outpost.freight.flights==0,"legacy delivery committed once")
-	pilot.check(archive.read(Pilot.Archive.PROGRAM).format==Pilot.Program.FORMAT,"v4 ledger saved")
+	pilot.check(archive.read(Pilot.Archive.PROGRAM).format==Pilot.Program.FORMAT,"current ledger saved")
 	pilot.check(desk.command(1,{"op":"record"})!="","prior orbit cannot duplicate old delivery")
 
 

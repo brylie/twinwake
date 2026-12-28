@@ -6,7 +6,7 @@ extends RefCounted
 
 const Size := preload("res://game/model/dimensions.gd")
 const Cargo := preload("res://game/model/cargo.gd")
-const FORMAT := 5
+const FORMAT := 6
 const KINDS := ["nose", "command", "tank", "engine", "decoupler"]
 const STANDARD := ["radial", "chute", "shield", "gravity", "light", "mapper"]
 const MODULES := ["radio", "solar", "bay", "arm", "port", "cabin", "lander"]

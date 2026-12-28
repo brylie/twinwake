@@ -72,8 +72,8 @@ func clip(tag: String, frames: int, seat: int=1, title: String="", angle: Vector
 	if start>0: host.advance(start)
 	var label := Caption.new()
 	if title!="":
-		var names := {"depot":"01     /     WAYSTATION","annex":"02     /     FIELD LAB","returns":"03     /     SAMPLE RETURN"}
-		label.section = "FLIGHT  "+names[host.assignment]
+		var names := {"depot":"WAYSTATION","annex":"FIELD LAB","returns":"SAMPLE RETURN"}
+		label.section = "ORU     /     "+names[host.assignment]
 		label.title = title
 		label.position = Vector2(32,game.size.y-110)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -132,7 +132,7 @@ func first_flight(office: Pilot.Session, stock: Pilot.Session) -> void:
 	await clip("approach",63,1,"Line up the two collars",Vector3(-0.38,0.29,0.13),0.81,2.4,7.5)
 	await clip("contact",64,2)
 	mark("Fit the habitat and store propellant")
-	await clip("rail-loft",104,2,"Install the orbital habitat",Vector3(2.57,0.52,0.31),0.875,2.0)
+	await clip("rail-loft",104,2,"Lift the habitat for the EVA crew",Vector3(2.57,0.52,0.31),0.875,2.0)
 	await clip("rail-fuel",104,2,"",Vector3.ZERO,1.0,2.0)
 	await show_desk(stock)
 	await cue_desk("network")
@@ -171,7 +171,7 @@ func third_flight(office: Pilot.Session, final_desk: Pilot.Session) -> void:
 	await desk("pickup",65)
 	await cue_desk("ship:review")
 	await desk("estimate",68)
-	await clip("rail-fuel",104,2,"Retrieve the pallet left on flight 01",Vector3(2.84,0.42,-0.38),0.894,2.0)
+	await clip("rail-fuel",104,2,"Retrieve the pallet left at Waystation",Vector3(2.84,0.42,-0.38),0.894,2.0)
 	await clip("start-fuel",79,1,"Deliver 120 kg of usable propellant",Vector3(-0.83,0.275,0.73),0.82,1.6)
 	mark("Collect research and fly home")
 	await clip("collect",55,2)

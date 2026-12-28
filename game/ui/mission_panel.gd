@@ -31,6 +31,10 @@ const QUESTIONS := {
 	"garden":["Which crop uses more water and electric light for a larger harvest?","Leaf greens","Dwarf beans",1,"A four-day bean crop produces about 5.4 kg. Check how much water and battery charge would remain."],
 	"heavy":["You add a pallet without changing fuel or engines. Which figure falls?","Dry mass","Available Δv",1,"You accelerate more mass with the same propellant. Bigger tanks can help, but the lower stages have to lift that fuel too."],
 	"depot":["What must match before the final approach to Waystation?","Speed and direction","Radio power",0,"An intercept gets you to the same point. Matching velocity keeps the station within reach of your small jets."],
+	"truss":["You release a bus bar while drifting. Where does it go?","Stops at once","Drifts with you",1,"It keeps the velocity of your gloves at release. Brake before you let go, or recover the part with the line."],
+	"pier":["The pump is heavier than a bus bar. How does your pack respond?","Slower to brake","Stops faster",0,"The jets give the same thrust. With more inertia, begin your braking burn earlier."],
+	"ferry":["If a pallet waits at Waystation, where does its mass still cost fuel?","Ardin liftoff","Lark descent",1,"You picked it up in orbit. The descent engine has to slow the fully loaded lander."],
+	"courier":["Why can the courier leave Lark at home?","No surface landing","No gravity in orbit",0,"The crew collect cases through the docking port. They save the mass of Lark and its propellant."],
 	"fuel":["How much usable fuel reaches the base in two 156 kg canisters?","312 kg","240 kg",1,"Each canister has 36 kg of tank and plumbing. The lander still has to brake the full 312 kg."],
 	"annex":["Why divide the lab into two shipments?","Lower peak mass","Higher gravity",0,"Each leg can use a smaller carrier. The first piece stays at the outpost while the crew flies for the second."],
 	"returns":["What does a 32 kg sample case change on the return?","Ascent mass","Oru’s gravity",0,"The engine must accelerate the extra mass. You also bring it through the escape burn and under the parachutes."],
@@ -61,7 +65,7 @@ func task_list(c: UI, state: Dictionary) -> void:
 	var x := c.size.x-410.0
 	var y := 99.0
 	var footer := y+checklist_footer(steps.size()) if not quiz else y+499.0
-	c.panel(x,y,394,footer-y+53,Program.number(id)+"    "+spec.name)
+	c.panel(x,y,394,footer-y+53,spec.name)
 	x += 17
 	if quiz:
 		predict(c,id,x,y)
@@ -89,7 +93,7 @@ func task_list(c: UI, state: Dictionary) -> void:
 		var won := missing.is_empty()
 		c.label(x,top+24,"RECOVERED" if won else "TRY AGAIN",14,UI.SEA if won else UI.GOLD,true)
 		var note: String = spec.award if won else Program.STEPS[current][1]
-		if won and "trip" in s.expedition:
+		if won and ("trip" in s.expedition or id=="courier"):
 			note = Program.feedback(state.events)
 		if s.impacted:
 			note = state.events.back().title+". "+note
@@ -186,6 +190,8 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 		if o.lander_gone:
 			load = "%.0f kg returned" % (o.cases*Program.Cargo.CASE_KG) if o.get("cases",0)>0 else "Released"
 		c.metric(x,y+109,354,"Lark stage",load,UI.SEA)
+	elif "collect" in o:
+		c.metric(x,y+109,354,"Samples aboard","%.0f / %.0f kg" % [o.cases*Program.Cargo.CASE_KG,o.collect*Program.Cargo.CASE_KG],UI.SEA)
 	else:
 		c.metric(x,y+109,354,"Passengers","%d / %d" % [o.passengers,2 if "cabin" in o.kits else 0])
 	var cargo: String = Assembly.LOAD_NAMES[o.cargo] if "bay" in o.kits else "No bay"
@@ -208,14 +214,18 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 		else:
 			keys.append(["deorbit","Plan deorbit",planner])
 		keys.append(["plan","Plan alignment" if Orbit.metrics(s).inclination>0.04 else "Plan transfer",planner])
-	elif s.body==Orbit.MOON and "manifest" in o:
-		var waiting: bool = o.exchanged<Program.Cargo.transfers(o.manifest).size()
+	elif s.body==Orbit.MOON and ("manifest" in o or "collect" in o):
+		var waiting := Flight.Payload.waiting(o)
 		if o.state=="docked":
-			if waiting: keys.append(["transfer_pallet","Transfer pallet",true])
-			else: keys.append(["depart","Undock",pilot])
+			if Flight.Payload.waiting_cases(o): keys.append(["transfer_cases","Load samples" if "collect" in o else "Store samples",true])
+			elif "fit" in o:
+				if o.fit.verified: keys.append(["commission","Deploy",true])
+				else: keys.append(["eva","Leave pod",true])
+			elif waiting: keys.append(["transfer_pallet","Transfer pallet",true])
+			elif not "assembly_lab" in s.expedition: keys.append(["depart","Undock",pilot])
 		elif o.state=="":
 			if waiting: keys.append(["meet_waystation","Meet Waystation",planner and o.link])
-			elif Program.Cargo.landing(o.manifest) and not o.lander_gone:
+			elif Program.Cargo.landing(o.get("manifest",{})) and not o.lander_gone:
 				if not s.expedition.synced: keys.append(["sync_base","Sync site",o.link])
 				else: keys.append(["detach","Separate Lark",pilot and Flight.lark_issue(state)==""])
 			keys.append(["plan","Plan return",planner])

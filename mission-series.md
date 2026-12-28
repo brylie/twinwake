@@ -9,36 +9,47 @@ the pilot seat between flights so both players practise each job.
 
 | Milestone | First recover | What you earn or practice |
 | --- | --- | --- |
-| 01 First splash | Start here | Longer tanks and a heat shield |
-| 02 Edge of space | 01 | Wider tanks and downrange guidance |
-| 03 Across the bay | 02 | Staging and orbit guidance |
-| 04 Close the orbit | 03 | 5.0 × 2.6 m tanks, side boosters, sensors and payload equipment |
-| 05 Pole to pole | 04 | Polar surveying |
-| 06 First signal | 04 | Docking collar and cargo arm |
-| 07 Outside the hatch | 04 | Orbital repairs and the route to Oru |
-| 08 Eyes on Ardin | 05 and 06 | Polar observation satellite |
-| 09 Meet Harbor | 06 | Station visits and rescue seats |
-| 10 Repair Kite | 06 and 07 | Satellite servicing |
-| 11 Supply run | 09 | Standby rescue assignment |
-| 12 Lifeboat | 11 | Four-seat recovery |
-| 13 Around Oru | 07 | Lark stage |
-| 14 Oru and back | 09 and 13 | Return a lunar sample |
-| 15 First tracks | 14 | Land Trail, compare sites and choose a beacon |
-| 16 Waystation | 14 and 06 | Deploy the relay and unlock 5.8 × 3.0 m tanks |
-| 17 Power and ice | 15 and 16 | Set panel tilt and drill depth |
-| 18 Room to breathe | 17 | Expand a two-person pressure habitat |
-| 19 First residents | 18 | Move in and fly the empty craft home |
-| 20 Under glass | 19 | Grow food with water and power |
-| 21 Supply line | 19 | Send repeat deliveries and extend the research stay |
-| 22 Heavy lift | 15 and 16 | Launch two pallets and qualify two return berths |
-| 23 Orbital harbour | 16 | Fit a habitat and four storage berths to Waystation |
-| 24 Fuel reserve | 17 | Reach 240 kg of usable surface propellant |
-| 25 Field laboratory | 19 | Assemble the hull and instrument bench for sample processing |
-| 26 Bring science home | 25 | Return 64 kg of samples to unlock water electrolysis |
+| First splash | Start here | Longer tanks and a heat shield |
+| Edge of space | First splash | Wider tanks and downrange guidance |
+| Across the bay | Edge of space | Staging and orbit guidance |
+| Close the orbit | Across the bay | 5.0 × 2.6 m tanks, side boosters, sensors and payload equipment |
+| Pole to pole | Close the orbit | Polar surveying |
+| First signal | Close the orbit | Docking collar and cargo arm |
+| Outside the hatch | Close the orbit | Orbital repairs and the route to Oru |
+| Eyes on Ardin | Pole to pole and First signal | Polar observation satellite |
+| Meet Harbor | First signal | Station visits and rescue seats |
+| Repair Kite | First signal and Outside the hatch | Satellite servicing |
+| Supply run | Meet Harbor | Standby rescue assignment |
+| Lifeboat | Supply run | Four-seat recovery |
+| Around Oru | Outside the hatch | Lark stage |
+| Oru and back | Meet Harbor and Around Oru | Return a lunar sample |
+| First tracks | Oru and back | Land Trail, compare sites and choose a beacon |
+| Waystation core | Oru and back and First signal | Deploy the relay and unlock 5.8 × 3.0 m tanks |
+| Power and ice | First tracks and Waystation core | Set panel tilt and drill depth |
+| Room to breathe | Power and ice | Expand a two-person pressure habitat |
+| First residents | Room to breathe | Move in and fly the empty craft home |
+| Under glass | First residents | Grow food with water and power |
+| Supply line | First residents | Send repeat deliveries and extend the research stay |
+| Heavy lift | First tracks and Waystation core | Launch two pallets and qualify two return berths |
+| Orbital harbour | Waystation core | Fit a habitat and four storage berths to Waystation |
+| Fuel reserve | Power and ice | Reach 240 kg of usable surface propellant |
+| Field laboratory | First residents | Assemble the hull and instrument bench for sample processing |
+| Bring science home | Field laboratory | Return 64 kg of samples to unlock water electrolysis |
+| Power truss | Orbital harbour | Wire the solar wings and deploy them |
+| Ferry pier | Power truss | Install a coolant loop and four cold lockers |
+| Surface ferry | Ferry pier and First tracks | Move a stored pallet to the surface |
+| Sample courier | Ferry pier and Field laboratory | Bring a refrigerated case home in an orbiter |
 
-**Shortest path to the landing** — Fly 01–04. Follow the communications
-branch through 06 and 09 and the spacewalk branch through 07 and 13.
-You can tackle either branch first. They come together in 14.
+**A route to your first landing.** Follow First splash → Edge of space →
+Across the bay → Close the orbit. From there you can fly the two branches
+in either order, or alternate between them.
+
+- First signal → Meet Harbor teaches rendezvous and docking.
+- Outside the hatch → Around Oru teaches EVA and lunar transfers.
+
+They meet at **Oru and back**. Look for each name on the map. Arrows
+move the selection in the direction you press. A milestone can appear
+on two maps where the branches meet. Recovering it once counts on both.
 
 Press **P** in the hangar to inspect any mission, including those still
 locked. Select an earlier requirement to see its briefing. The host chooses
@@ -50,26 +61,26 @@ a step or make a prediction. Try again with tips off once you can explain
 the result. You can experiment with the hardware in **Free flight** at any
 time. Program credit comes from flying the assigned mission.
 
-## 01–04 · Learn to leave and return
+## Learn to leave and return
 
-**01 First splash.** Fit parachutes. Ignite, climb above 1.5 km, then
+**First splash.** Fit parachutes. Ignite, climb above 1.5 km, then
 watch vertical speed in **I**. Does the rocket fall the moment the engine
 stops? The pilot waits for descent and separates the pod above 1.2 km.
 The engineer opens the small drogue, waits at least 2.5 seconds and
 deploys the mains below 1.3 km and 155 m/s. Recover at 12 m/s or less.
 
-**02 Edge of space.** Add a shield. Compare wet mass and ideal Δv while
+**Edge of space.** Add a shield. Compare wet mass and ideal Δv while
 lengthening the tank. Aim for at least 1,000 m/s. Try 1.6 m of length at
 1.2 m diameter. Fly above 6.5 km, cross the atmosphere again and return.
 The simulation applies drag only below that boundary. In a pair, the
-engineer handles both chute deployments in flights 01–03.
+engineer handles both chute deployments on each suborbital flight.
 
-**03 Across the bay.** As you climb through 200 m, the pilot can begin
+**Across the bay.** As you climb through 200 m, the pilot can begin
 the eastward turn. Keep some thrust directed upward to clear the air and
 some sideways to travel. Separate on descent. Recover at least 10 km from
 the pad. Compare the distance with your vertical hop in the debrief.
 
-**04 Close the orbit.** The engineer queues circularization during the
+**Close the orbit.** The engineer queues circularization during the
 coast. Burning prograde at the high point increases sideways speed and
 raises the opposite low point. Check that the engine is off and the low
 point clears 8 km. Drop the spent core. Then trade jobs within the same
@@ -85,22 +96,22 @@ maneuver.
    The pilot reviews and arms it. After the burn, separate the capsule and
    recover. A typical 12 km orbit needs a decrease of about 20 m/s.
 
-## 05–08 · Explore the planet and its orbit
+## Explore the planet and its orbit
 
-**05 Pole to pole.** Fit surface radar. In **G** the engineer sets 90°
+**Pole to pole.** Fit surface radar. In **G** the engineer sets 90°
 north before ignition. Check the inclination after insertion. Aim the beam
 to either side in **G**. Accelerate together on a clear coast. Slow to
 1× above 70° latitude and add a pin on a revealed area. Discuss where
 you would land. Deorbit and recover. The host keeps surveyed terrain and
 shared pins from one flight to the next.
 
-**06 First signal.** Load the **Kite relay**. After insertion the pilot
+**First signal.** Load the **Kite relay**. After insertion the pilot
 drops the core. In **O** the engineer unfolds the wings, powers the radio,
 opens the bay and releases Kite. Let it drift at least 3 m clear before
 requesting a downlink. The relay inherited the ship's orbital speed. Close
 the bay, plot the return burn and bring the crew home.
 
-**07 Outside the hatch.** Fit the gravimeter. Extend the wings once in
+**Outside the hatch.** Fit the gravimeter. Extend the wings once in
 orbit. Step outside separately with **V**. Tap a direction, coast and
 brake before using **Fly to work** with **F**. Each suit has its own
 line to the hull. Turn with the arrows and roll with comma and period.
@@ -127,14 +138,14 @@ the socket and refit the tool. Solo, inspect first, fly to the motor
 and set the brake. It takes up slack as you work the crank. Fly back
 to the pod controls for the power test.
 
-**08 Eyes on Ardin.** Combine 05 and 06. Load the **Tern imager** and
+**Eyes on Ardin.** Combine polar flight with satellite deployment. Load the **Tern imager** and
 launch on the polar course. Deploy and confirm a packet. Compare its
 latitude and longitude with your radar map. The packet reports one
 observation. Your ship's radar is what reveals the shared surface.
 
-## 09–12 · Work with other craft
+## Work with other craft
 
-**09 Meet Harbor.** Fit the docking collar and start in low eastbound
+**Meet Harbor.** Fit the docking collar and start in low eastbound
 orbit. Power the radio. In **O** the engineer plots a rendezvous. The
 pilot reviews and arms the intercept burn and then the separate matching
 burn. A lower orbit takes less time. The transfer starts when the target
@@ -156,7 +167,7 @@ will be in the right place at the end of the coast.
   clamps**. Watch all six close and the distance between seals fall to
   zero. When docked, undock, wait for clearance and plot the return burn.
 
-**10 Repair Kite.** Fit the arm and leave the bay empty. Intercept the
+**Repair Kite.** Fit the arm and leave the bay empty. Intercept the
 relay and match velocity. Approach from the side of the cargo bay.
 After the pilot stops beside Kite the engineer opens the doors and
 chooses **Grapple Kite**. The folded arm swings out, grasps the rail
@@ -175,19 +186,19 @@ and brings the relay into reach. Both astronauts can now go outside.
 4. Board separately. The engineer releases Kite. The doors close
    automatically as the ship backs away. Plot the flight home. In solo play the arm stays locked between visits.
 
-**11 Supply run.** Choose 210 kg of food or 142 kg of medical supplies.
+**Supply run.** Choose 210 kg of food or 142 kg of medical supplies.
 Compare the launch Δv. Dock with Harbor. Open the cargo bay and operate
 the arm. Wait for the transfer, verify the mass change, close the bay
 and undock. The same thrust accelerates the lighter ship faster.
 
-**12 Lifeboat.** Harbor's ferry has failed. Fit rescue seats. Rendezvous
+**Lifeboat.** Harbor's ferry has failed. Fit rescue seats. Rendezvous
 and dock. The engineer brings Mira and Teo aboard. Check that four seats
 are occupied before the pilot departs. The extra 212 kg returns with the
 pod. Compare touchdown speed with the two-seat flight.
 
-## 13–14 · Leave Ardin
+## Leave Ardin
 
-**13 Around Oru.** Start low and eastbound. The engineer plots the
+**Around Oru.** Start low and eastbound. The engineer plots the
 transfer and the pilot arms it. Agree to accelerate only after alignment.
 The clock slows before ignition and again before Oru's gravity takes
 over on the next coast. Plot capture on approach and brake near closest
@@ -195,7 +206,7 @@ passage. Look for an engines-off orbit with its low point at least 2 km
 above Oru. The host saves a separate Oru record. Plan and arm the escape
 burn, coast toward Ardin, separate the capsule and recover.
 
-**14 Oru and back.** The orbiter has the engine and fuel to take you
+**Oru and back.** The orbiter has the engine and fuel to take you
 home. Leave that mass in orbit. A lighter ship needs less propellant
 to land and climb back.
 
@@ -204,7 +215,7 @@ to land and climb back.
    solar wings and radio. This flight needs no cargo bay. Choose **Show
    fairing** to see how the launch cover shields the folded legs.
 2. Launch east. The cover splits above 6.5 km. Keep Lark attached.
-   Power the radio and fly the transfer and capture from 13. Aim for
+   Power the radio and fly the transfer and capture from **Around Oru**. Aim for
    a circular orbit near 15 km. Check both high and low points in **I**.
 3. At 1× the pilot chooses **Separate Lark** or presses **Space**.
    Springs open the joint. Small jets move the lander sideways so the
@@ -233,16 +244,16 @@ to land and climb back.
    **O → Auto dock** to hand the controls to Lark's computer.
 9. After soft contact, the engineer chooses **Lock clamps**. Watch
    all six indicators light up. Once the crew and rock have transferred
-   and Lark has drifted clear, fly home in the orbiter as in 13.
+   and Lark has drifted clear, fly home in the orbiter as in **Around Oru**.
 
-## 15–16 · Where should we settle?
+## Where should we settle?
 
-Open the Oru page in Mission Control. **First tracks** and **Waystation**
+Open the Oru page in Mission Control. **First tracks** and **Waystation core**
 can fly in either order. The first finds a site on the ground. The
 second establishes a radio link for the later deliveries.
 
-**15 First tracks.** Check that Lark carries Trail. Fly the lunar
-landing from 14 and seal a rock sample. The engineer selects **Board
+**First tracks.** Check that Lark carries Trail. Fly the lunar
+landing from **Oru and back** and seal a rock sample. The engineer selects **Board
 Trail**. On the first flight you unload the rover itself. Later flights
 find it parked beside the landing pad.
 
@@ -269,15 +280,15 @@ Reboard stopped Trail with **V**. Drive back to Lark. Stop within 3.4 m and have
 pilot press **F**. Lift off, rendezvous and recover. Only a safe return
 commits the chosen site. The campus **Tracking** building will show it.
 
-**16 Waystation.** Carry the 318 kg platform in the cargo bay. Place
+**Waystation core.** Carry the 318 kg platform in the cargo bay. Place
 the ship in a low circular equatorial orbit with power and radio on.
 Aim for 15 km. The deployment check accepts orbits between 5 and 25 km. The engineer
 opens the doors, deploys Waystation and waits for a verified signal.
 Bring the crew home. Tracking now shows the orbit you actually achieved.
-If an earlier version placed the relay outside docking range, repeat 16
+If an earlier version placed the relay outside docking range, repeat **Waystation core**
 to put it in a usable orbit. The existing surface work stays in place.
 
-## 17–19 · Make Oru habitable
+## Make Oru habitable
 
 Before each descent, turn on the link in lunar orbit. The engineer
 downloads a site fix from Waystation. Collect a rock on the surface
@@ -288,8 +299,8 @@ on the descent. Compare the stop from 6 m/s with the same reading on the
 empty trip back to Lark.
 
 Park within 3.65 m of the site centre, leaving room for the equipment.
-Aim the mast at the beacon and press **F**. For 17, 18 and 20 this
-unloads a kit on the cargo pad. Before laying the foundation, press **B**
+Aim the mast at the beacon and press **F**. For the power plant, habitat and greenhouse,
+this unloads a kit on the cargo pad. Before laying the foundation, press **B**
 to plan the site together. You can also do this on campus between flights.
 Choose one footprint, drag or use the arrows, turn it with **Q/E** and
 apply with **Enter**. Keep the southern approach and the stairs clear.
@@ -307,37 +318,37 @@ Release the controls with both markers in the teal bands. Solo, set one
 and then the other. The rig checks both settings before it releases the
 rover. Both players reboard with **V**. Finish every trip at Lark and recover the return vehicle on Ardin.
 
-**17 Power and ice.** Angle the array for local sunlight and lower
+**Power and ice.** Angle the array for local sunlight and lower
 the drill to the surveyed layer. A sunlit shelf can be short of water.
 An icy hollow may need extra batteries.
 
-**18 Room to breathe.** Try **U → Trail rover** in the assembly building
+**Room to breathe.** Try **U → Trail rover** in the assembly building
 first. Add 285 kg of habitat and watch the suspension settle. Will it
 stop as quickly at the same speed? At the site, fill the pressure shell
 and set the recycler to circulate two cabin volumes per hour. Use
 **U → Habitat** to check why that is about 62 m³/h.
 
-**19 First residents.** Deliver mixed stores and move the two researchers
+**First residents.** Deliver mixed stores and move the two researchers
 into the habitat. Both players stay in control of the program. Drive
 the lighter, empty rover back by radio. Fly the uncrewed lander up to
 the orbiter, dock and return the empty pod. Notice what happens to
 acceleration when the mass drops. Research shifts now become available.
 
-## 20–21 · Run a supply line
+## Run a supply line
 
 These flights open together. You can send a supply shipment before
 installing the greenhouse. Stock is only consumed on a research shift.
 Closing the game, waiting for a friend and flying other missions cost
 the residents nothing.
 
-**20 Under glass.** Install the greenhouse. The pilot sets irrigation
+**Under glass.** Install the greenhouse. The pilot sets irrigation
 and the engineer sets lamp energy for the first leaf crop. After recovery,
 open **Research** on campus. Compare the same four days with resting
 beds, leaf greens and dwarf beans. The two residents need 6.4 kg of
 food on hand before harvest. Greens yield 3.28 kg per shift and beans
 yield 5.36 kg. Which leaves more days in reserve at your site?
 
-**21 Supply line.** Choose mixed stores, water tanks, rations or battery
+**Supply line.** Choose mixed stores, water tanks, rations or battery
 packs. Compare the expected days after delivery with the freight mass.
 Full tanks cap what you can keep. **Prepare supply flight** loads the
 chosen pallet. Verify the cargo on Lark, fly it to the beacon and recover.
@@ -349,7 +360,7 @@ days**. If the stores cannot cover it, the clock pauses and the supply
 shipment stays credited. Try a less demanding crop or launch another
 shipment. The running totals track days, harvest, driving and supply runs.
 
-## 22–26 · Lunar freight
+## Lunar freight
 
 To begin here, select **Lunar start** on the title screen. You take over
 at Copper Ridge after the survey and relay flights. The first team left
@@ -358,7 +369,7 @@ Tracking → Site plan**. Each footprint stays movable until you set its
 foundation. You can keep playing this chapter in its own save or return
 to your original program through **Host a program**.
 
-The numbers identify objectives. **One flight can finish several objectives
+**One flight can finish several objectives
 and one objective can take several flights.** Keep as many projects open
 as you like. Fly one ship at a time. On a safe return the host credits the
 loads you actually delivered and the buildings you commissioned. An
@@ -372,7 +383,7 @@ is separate. It can still carry a satellite or station supplies.
 | Route | On Ardin | At Waystation | At the outpost |
 | --- | --- | --- | --- |
 | Ardin → site | Launch loaded | Skip the dock | Unload from Lark |
-| Ardin → orbit | Launch loaded | Install the habitat or store the pallet | Skip descent for this load |
+| Ardin → orbit | Launch loaded | Fit a module on EVA or store a pallet | Skip descent for this load |
 | Orbit → site | Launch empty | Pick up an existing pallet | Unload from Lark |
 
 Waystation holds four pallets. Transfers run in A then B order. If the station
@@ -380,10 +391,11 @@ is full, collect first. If the ship is close to its 540 kg pallet limit,
 unload first. Check each leg, including the moment between transfers.
 A stored building kit is unique. Collect that kit to finish the job.
 
-**22 Heavy lift.** After the survey and relay flights, try two approaches
+**Heavy lift.** After the survey and relay flights, try two approaches
 to the same base. Fly the array and drill (202 kg) first and the habitat
 (285 kg) on another mission. Or put both on **Lark XL**, in that order.
-The second route earns 17, 18 and 22 together after one safe recovery.
+The combined route earns **Power and ice**, **Room to breathe** and
+**Heavy lift** after one safe recovery.
 Bring the residents on a separate flight once the air system works.
 
 - In **Flight review**, compare the two rockets with exactly the same load.
@@ -395,7 +407,7 @@ Bring the residents on a separate flight once the air system works.
   The second rack adds 142 kg of hardware and 280 kg of lander fuel.
   Even an empty second rack costs mass. Compare launch Δv with the same
   vehicle empty. Compare Lark's Δv with each choice of descent cargo.
-- The pilot flies the stages and arms the lunar burns. Land as in 14.
+- The pilot flies the stages and arms the lunar burns. Land as in **Oru and back**.
   Only one pallet fits on Trail. At the beacon unload the first one,
   build and run any required test. Drive back to Lark, brake and press
   **F** to reload. Make the second trip before parking for ascent.
@@ -404,22 +416,23 @@ Bring the residents on a separate flight once the air system works.
   second pallet lifted from Ardin. You can fly all supply and building
   projects using the single rack if you prefer.
 
-**23 Orbital harbour.** Bring the 298 kg orbital habitat on **Ardin →
+**Orbital harbour.** Bring the 298 kg orbital habitat on **Ardin →
 orbit**. After capture near 15 km, turn on power and radio. The engineer
 chooses **Meet station**. The pilot checks the predicted path in **M**,
 arms the phasing burn and then arms the velocity match separately.
 A shorter orbit lets you catch the station. A longer one lets it catch you.
-Both seats can vote for warp between burns. Approach as in 09. The pilot
+Both seats can vote for warp between burns. Approach as in **Meet Harbor**. The pilot
 controls the closing rate and the engineer aligns the collars and locks
-the ring. Run the station arm once for each scheduled pallet before
-departing. With no landing scheduled, plan the return when clear.
+the ring. Choose **Lift module**, then [take a spacewalk](#build-waystation)
+to finish the installation. With no landing scheduled, plan the return
+when clear of the terminal.
 
 Try storing a propellant pallet on rack B on the habitat flight. After
 recovery, view it in **Tracking**. Later set **Orbit → site** for the fuel,
 load mixed provisions on Ardin and carry both down. You can use Waystation
 for deliveries once you have placed the beacon and powered the pumps.
 
-**24 Fuel reserve.** Each 156 kg pallet adds 120 kg to a 360 kg tank.
+**Fuel reserve.** Each 156 kg pallet adds 120 kg to a 360 kg tank.
 Deliver two together or split them over separate returns. The award
 records reaching 240 kg before the departure pump runs. Tick **Refuel
 Lark** to draw up to 120 kg, limited by available stock and space in
@@ -427,7 +440,7 @@ Lark's tank. The forecast shows the largest possible draw. The actual
 amount appears at ascent. In **Stores and projects** the fuel cell can
 trade 10 kg for 9 kWh and up to 8 L of water.
 
-**25 Field laboratory.** Once there are residents, deliver the 252 kg
+**Field laboratory.** Once there are residents, deliver the 252 kg
 lab hull and 184 kg instrument bench in either order. The first piece
 waits at the site. On arrival of the second, step out with **V**. Use
 the sockets at the existing habitat, tighten both anchors and weld both
@@ -435,7 +448,7 @@ seams. Run the calibration together, setting the sample temperature and
 the reference wavelength. Recover to activate the lab and prepare the
 first sealed case. Each completed four-day shift packs another, up to six.
 
-**26 Bring science home.** Request one 32 kg case per bay before launch.
+**Bring science home.** Request one 32 kg case per bay before launch.
 A qualified twin bay can return two in one flight. Try taking food or
 batteries out and filling the same berths with samples for the trip back.
 You can also leave the outward rack empty. At the beacon park Trail and
@@ -454,13 +467,105 @@ A flight with one or two supply pallets attempts **one** four-day shift.
 The forecast includes that shift, any storage overflow, the next limiting
 resource and how many cases will remain. A shortfall pauses research
 while preserving the delivered stock. Only successful shifts advance the
-research calendar. The program can keep running after all 26 milestones.
+research calendar. The program can keep running after all the milestones.
+
+## Build Waystation
+
+**Harbor** orbits Ardin. It gives you a place to learn docking before
+you build your own port at Oru. In Mission Control open **Waystation**.
+You can work on the station while another branch of your program is
+putting a base on the ground. You fly one vehicle at a time.
+
+| What the crew adds | Launch mass of the kit | Outside job | What becomes possible |
+| --- | ---: | --- | --- |
+| Waystation core | 318 kg | Deploy from the orbiter bay | Radio fix and a docking collar |
+| Orbital harbour | 298 kg | Fit a 22 kg air manifold and pressure test it | Four cargo berths |
+| Power truss | 188 kg | Roll a 14 kg bus bar 45° and check continuity | Two solar wings to power the pier |
+| Ferry pier | 236 kg | Roll a 32 kg pump the other way by 30° and check flow | Four cold lockers for samples |
+
+Launch each kit separately or use Lark XL after **First tracks**. For
+example, 298 + 188 = 486 kg fits under the 540 kg pallet limit. Put the
+habitat in A so there is a structure to attach the truss to when you
+unload B. Each unit still needs a spacewalk. You can also carry a
+236 kg pier with 108 kg of mixed provisions for a later ferry. Open
+**Tracking** after recovery to see what the crew left in orbit.
+
+### Practise the two jobs
+
+Choose **EVA lab** on the title screen. You start docked at Oru. A
+second player can join over LAN. **P** opens a pocket guide in the lab.
+**H** opens it during a Waystation installation on a regular flight.
+Use **Esc** to restart with the habitat, truss or pier. Practice leaves
+your project ledger and flight saves alone.
+
+1. **Inside**, the engineer selects **Lift module**. The boom takes the
+   large pallet from Lark and holds it. Wait for the arm to stop. Both
+   crew can now press **V**. Each suit has its own jets and a separate
+   safety line. **R** switches between the joint and your suit.
+2. **Rigger**, fly to the rack on Lark. **F** helps you approach. Use
+   **G** when you can reach both handles. Press **F** again to stop
+   about half a metre from the socket. For a keyed connector, roll with
+   **comma** or **period** until the needle centres. **Z** uses the
+   suit jets to align it for you.
+3. **Mechanic**, while the rigger is in transit, fly to the **upper**
+   fastener with **F**. Hold **F** or hold the driver button. Release
+   inside the green band. The required torque changes with the joint.
+   If you let go too early or the clutch slips, try again. Fly to the
+   lower fastener while the rigger lines up.
+4. **Rigger**, tap **J** once. The burst adds 0.18 m/s. Watch the
+   distance shrink after thrust stops. Press **F** within 15 cm with
+   speed below 0.24 m/s. **K** gives the opposite impulse. If you miss,
+   brake with **X**, fly clear and approach again.
+5. Once the catches hold, the **mechanic** torques the lower bolt.
+   The **rigger** presses **F** at the fitted unit to check the connection.
+   Stay still until the instrument finishes. Moving away interrupts the
+   reading. Both fly back with **V**. Choose **Deploy** in the cabin.
+   Finish any other transfers, undock and return safely to bank the work.
+
+Try flying without the approach aid. **WASD** and **Q/E** thrust relative
+to your view. Arrows turn your body. Hold **Shift** for smaller inputs.
+Your reaction control system (RCS) changes your speed. Letting go of
+a thrust key leaves you coasting. Releasing a rotation key fires the
+opposing jets to settle your turn. Compare the same burst while carrying
+a pump and with empty hands. A heavier load accelerates less under the
+same thrust, even in free fall.
+
+**A loose part.** Press **G** to release. It keeps both the motion of
+your hands and the spin it had at release. Match its drift and grab it
+again, or either player can press **T** to reel it back to Lark. Its
+equipment line also catches a runaway part. **B** changes jobs when
+your hands are free. Solo, finish the rigging first and the suit will
+offer the driver next. If the guest disconnects, a carried unit returns
+on its line and the host can continue alone.
+
+### Supply runs in both directions
+
+**Surface ferry.** After **First tracks** and **Ferry pier**, set a
+stored pallet to **Orbit → site**. If the shelves are empty, use a
+separate **Ardin → orbit** delivery to stock them first. Launch the
+ferry with an empty berth, dock to load the pallet, land and finish
+its job at the site. The pallet adds mass before descent. Recover on
+Ardin to earn the milestone.
+
+**Sample courier.** After **Field laboratory** and **Ferry pier**, you
+can leave research cases in orbit. On a surface shipment request cases
+and change **To Ardin** to **To Waystation**. If the pier has no cases
+yet, **Send cases to the pier** on the map prepares this trip for you.
+Bring the samples up in Lark and dock with the orbiter. Now rendezvous
+with Waystation, lock the collar and choose **Store samples**. These
+cases occupy lockers until another crew picks them up.
+
+After recovery, open **Sample courier → Prepare courier**. The orbiter
+can collect up to two cases without carrying a lander. Dock, **Load
+samples**, undock and fly home. Each 32 kg case counts toward **Bring
+science home** only when it arrives on Ardin. You can still return
+samples directly from Oru without building a cold store.
 
 ## When something goes wrong
 
 - **An action belongs to the other seat.** Check the role under **Tasks**.
-  The current pilot can pass the seat in Esc. A repair keeps the same jobs
-  until complete, even if flight controls change hands.
+  The pilot can pass the seat in Esc. On a Waystation EVA, use **B** with
+  your hands free. On a repair, your original jobs stay with your suits.
 - **Warp is unavailable.** Read the clock message. Finish the turn or
   deployment, clear the other craft, board both suits or wait for the next
   safe coast. Either player can restore 1× immediately.

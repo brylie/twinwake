@@ -87,6 +87,38 @@ static func radius_at(depth: float, shaft: float) -> float:
 	return lerpf(POD_RADIUS,shaft,smoothstep(JOINT-0.045,JOINT+0.45,depth))
 
 
+static func clear_station(p: Vector3, port: float, margin: float, loft: bool, truss: bool, pier: bool=false, work_y: float=0.0) -> Vector3:
+	# All dimensions are measured from the mating face. Suits, loose
+	# equipment and safety lines share this keep-out volume.
+	var y := p.y-port
+	if y < -margin-0.56 or y>6.56+margin: return p
+	var axis := Vector3(0,port+clampf(y,0.82,5.25 if loft else 1.24),0)
+	var delta := p-axis
+	var radius := margin+(1.33 if loft else 0.79)
+	if delta.length_squared()<radius*radius:
+		p = axis+(delta.normalized() if not delta.is_zero_approx() else Vector3.BACK)*radius
+	var side := 1.0 if p.x>=0 else -1.0
+	if loft:
+		var rack := Vector3(side*1.91,port+2.68,-0.9)
+		p = clear_box(p,rack,Vector3(0.55,1.93,0.62),margin)
+	if truss:
+		p = clear_box(p,Vector3(0,port+3.73,0),Vector3(6.21,1.83,0.11),margin)
+	if pier:
+		p = clear_box(p,Vector3(side*1.92,port+1.12,0.21),Vector3(0.83,0.46,0.54),margin)
+		p = clear_box(p,Vector3(side*1.92,port+0.08,0.15),Vector3(0.60,0.61,0.16),margin)
+	if work_y>0.0:
+		p = clear_box(p,Vector3(-0.15,port+work_y,1.48),Vector3(0.91,0.56,0.18),margin)
+	return p
+
+
+static func clear_box(p: Vector3, at: Vector3, extent: Vector3, margin: float) -> Vector3:
+	var depth := extent+Vector3.ONE*margin-(p-at).abs()
+	if depth.x>0 and depth.y>0 and depth.z>0:
+		var i := depth.min_axis_index()
+		p[i] = at[i]+(extent[i]+margin)*(1 if p[i]>=at[i] else -1)
+	return p
+
+
 static func clear_lark(p: Vector3, top: float, margin: float, freight: bool) -> Vector3:
 	# Suits and their tethers use the same rounded envelope around the
 	# folded gear, descent deck, pressure barrel and optional side pallets.

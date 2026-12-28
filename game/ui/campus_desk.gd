@@ -70,7 +70,7 @@ func draw(c: UI) -> void:
 	c.label(91,53,"Ardin Space Centre",22,UI.PAPER,true)
 	c.label(92,75,"GSP   /   OPERATIONS CAMPUS",12,UI.SEA,true)
 	c.line(335,37,335,77,UI.EDGE)
-	c.label(356,53,"%02d / %d  milestones" % [state.records.size(),Program.FLIGHTS.size()],16,UI.PAPER,true)
+	c.label(356,53,"%d / %d  milestones" % [state.records.size(),Program.FLIGHTS.size()],16,UI.PAPER,true)
 	c.label(356,75,"Oru   ·   "+(Ground.SITES[o.site].name if o.site>=0 else "Awaiting survey"),14,UI.MUTED)
 	c.label(610,53,"Crew   %d / 2   ·   %s" % [state.crew.size(),"You fly" if c.link.seat==state.pilot else "You run systems"],15,UI.PAPER,true)
 	c.label(610,75,c.link.address+"   ·   LAN "+str(UI.Link.PROTOCOL),13,UI.MUTED)
@@ -84,14 +84,15 @@ func draw(c: UI) -> void:
 	c.box(Rect2(24,694,1232,82),DARK,12,RIM)
 	var active: String = state.assignment if state.assignment!="" else Program.next_flight(state.records)
 	var next: Dictionary = Program.FLIGHTS[active]
-	c.label(45,727,("Prepared    " if state.assignment!="" else "Up next    ")+Program.number(active)+"    "+next.name,18,UI.GOLD,true)
+	c.label(45,727,("Prepared    " if state.assignment!="" else "Suggested    ")+next.name,18,UI.GOLD,true)
 	var msg: String = c.link.notice if c.link.notice!="" and Time.get_ticks_msec()-c.link.notice_at<5000 else c.tip
 	if state.program_error!="": msg = state.program_error
-	c.label(45,753,next.goal if msg=="" else msg,14,UI.PAPER,false,512)
-	c.button("logistics",Rect2(573,715,151,41),"Freight    J",UI.FIELD,true,15,"Plan repeat flights, stage pallets in orbit or rehearse with a temporary site.")
-	c.button("builder_lab",Rect2(735,715,184,41),"Resume build    B" if state.get("has_building",false) else "Build on Oru    B",UI.SEA,c.link.seat==1,15,"Build together. The host saves completed work in a separate lab slot.")
-	c.button("assembly_now",Rect2(930,715,135,41),"Assembly    V",UI.FIELD,true,14)
-	c.button("missions_now",Rect2(1076,715,161,41),"Missions    P",UI.GOLD,true,15)
+	c.label(45,753,next.goal if msg=="" else msg,14,UI.PAPER,false,450)
+	c.button("logistics",Rect2(511,715,121,41),"Freight    J",UI.FIELD,true,15,"Plan repeat flights, stage pallets in orbit or rehearse with a temporary site.")
+	c.button("eva_lab",Rect2(641,715,127,41),"EVA lab    E",UI.FIELD,c.link.seat==1,15,"Practise working together at Waystation.")
+	c.button("builder_lab",Rect2(777,715,168,41),"Resume build    B" if state.get("has_building",false) else "Build on Oru    B",UI.SEA,c.link.seat==1,15,"Build together. The host saves completed work in a separate lab slot.")
+	c.button("assembly_now",Rect2(954,715,132,41),"Assembly    V",UI.FIELD,true,14)
+	c.button("missions_now",Rect2(1095,715,142,41),"Missions    P",UI.GOLD,true,15)
 
 
 func building_sign(c: UI, screen: Rect2, id: String, point: Vector3, name: String, sub: String, tint: Color, dy: float) -> void:
@@ -148,7 +149,7 @@ func lab_view(c: UI, o: Dictionary) -> void:
 		var yy := 481+j*38
 		c.draw_circle(Vector2(66,yy-5),4.5,UI.SEA if ready else UI.EDGE)
 		c.label(82,yy,text,14,UI.PAPER if ready else UI.MUTED)
-		c.button("brief:"+id,Rect2(290,yy-22,111,30),"Online" if ready else "Mission "+Program.number(id),UI.FIELD,true,13)
+		c.button("brief:"+id,Rect2(290,yy-22,111,30),"Online" if ready else "View brief",UI.FIELD,true,13)
 	c.button("site_plan" if known else "brief:scout",Rect2(56,677,345,45),"Plan the outpost    B" if known else "How to survey a site",UI.FIELD,true,15)
 	c.line(429,115,429,729)
 	c.label(461,134,"Next four days",22,UI.PAPER,true)
@@ -257,16 +258,19 @@ func feeds(c: UI, o: Dictionary) -> void:
 		rows = [["Altitude","%.2f km" % (orbit.alt/1000)],["Orbital speed","%.1f m/s" % orbit.speed],
 			["Period","%.1f min" % (orbit.period/60)],["Inclination","%.2f°" % rad_to_deg(orbit.inclination)],
 			["Sunlight","%d%%" % (100*scope.sunlit)],["Launch mass","%.0f kg" % Assembly.LOAD_MASS.platform]]
-		detail = "This view follows the saved orbit. The relay sends each lander the coordinates of the chosen field site." if live else "Preview the planned 15 km orbit. Fly mission 16, deploy the folded platform and verify the link."
+		detail = "This view follows the saved orbit. The relay sends each lander the coordinates of the chosen field site." if live else "Preview the planned 15 km orbit. Fly Waystation core, deploy the relay and verify the link."
 		if o.freight.depot:
 			rows[5] = ["Stored freight","%.0f kg" % Station.Cargo.mass(o.freight.rack)]
 			detail = "Orbital habitat online. %d of 4 berths hold pallets. Choose Orbit → site on the freight desk to take one down." % o.freight.rack.size()
+			if o.freight.truss: detail = "Both solar wings are online. Add the ferry pier to refrigerate samples between flights."
+			if o.freight.pier:
+				detail = "%d of 4 berths in use. %d of 4 cold lockers filled. %d cases have returned to Ardin via the pier." % [o.freight.rack.size(),o.freight.cold,o.freight.relayed]
 	else:
 		var site: Dictionary = Ground.SITES[o.site if o.site>=0 else 0]
 		rows = [["Sun exposure","%d%%" % site.sun if live else "Awaiting scan"],["Ice index","%d%%" % site.ice if live else "Awaiting scan"],
 			["Array and drill","Online" if o.grid else "Planned"],["Pressure hull","Sealed" if o.habitat else "Planned"],
 			["Residents","2" if o.crew else "0"],["Crop",Station.CROPS[o.crop].name if o.garden else "No beds"]]
-		detail = site.note+"   "+("The life support loop is running." if o.crew else "Complete the next surface flight to expand the outpost.") if live else "A sample outcrop near the landing field. Survey two sites on mission 15, compare them and place a beacon."
+		detail = site.note+"   "+("The life support loop is running." if o.crew else "Complete the next surface flight to expand the outpost.") if live else "A sample outcrop near the landing field. Survey two sites in First tracks, compare them and place a beacon."
 		if o.freight.flights and live:
 			detail = "%.0f kg in the surface tank. %d of 2 lab parts delivered. %d sealed cases ready for Ardin." % [o.freight.fuel,o.freight.parts.size(),o.freight.cases]
 	for i in range(rows.size()):
@@ -275,6 +279,6 @@ func feeds(c: UI, o: Dictionary) -> void:
 	c.line(x,464,1218,464)
 	c.paragraph(x,495,301,detail,16,UI.PAPER,21)
 	c.button("reset_feed",Rect2(x,584,301,40),"Reset camera    C",UI.FIELD,true,15)
-	c.button("program:oru",Rect2(x,638,144,44),"Oru missions",UI.FIELD,true,15)
+	c.button("program:waystation" if scope.orbital else "program:oru",Rect2(x,638,144,44),"Station map" if scope.orbital else "Oru missions",UI.FIELD,true,15)
 	c.button("logistics",Rect2(x+154,638,147,44),"Freight   J",UI.GOLD,true,15)
 	c.footer("Drag to look around. Scroll to zoom. Tracking never spends supplies.")

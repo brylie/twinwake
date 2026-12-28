@@ -54,17 +54,22 @@ func start(state: Dictionary, requested: String="") -> void:
 	bay = 0
 	if requested=="practice":
 		project = ""
+	elif requested=="courier" and Program.available("courier",state.records):
+		project = "returns"
 	elif requested in Cargo.DISPATCH and Program.available(requested,state.records):
 		project = requested
 	elif keep and (active!="" or "manifest" in kit):
 		project = active
 	else:
 		project = ""
-		for id: String in ["heavy","depot","fuel","annex","returns","sustain","grid"]:
+		for id: String in ["heavy","depot","truss","pier","ferry","fuel","annex","returns","sustain","grid"]:
 			if Program.available(id,state.records) and (id not in state.records or id=="sustain"):
 				project = id
 				break
 	plan = Cargo.plan("grid","habitat") if project=="" else Logistics.proposal(state.outpost,project)
+	if requested=="courier" and project=="returns":
+		plan = Logistics.proposal(state.outpost,"courier")
+		suggestion = "Return via Waystation. Leave your samples in cold storage for a later courier."
 	if project=="sustain" and requested=="sustain": plan = suggest_provisions(state.outpost)
 	if not kit.is_empty() and (keep and active==project or ("manifest" in kit and requested!="practice")):
 		# J resumes an edit. Selecting a project explicitly requests the
@@ -87,7 +92,7 @@ func choose(kind: String) -> void:
 	var line: Dictionary = plan.slots[bay]
 	if bay==0: suggestion = ""
 	line.kind = kind
-	if kind=="loft": line.route = "store"
+	if kind in Cargo.HARDWARE: line.route = "store"
 	if kind=="empty": line.route = "direct"
 
 
@@ -159,4 +164,4 @@ func report(state: Dictionary) -> Dictionary:
 	return {"problem":problem,"preview":Outpost.preview(ledger,plan),"compare":comparison(),
 		"wet":wet,"fuel":geometry.fuel,"twr":thrust/(wet*Orbit.MU/(Orbit.R*Orbit.R)),
 		"dv":dv,"cost":cost,"pad":Cargo.mass(Cargo.loaded(plan)),"down":l.cargo_kg,
-		"lander":Lander.budget(l),"home":plan.back*Cargo.CASE_KG}
+		"lander":Lander.budget(l),"home":0.0 if plan.get("cache",false) else plan.back*Cargo.CASE_KG}

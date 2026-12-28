@@ -6,6 +6,7 @@ const Cargo := Assembly.Cargo
 const Logistics := Outpost.Logistics
 const Expedition := Flight.Expedition
 const Rendezvous := Flight.Rendezvous
+const AssemblyPilot := preload("res://tests/assembly_pilot.gd")
 var itinerary: Dictionary
 var stack: String
 var previous: Dictionary
@@ -31,6 +32,10 @@ func resume_program() -> void:
 
 
 func prepare(id: String) -> void:
+	if id=="courier":
+		super.prepare(id)
+		previous = host.outpost.duplicate(true)
+		return
 	host = Session.new(folder)
 	host.join()
 	previous = host.outpost.duplicate(true)
@@ -96,7 +101,7 @@ func visit() -> void:
 	if failures: return
 	check(host.command(1,{"op":"depart"})!="","no leaving scheduled cargo")
 	moment("locked")
-	for line: Dictionary in Cargo.transfers(itinerary):
+	for line: Dictionary in Cargo.transfers(itinerary).slice(o.get("exchanged",0)):
 		var mass := Flight.Vehicle.mass(s,f.stages)
 		var count: int = o.exchanged
 		act("transfer_pallet")
@@ -105,10 +110,28 @@ func visit() -> void:
 		check(o.exchanged==count and Link.valid_snapshot(host.snapshot()),"transfer in progress")
 		check(host.command(2,{"op":"transfer_pallet"})!="" and host.command(1,{"op":"depart"})!="","rail interlock")
 		host.advance(Cargo.TRANSFER)
+		if line.kind in Cargo.HARDWARE:
+			check(o.exchanged==count and o.fit.stage=="work","installation awaits spacewalk")
+			var team := AssemblyPilot.new(host,func(tag: String): moment(line.kind+"-"+tag))
+			var result := team.assemble()
+			check(result=="","construct "+line.kind+" "+result)
+			if failures: return
 		var delta: float = Cargo.KG[line.kind]*(1 if line.route=="fetch" else -1)
 		check(is_equal_approx(Flight.Vehicle.mass(s,f.stages)-mass,delta),"one mass transfer")
 		check(o.exchanged==count+1 and Link.valid_snapshot(host.snapshot()),"pallet replicated")
 		moment("sent-"+line.kind)
+	if Flight.Payload.waiting_cases(o):
+		var before := Flight.Vehicle.mass(s,f.stages)
+		var amount: float = o.get("collect",-o.cases)*Cargo.CASE_KG
+		act("transfer_cases")
+		host.advance(1.0)
+		check(Link.valid_snapshot(host.snapshot()),"cases in tunnel")
+		moment("tunnel")
+		host.advance(Flight.Payload.CASE_TIME)
+		check(is_equal_approx(Flight.Vehicle.mass(s,f.stages)-before,amount),"cold cargo mass")
+		check(not Flight.Payload.waiting_cases(o) and Link.valid_snapshot(host.snapshot()),"cases transferred")
+		check(host.command(2,{"op":"transfer_cases"})!="","cannot double spend return cases")
+		moment("cold")
 	check(host.command(2,{"op":"transfer_pallet"})!="","cannot double spend orbital stock")
 	check(host.outpost==previous,"no persistent credit while docked")
 	act("depart")
@@ -157,6 +180,16 @@ func haul() -> void:
 
 
 func recover(id: String) -> void:
+	if id=="courier":
+		super.recover(id)
+		var count: int = mini(2,previous.freight.cold)
+		var stored := Session.new(folder)
+		check(stored.outpost.freight.cold==previous.freight.cold-count,"courier debits one load")
+		check(stored.outpost.freight.relayed==previous.freight.relayed+count,"credit the cold chain")
+		check(stored.outpost.freight.returned==previous.freight.returned+count,"credit the science once")
+		check(not Outpost.complete(stored.outpost.duplicate(true),f.s),"reject duplicate courier")
+		moment("recovered")
+		return
 	for i in range(1250):
 		host.advance(0.25)
 		if f.s.impacted or f.s.recovery.phase=="splash": break
@@ -176,7 +209,7 @@ func recover(id: String) -> void:
 	check(desk.outpost.freight.flights==previous.freight.flights+1 and equal_ledger(desk.outpost,host.outpost),"atomic recovery")
 	var expected := Outpost.preview(previous,itinerary)
 	check(expected.after.stock==desk.outpost.stock and expected.after.days==desk.outpost.days,"review predicted shift and stores")
-	for key: String in ["parts","depot","rack","cases","returned","fuel","pallets"]:
+	for key: String in ["parts","depot","rack","cases","returned","fuel","pallets","cold","ferries","truss","pier","relayed"]:
 		check(expected.after.freight[key]==desk.outpost.freight[key],"review predicted "+key)
 	for milestone: String in expected.awards: check(milestone in desk.records,"review predicted "+milestone)
 	check(f.events.back().id=="receipt" and f.events.back().title==Program.feedback(f.events),"per-flight debrief in flight log")
@@ -193,11 +226,12 @@ func fly(id: String, p: Dictionary, rocket: String="") -> void:
 	reach_oru(id)
 	if failures: return
 	moment("arrival")
-	if not Cargo.transfers(p).is_empty(): visit()
+	if not Cargo.transfers(p).is_empty() or id=="courier": visit()
 	if failures: return
 	if Cargo.landing(p):
 		landing(haul)
 		if failures: return
 		check(f.s.ops.cases==p.back,"case count on orbiter")
+		if p.get("cache",false): visit()
 	if failures: return
 	come_home(id)

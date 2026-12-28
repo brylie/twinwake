@@ -39,8 +39,8 @@ func _ready() -> void:
 	if link.show_program:
 		link.show_program = false
 		open_program(true)
-		if link.state.get("lunar_start",false) and not link.state.outpost.grid:
-			lessons.projects(link.state.records)
+		if current=="" and link.state.get("lunar_start",false) and not link.state.outpost.grid:
+			lessons.switch_page("freight",link.state.records)
 	if current!="":
 		prepare_hangar()
 	if link.show_campus:
@@ -346,7 +346,7 @@ func blueprint(design: Dictionary, shape: Dictionary) -> void:
 		box(Rect2(287, 681, 602, 46), Color("081222d0"), 2)
 		var caption := "Free flight    /    Drag to orbit    /    Shift-drag to pan    /    Scroll to zoom"
 		if current!="":
-			caption = "Mission "+Program.number(current)+"    /    "+Program.FLIGHTS[current].name+"          ·          P   Briefing"
+			caption = Program.FLIGHTS[current].name+"          ·          P   Briefing"
 		centered(Rect2(301,685,574,34),caption,14,MUTED if current=="" else GOLD,current!="")
 
 
@@ -356,7 +356,7 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 	label(930,136,"FLIGHT BRIEF" if selected.is_empty() and current!="" else "INSPECTOR",14,MUTED,true)
 	if selected.is_empty() and current!="":
 		var item: Dictionary = Program.FLIGHTS[current]
-		label(930,175,Program.number(current)+"   "+item.name,21,GOLD,true)
+		label(930,175,item.name,21,GOLD,true)
 		paragraph(930,209,302,item.goal,16,PAPER,21)
 		label(930,304,"WHAT TO WATCH",13,SKY,true)
 		paragraph(930,332,302,item.why,15,MUTED,20)
@@ -529,14 +529,16 @@ func press(id: String) -> void:
 			link.send({"op":"assignment","id":"sustain","payload":desk.load_choice})
 			if link.state.assignment=="sustain" and not 2 in link.state.locks.values():
 				prepare_hangar()
+		"eva_lab":
+			var kind: String = {"truss":"truss","pier":"pier"}.get(lessons.selected,"loft") if browsing else "loft"
+			link.send({"op":"eva_lab","kind":kind})
 		"rover_lab":
 			link.send({"op":"rover_lab"})
 		"program","missions_now":
 			logistics.close(self)
 			if id.begins_with("program:"):
 				if not browsing: open_program()
-				if param=="freight": lessons.projects(link.state.records)
-				else: lessons.switch_page(param=="oru",link.state.records)
+				lessons.switch_page(param,link.state.records)
 			else: open_program()
 		"hangar_view","assembly_now":
 			leave_campus()
@@ -550,7 +552,7 @@ func press(id: String) -> void:
 		"brief","need":
 			logistics.close(self)
 			if not browsing: open_program()
-			lessons.choose(param)
+			lessons.choose(param,id.begins_with("brief:"))
 		"equipment","modules":
 			modules = id=="modules"
 		"freight":
@@ -612,7 +614,7 @@ func key(code: Key, echo: bool) -> void:
 		if echo: return
 		match code:
 			KEY_J,KEY_ESCAPE: logistics.close(self)
-			KEY_P: press("program:freight")
+			KEY_P: press(logistics.map_button(self))
 			KEY_K: open_campus()
 		return
 	if on_campus and desk.board.showing:
@@ -623,6 +625,9 @@ func key(code: Key, echo: bool) -> void:
 	if section:
 		if code in [KEY_ESCAPE,KEY_U]: close_section()
 		elif code==KEY_T: press("fit_top")
+		return
+	if code==KEY_E and (on_campus or browsing) and link.seat==1:
+		press("eva_lab")
 		return
 	if code==KEY_K:
 		open_campus()
@@ -647,9 +652,8 @@ func key(code: Key, echo: bool) -> void:
 	if browsing:
 		if code in [KEY_P,KEY_ESCAPE]:
 			browsing = false
-		elif code in [KEY_LEFT,KEY_RIGHT]:
-			var ids := Program.FLIGHTS.keys()
-			lessons.choose(ids[posmod(ids.find(lessons.selected)+(1 if code==KEY_RIGHT else -1),ids.size())])
+		elif code in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
+			lessons.neighbour({KEY_LEFT:Vector2.LEFT,KEY_RIGHT:Vector2.RIGHT,KEY_UP:Vector2.UP,KEY_DOWN:Vector2.DOWN}[code])
 		return
 	if code==KEY_P:
 		open_program()

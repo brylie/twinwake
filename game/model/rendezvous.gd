@@ -275,8 +275,8 @@ static func command(s: Dictionary, _events: Array, op: String) -> String:
 		"depart":
 			if o.state!="docked": return "Dock and lock the collars first."
 			if o.open: return "Secure the cargo doors before departure."
-			if o.target=="waystation" and o.exchanged<Cargo.transfers(o.manifest).size():
-				return "Transfer all scheduled pallets before releasing the collar."
+			if o.target=="waystation" and Vehicle.Payload.waiting(o):
+				return "Complete the scheduled transfers before releasing the collar."
 			o.state = "releasing"
 			o.coupled_at = s.time
 		"breakaway":
@@ -358,6 +358,8 @@ static func axial(s: Dictionary, events: Array, dt: float) -> void:
 			o.state = "docked"
 			if o.target!="orbiter":
 				Objectives.record(events,s,"dock",name_of(o.target)+" clamps locked and seals compressed")
+			if o.target=="waystation" and "manifest" in o and Vehicle.Payload.waiting_cases(o):
+				Objectives.record(events,s,"cache_dock","Samples connected to the ferry pier")
 		elif o.state=="releasing" and then-o.coupled_at>=OPEN_LOCK:
 			o.state = "backing"
 			Objectives.record(events,s,"depart","Released "+name_of(o.target)+" docking collar")

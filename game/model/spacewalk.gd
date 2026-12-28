@@ -29,6 +29,11 @@ var attitudes := {}
 var service := false
 var lark := false
 var freight := false
+var station_port := INF
+var loft := false
+var truss := false
+var pier := false
+var work_y := 0.0
 var paths := {}
 var tank_length := 0.0
 var wings := false
@@ -139,13 +144,18 @@ func telemetry(w: Dictionary, who: String, paired: bool) -> Dictionary:
 
 
 func navigate(who: String, w: Dictionary, place: String) -> void:
+	navigate_to(who,spot(w,place,who),work_attitude(w,place,who))
+	suits[who].meeting = place=="meet"
+
+
+func navigate_to(who: String, target: Vector3, facing: Quaternion) -> void:
 	inputs.erase(who)
 	torques.erase(who)
-	attitudes[who] = work_attitude(w,place,who)
+	attitudes[who] = facing
 	suits[who].mode = "panel"
 	suits[who].auto = true
-	suits[who].meeting = place=="meet"
-	route(who,spot(w,place,who))
+	suits[who].meeting = false
+	route(who,target)
 
 
 func update_meeting(time: float) -> void:
@@ -222,6 +232,14 @@ func spin(who: String, dt: float) -> void:
 	set_attitude(suit,q)
 
 
+func coast(who: String) -> void:
+	# Stop steering without cancelling any accumulated momentum.
+	paths.erase(who)
+	attitudes.erase(who)
+	suits[who].mode = "drift"
+	suits[who].auto = false
+
+
 func move(player: int, cmd: Dictionary) -> String:
 	var who := str(player)
 	if who not in suits:
@@ -237,10 +255,8 @@ func move(player: int, cmd: Dictionary) -> String:
 			control.erase(who)
 			return ""
 		suit.meeting = false
-		paths.erase(who)
-		attitudes.erase(who)
+		coast(who)
 		control[who] = {"axis":axis,"ttl":INPUT_WINDOW}
-		suit.mode = "drift"
 	elif cmd.op in ["approach","board"]:
 		suit.meeting = false
 		inputs.erase(who)
@@ -277,6 +293,27 @@ func route(who: String, station: Variant=null) -> void:
 		target = hatch(who,suit.aft)
 	var path: Array[Vector3] = []
 	var front := maxf(margin,2.38)
+	if is_finite(station_port):
+		# A free flyer can be behind the arrays. Recover down the clear
+		# side lane, then approach from in front of the service rails.
+		front = maxf(front,3.54)
+		if p.z<0.58:
+			var clearance := lane*(6.96 if truss and p.y>=station_port else 4.68)
+			path.append(Vector3(clearance,p.y,minf(-2.51,p.z)))
+			path.append(Vector3(clearance,p.y,front))
+		elif p.z<front-0.24 and Vector2(p.x-target.x,p.y-target.y).length()>1.4:
+			path.append(Vector3(p.x,p.y,front))
+		if not path.is_empty() or absf(target.y-p.y)>1.4:
+			path.append(Vector3(target.x,target.y,maxf(target.z,front)))
+		# A suit near the end of the line cannot first translate another
+		# seven metres sideways. Reel in a little on that leg so the
+		# waypoint stays reachable, even out beyond the solar wings.
+		var reel := anchor(who,suit.aft)
+		for i in range(path.size()):
+			path[i] = reel+(path[i]-reel).limit_length(line_limit()-1.0)
+		path.append(target)
+		paths[who] = path
+		return
 	if service and (p.z<0.0 or target.z<0.0):
 		# Use the open side above the solar roots for a solo trip from
 		# one hatch to the other. Approach the relay face from behind.
@@ -318,15 +355,22 @@ func advance(dt: float) -> void:
 		separate_suits()
 
 
+func line_limit() -> float:
+	return maxf(LINE_LENGTH,height+6.0)
+
+
 func step_suit(who: String, dt: float) -> void:
 	var suit: Dictionary = suits[who]
 	var p := position(suit)
 	var v := velocity(suit)
 	var next := v
+	# The pack develops the same thrust when both gloves are loaded.
+	var inertia: float = 1.0+suit.get("load_kg",0.0)/(Size.SUIT_KG+Size.PACK_KG+Size.CREW_KG)
+	var braking := BRAKING/inertia
 	var away := p-anchor(who,suit.aft)
-	var limit := maxf(LINE_LENGTH,height+6.0)
+	var limit := line_limit()
 	var radial := maxf(0.0,away.normalized().dot(v))
-	if away.length()+radial*radial/(2*BRAKING)>limit-0.35 and not suit.auto:
+	if away.length()+radial*radial/(2*braking)>limit-0.35 and not suit.auto:
 		# The reel pays out freely. Brake only as the last of the safety
 		# line runs out, allowing stopping distance for a full-speed drift.
 		inputs.erase(who)
@@ -339,8 +383,8 @@ func step_suit(who: String, dt: float) -> void:
 			path.pop_front()
 			offset = path.front() - p
 			distance_left = offset.length()
-		var speed := minf(2.8, minf(3.2 * distance_left, sqrt(3.6 * distance_left)))
-		next = v.move_toward(offset.normalized() * speed, BRAKING * dt)
+		var speed := minf(2.8, minf(3.2 * distance_left, sqrt(3.6 * distance_left/inertia)))
+		next = v.move_toward(offset.normalized() * speed, braking * dt)
 		if distance_left < 0.035 and next.length() < 0.12 and path.size() == 1:
 			if suit.mode == "board":
 				board(int(who))
@@ -349,17 +393,17 @@ func step_suit(who: String, dt: float) -> void:
 			suit.auto = false
 			suit.mode = "brake"
 	elif suit.mode == "rescue":
-		next = v.move_toward(-away.normalized()*1.4,BRAKING*dt)
+		next = v.move_toward(-away.normalized()*1.4,braking*dt)
 		if away.length()<limit-2.0:
 			suit.mode = "brake"
 	elif suit.mode == "brake":
-		next = v.move_toward(Vector3.ZERO, BRAKING * dt)
+		next = v.move_toward(Vector3.ZERO, braking * dt)
 		if next.is_zero_approx():
 			suit.mode = "hold"
 	elif who in inputs:
 		var input: Dictionary = inputs[who]
 		var pulse: float = minf(input.ttl, dt)
-		next = (v + input.axis * ACCEL * pulse).limit_length(MAX_SPEED)
+		next = (v + input.axis * ACCEL * pulse/inertia).limit_length(MAX_SPEED)
 		input.ttl -= dt
 		if input.ttl <= 0.0:
 			inputs.erase(who)
@@ -387,6 +431,12 @@ func commit(suit: Dictionary, p: Vector3, v: Vector3) -> void:
 		v -= n * minf(0.0, v.dot(n)) * 1.04
 	if lark:
 		var clear := Size.clear_lark(p,HATCH,CLEARANCE,freight)
+		if clear!=p:
+			var n := p.direction_to(clear)
+			v -= n*minf(0.0,v.dot(n))
+			p = clear
+	if is_finite(station_port):
+		var clear := Size.clear_station(p,station_port,CLEARANCE,loft,truss,pier,work_y)
 		if clear!=p:
 			var n := p.direction_to(clear)
 			v -= n*minf(0.0,v.dot(n))

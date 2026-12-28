@@ -43,7 +43,8 @@ func _input(event: InputEvent) -> void:
 
 func change_page() -> void:
 	var target: String = link.state.get("phase", "lobby")
-	var round_id := int(link.state.get("vessel",{}).get("expedition",{}).get("exercise",0))
+	var activity: Dictionary = link.state.get("vessel",{}).get("expedition",{})
+	var round_id := int(activity.get("exercise",activity.get("assembly_lab",0)))
 	if page == target and round_id==exercise:
 		return
 	exercise = round_id

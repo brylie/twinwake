@@ -13,7 +13,8 @@ case "$scene" in
     groundcrew) rate=18400 ;;
     freight) rate=12600 ;;
     lark) rate=13700 ;;
-    *) echo "Use repair, duet, preview, field, boots, groundcrew, freight or lark." >&2; exit 2 ;;
+    yard) rate=8200 ;;
+    *) echo "Use repair, duet, preview, field, boots, groundcrew, freight, lark or yard." >&2; exit 2 ;;
 esac
 ffmpeg=${FFMPEG:-ffmpeg}
 encoders=$("$ffmpeg" -hide_banner -encoders)

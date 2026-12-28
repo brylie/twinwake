@@ -6,16 +6,31 @@ const Assembly := preload("res://game/model/assembly.gd")
 const Cargo := Assembly.Cargo
 const Objectives := preload("res://game/model/objectives.gd")
 const Orbit := preload("res://game/model/orbit.gd")
-const TITLES := {"heavy":"Heavy lift","depot":"Orbital harbour","fuel":"Fuel reserve","annex":"Field laboratory","returns":"Bring science home"}
+const TITLES := {"heavy":"Heavy lift","depot":"Orbital harbour","fuel":"Fuel reserve","annex":"Field laboratory","returns":"Bring science home",
+	"truss":"Power truss","pier":"Ferry pier","ferry":"Surface ferry","courier":"Sample courier"}
+const SYSTEM := {"loft":"depot","truss":"truss","pier":"pier"}
 
 
 static func initial() -> Dictionary:
 	return {"depot":false,"rack":[],"parts":[],"fuel":0.0,"reserve":false,"cases":0,"returned":0,
-		"flights":0,"pallets":0,"heavy":false,"elapsed":0.0,"last":[]}
+		"flights":0,"pallets":0,"heavy":false,"elapsed":0.0,"last":[],
+		"truss":false,"pier":false,"cold":0,"relayed":0,"ferries":0}
+
+
+static func upgrade_station(d: Dictionary) -> void:
+	# Pre-construction saves already contain the pressure shell, cargo
+	# boom and four berths. No new EVA project is awarded by an upgrade.
+	d.merge({"truss":false,"pier":false,"cold":0})
+
+
+static func station_ok(d: Dictionary) -> bool:
+	if not d.get("depot") is bool or not d.get("truss") is bool or not d.get("pier") is bool: return false
+	if not Assembly.whole(d.get("cold"),0,Cargo.COLD): return false
+	return (not d.truss or d.depot) and (not d.pier or d.truss) and (not d.cold or d.pier)
 
 
 static func normalize(data: Dictionary) -> void:
-	for k: String in ["cases","returned","flights","pallets"]: data[k] = int(data[k])
+	for k: String in ["cases","returned","flights","pallets","cold","relayed","ferries"]: data[k] = int(data[k])
 
 
 static func qualified(data: Dictionary, id: String) -> bool:
@@ -25,6 +40,9 @@ static func qualified(data: Dictionary, id: String) -> bool:
 		"fuel": return data.reserve
 		"annex": return data.parts.size()==2
 		"returns": return data.returned>=2
+		"truss","pier": return data[id]
+		"ferry": return data.ferries>0
+		"courier": return data.relayed>0
 	return false
 
 
@@ -35,6 +53,10 @@ static func progress(data: Dictionary, id: String) -> String:
 		"fuel": return "%.0f kg stored   ·   %.0f kg goal" % [data.fuel,Cargo.GOAL]
 		"annex": return "%d / 2 lab components on site" % data.parts.size()
 		"returns": return "%.0f kg home   ·   64 kg goal" % (data.returned*Cargo.CASE_KG)
+		"truss": return "Both wings online" if data.truss else "Connect the power bus"
+		"pier": return "%d / %d cold lockers used" % [data.cold,Cargo.COLD] if data.pier else "Fit the cooling loop"
+		"ferry": return "%d surface runs from Waystation" % data.ferries
+		"courier": return "%d cases via Waystation" % data.relayed
 	return ""
 
 
@@ -48,7 +70,7 @@ static func parts_ok(parts: Variant) -> bool:
 static func stock_ok(rack: Variant) -> bool:
 	if not rack is Array or rack.size()>Cargo.RACK: return false
 	for k: Variant in rack:
-		if k not in Cargo.KINDS or k=="loft": return false
+		if k not in Cargo.KINDS or k in Cargo.HARDWARE: return false
 		if k in Cargo.BASE+Cargo.ANNEX and rack.count(k)>1: return false
 	return true
 
@@ -66,7 +88,8 @@ static func valid(o: Dictionary, records: Dictionary) -> bool:
 	if not data is Dictionary or data.size()!=initial().size(): return false
 	for k: String in ["depot","heavy","reserve"]:
 		if not data.get(k) is bool: return false
-	for k: String in ["flights","pallets","returned","cases"]:
+	if not station_ok(data): return false
+	for k: String in ["flights","pallets","returned","cases","relayed","ferries"]:
 		if not Assembly.whole(data.get(k),0,2147483647): return false
 	if data.flights>o.revision or data.pallets>data.flights*2 or data.returned>data.flights*2 or data.cases>Cargo.CASES: return false
 	if not Assembly.number(data.get("elapsed"),0,1e15) or not Assembly.number(data.get("fuel"),0,Cargo.CAPACITY): return false
@@ -76,14 +99,17 @@ static func valid(o: Dictionary, records: Dictionary) -> bool:
 		if not label is String or label.length()>96: return false
 	if not data.depot and not data.rack.is_empty(): return false
 	if data.depot and not serviceable(o.platform): return false
-	if data.pallets<data.rack.size()+data.parts.size()+int(data.depot): return false
+	if data.pallets<data.rack.size()+data.parts.size()+int(data.depot)+int(data.truss)+int(data.pier): return false
+	if data.ferries>data.flights or data.relayed>data.returned: return false
+	if (data.ferries or data.relayed) and not data.pier: return false
+	if data.ferries and o.site<0: return false
 	if data.flights==0 and (data.heavy or data.depot or data.reserve or data.fuel>0 or not data.parts.is_empty() or not data.last.is_empty()): return false
 	if data.heavy and (data.pallets<2 or o.site<0): return false
 	if data.reserve and not o.grid: return false
 	if not o.crew and not data.parts.is_empty(): return false
 	if not o.grid and data.fuel>0: return false
 	if data.fuel>=Cargo.GOAL and not data.reserve: return false
-	if (data.cases or data.returned) and data.parts.size()!=2: return false
+	if (data.cases or data.returned or data.cold) and data.parts.size()!=2: return false
 	if data.flights>0 and o.platform.is_empty(): return false
 	for k: String in data.rack:
 		if k in data.parts or (k in Cargo.BASE and o[k]): return false
@@ -96,16 +122,24 @@ static func proposal(o: Dictionary, id: String) -> Dictionary:
 	var data: Dictionary = o.freight
 	var p := Cargo.plan("mixed")
 	match id:
-		"depot":
+		"truss","pier":
+			if not data[id]:
+				p.slots[0] = Cargo.slot(id,"store")
+			elif id=="truss" and not data.pier:
+				p.slots[0] = Cargo.slot("pier","store")
+			else:
+				return proposal(o,"ferry")
+		"depot","ferry":
 			# A return visit should make use of the cargo left in orbit.
 			for stored: String in data.rack:
 				var pickup := Cargo.plan(stored)
 				pickup.slots[0].route = "fetch"
 				if issue(o,pickup)=="": return pickup
-			p.slots[0] = Cargo.slot("fuel" if data.depot else "loft","store")
+			var supply := "grid" if not o.grid else ("habitat" if not o.habitat else ("mixed" if o.crew else "fuel"))
+			p.slots[0] = Cargo.slot(supply if data.depot else "loft","store")
 		"heavy":
 			# A fetched load helps the base but does not demonstrate
-			# lifting two pallets. Offer two actual pad loads for 22.
+			# lifting two pallets. Offer two actual pad loads.
 			for pair: Array in [["grid","habitat"],["grid","fuel"],["habitat","fuel"],
 					["shell","bench"],["garden","mixed"],["fuel","fuel"],["mixed","food"]]:
 				var option := Cargo.plan(pair[0],pair[1])
@@ -116,6 +150,9 @@ static func proposal(o: Dictionary, id: String) -> Dictionary:
 		"annex":
 			if data.parts.is_empty(): p = Cargo.plan("shell","bench")
 			elif data.parts.size()==1: p = Cargo.plan("shell" if "bench" in data.parts else "bench")
+		"courier":
+			p = Cargo.plan("empty","",1)
+			p.cache = true
 		"returns":
 			var count := 2 if data.cases>=2 and data.heavy else 1
 			p = Cargo.plan("mixed","empty" if count==2 else "",count)
@@ -134,16 +171,16 @@ static func proposal(o: Dictionary, id: String) -> Dictionary:
 static func issue(o: Dictionary, p: Dictionary) -> String:
 	var warning := Cargo.capacity_issue(p)
 	if warning!="": return warning
-	if o.platform.is_empty(): return "Deploy Waystation on mission 16 first."
-	if not Cargo.transfers(p).is_empty() and not serviceable(o.platform):
-		return "Refly 16 to place the relay in a circular orbit near 15 km before docking."
-	if Cargo.wide(p) and o.site<0: return "Survey a site on mission 15 to qualify Lark XL."
-	if Cargo.landing(p) and o.site<0: return "Land Trail and mark a site on mission 15."
+	if o.platform.is_empty(): return "Deploy the Waystation core first."
+	if (not Cargo.transfers(p).is_empty() or p.get("cache",false)) and not serviceable(o.platform):
+		return "Refly Waystation core to place the relay in a circular orbit near 15 km."
+	if Cargo.wide(p) and o.site<0: return "Survey a site in First tracks to qualify Lark XL."
+	if Cargo.landing(p) and o.site<0: return "Land Trail and mark a site in First tracks."
 	var d: Dictionary = o.freight
 	if p.back>0 and (not o.crew or d.parts.size()!=2): return "Commission the field lab before collecting samples."
 	if p.back>d.cases: return "Run a research shift to prepare more sample cases."
 	if p.back>1 and not d.heavy: return "Qualify with two pallets before returning two cases."
-	var loft: bool = d.depot
+	var fitted := {"depot":d.depot,"truss":d.truss,"pier":d.pier}
 	var rack: Array = d.rack.duplicate()
 	var parts: Array = d.parts.duplicate()
 	var tank: float = d.fuel
@@ -153,11 +190,13 @@ static func issue(o: Dictionary, p: Dictionary) -> String:
 	for line: Dictionary in p.slots:
 		var k: String = line.kind
 		if k=="empty": continue
-		if k=="loft":
-			if loft: return "The orbital habitat is already fitted."
-			loft = true
+		if k in Cargo.HARDWARE:
+			if fitted[SYSTEM[k]]: return Cargo.NAMES[k]+" is already fitted."
+			if k=="truss" and not fitted.depot: return "Install the orbital habitat before the power truss."
+			if k=="pier" and not fitted.truss: return "Install the power truss before the ferry pier."
+			fitted[SYSTEM[k]] = true
 			continue
-		if line.route!="direct" and not loft: return "Take the orbital habitat to Waystation first."
+		if line.route!="direct" and not fitted.depot: return "Take the orbital habitat to Waystation first."
 		if line.route=="fetch":
 			if rack.count(k)<=deposited.count(k): return "No "+Cargo.NAMES[k]+" in Waystation storage."
 			rack.erase(k)
@@ -172,11 +211,14 @@ static func issue(o: Dictionary, p: Dictionary) -> String:
 		if k=="habitat" and not on_site.grid: return "Deliver the array first or put it on rack A."
 		if k in Cargo.BASE: on_site[k] = true
 		if k in Cargo.ANNEX: parts.append(k)
-		if k in Cargo.ANNEX+Cargo.STORES+["garden"] and not o.crew: return "Move researchers in on mission 19 first."
+		if k in Cargo.ANNEX+Cargo.STORES+["garden"] and not o.crew: return "Complete First residents before delivering this load."
 		if k=="fuel":
 			if not on_site.grid: return "Power the pumps first. Take the array on rack A."
 			tank += Cargo.CAN_KG
 			if tank>Cargo.CAPACITY: return "The surface tank holds 360 kg. Use some fuel first."
+	if p.get("cache",false):
+		if not fitted.pier: return "Build the ferry pier before storing samples in orbit."
+		if d.cold+p.back>Cargo.COLD: return "Waystation cold lockers full. Fly Sample courier first."
 	if p.top_up and tank<=0.0: return "Bring a canister or fill the surface tank first."
 	return ""
 
@@ -186,7 +228,8 @@ static func begin(p: Dictionary, o: Dictionary) -> Dictionary:
 	var queue := Cargo.ground(p)
 	if queue.is_empty() and p.back>0: queue.append("empty")
 	return {"queue":queue,"done":[],"back":int(p.back),"loaded":false,"top_up":p.top_up,"taken":0.0,
-		"parts":d.parts.duplicate(),"fuel":d.fuel,"rack":d.rack.duplicate(),"depot":d.depot}
+		"parts":d.parts.duplicate(),"fuel":d.fuel,"rack":d.rack.duplicate(),"depot":d.depot,
+		"truss":d.truss,"pier":d.pier,"cold":d.cold,"cached":false}
 
 
 static func project(e: Dictionary) -> String:
@@ -200,9 +243,9 @@ static func exchange(s: Dictionary, events: Array) -> void:
 	var t: Dictionary = s.expedition.trip
 	var line: Dictionary = Cargo.transfers(o.manifest)[o.exchanged]
 	var title: String = Cargo.NAMES[line.kind]
-	if line.kind=="loft":
-		t.depot = true
-		title = "Waystation habitat and transfer rack online"
+	if line.kind in Cargo.HARDWARE:
+		t[SYSTEM[line.kind]] = true
+		title += " online at Waystation"
 	elif line.route=="store":
 		t.rack.append(line.kind)
 		title += " secured aboard Waystation"
@@ -228,7 +271,16 @@ static func valid_trip(e: Dictionary, s: Dictionary) -> bool:
 	if not Cargo.valid(p) or Cargo.capacity_issue(p)!="" or not t is Dictionary: return false
 	if e.get("phase") not in ["packed","haul","build","commission","collect","return","done"]: return false
 	if not e.get("cargo") is String or not e.get("project") is String: return false
-	if not parts_ok(t.get("parts")) or not stock_ok(t.get("rack")) or not t.get("depot") is bool: return false
+	if not parts_ok(t.get("parts")) or not stock_ok(t.get("rack")) or not station_ok(t): return false
+	if not t.get("cached") is bool: return false
+	if t.cached and (not p.get("cache",false) or t.cold<p.back or e.phase!="done" or s.ops.cases!=0 or not s.ops.lander_gone or not s.lander.is_empty()): return false
+	var pending := Cargo.transfers(p)
+	var pier_planned: bool = t.pier
+	for i in range(pending.size()):
+		var k: String = pending[i].kind
+		if k=="pier": pier_planned = true
+		if k in Cargo.HARDWARE and t[SYSTEM[k]]!=(i<s.ops.exchanged): return false
+	if p.get("cache",false) and (not pier_planned or (not t.cached and t.cold+p.back>Cargo.COLD)): return false
 	if not t.get("loaded") is bool or t.get("back")!=p.back or t.get("top_up")!=p.top_up: return false
 	if not t.depot and not t.rack.is_empty(): return false
 	if not Assembly.number(t.get("taken"),0,Cargo.CAN_KG) or not Assembly.number(t.get("fuel"),0,Cargo.CAPACITY): return false

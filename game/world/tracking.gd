@@ -46,8 +46,8 @@ func open(o: Dictionary, in_orbit: bool, clock: float) -> void:
 				add_child(station)
 				station.construct()
 			station.visible = true
-			station.stocking(1.0,o.freight.rack)
-			station.rotation = Vector3(0.28,PI-0.09,0.12)
+			station.display(o.freight)
+			station.rotation = Vector3(0.28,0.35 if o.freight.pier else PI-0.09,0.12)
 			focus_point = station.basis.y*2.7
 	else:
 		if not soil:

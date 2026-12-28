@@ -7,7 +7,7 @@ const Cargo := Assembly.Cargo
 var pilot := Pilot.new()
 
 
-func observe(id: String, seat: int=2, dt: float=0.0, action: String="") -> void:
+func observe(id: String, seat: int=2, dt: float=0.0, action: String="", tag: String="") -> void:
 	var state: Dictionary = pilot.moments[id].duplicate(true)
 	if dt>0:
 		var step := Flight.new(state.design)
@@ -35,7 +35,7 @@ func observe(id: String, seat: int=2, dt: float=0.0, action: String="") -> void:
 	game.link.state = state
 	game.change_page()
 	await draw_frames(4)
-	await capture(id,5)
+	await capture(id if tag=="" else tag,5)
 	if action!="": check(game.view.regions.has("guide:"+action),"guide action "+action+" at "+id)
 
 

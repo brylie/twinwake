@@ -185,14 +185,25 @@ static func complete(o: Dictionary, s: Dictionary) -> bool:
 	var e: Dictionary = s.expedition
 	if e.is_empty() or e.base!=o.revision or e.job not in JOBS: return false
 	if "trip" in e: return recover(o,s)
-	if e.job!="platform" and e.phase!="done": return false
-	if e.job=="platform":
+	if e.job=="courier":
+		var count: int = mini(2,o.freight.cold)
+		if count<=0 or s.ops.get("collect")!=count or s.ops.get("cases")!=count: return false
+		if not o.freight.pier or e.stock.cold!=o.freight.cold-count: return false
+		o.freight.cold -= count
+		o.freight.relayed += count
+		o.freight.returned += count
+		o.freight.flights += 1
+		o.last = "%.0f kg of research flown home from Waystation" % (count*Cargo.CASE_KG)
+		o.freight.last = [o.last]
+	elif e.job=="platform":
 		if not s.ops.signal or s.ops.cargo!="platform" or not platform_valid(s.ops.deployed): return false
 		# Older programs could place a relay outside Lark's descent
-		# corridor. A fresh flight of 16 can put that relay back in reach.
+		# corridor. Reflying Waystation core can put it back in reach.
 		if o.platform.is_empty() or (not Logistics.serviceable(o.platform) and Logistics.serviceable(s.ops.deployed)):
 			o.platform = s.ops.deployed.duplicate(true)
 			o.freight.elapsed = 0.0
+	elif e.phase!="done":
+		return false
 	else:
 		o.metres += e.rover.odometer
 		o.layout = e.layout.duplicate(true)
@@ -248,7 +259,7 @@ static func recover(o: Dictionary, s: Dictionary) -> bool:
 	var data: Dictionary = o.freight
 	var landing := Cargo.landing(p)
 	if (e.phase!="done" if landing else e.phase!="packed") or s.ops.exchanged!=Cargo.transfers(p).size(): return false
-	if s.ops.cases!=p.back: return false
+	if t.cached!=p.get("cache",false) or s.ops.cases!=(0 if t.cached else p.back): return false
 	if t.taken>t.fuel: return false
 	for k: String in Cargo.ground(p):
 		if k in Cargo.BASE and k not in e.modules: return false
@@ -261,7 +272,9 @@ static func recover(o: Dictionary, s: Dictionary) -> bool:
 	settle(o,p,t.taken,s.time)
 	# Compare the proposed receipt with hardware actually moved in flight.
 	# Session discards this whole candidate on any disagreement.
-	return data.rack==t.rack and data.depot==t.depot and data.parts==t.parts and is_equal_approx(data.fuel+t.taken,t.fuel)
+	for k: String in ["rack","depot","truss","pier","cold","parts"]:
+		if data[k]!=t[k]: return false
+	return is_equal_approx(data.fuel+t.taken,t.fuel)
 
 
 static func preview(o: Dictionary, p: Dictionary) -> Dictionary:
@@ -285,15 +298,18 @@ static func settle(o: Dictionary, p: Dictionary, taken: float, elapsed: float) -
 	var data: Dictionary = o.freight
 	var excess := {}
 	var log := []
+	var ferry := false
 	for line: Dictionary in Cargo.transfers(p):
-		if line.kind=="loft":
-			data.depot = true
-			log.append("Orbital habitat fitted")
+		if line.kind in Cargo.HARDWARE:
+			data[Logistics.SYSTEM[line.kind]] = true
+			log.append(Cargo.NAMES[line.kind]+" fitted")
 		elif line.route=="store":
 			data.rack.append(line.kind)
 			log.append(Cargo.NAMES[line.kind]+" stored in orbit")
 		else:
 			data.rack.erase(line.kind)
+			ferry = true
+	if ferry and data.pier: data.ferries += 1
 	var supplied := false
 	for k: String in Cargo.ground(p):
 		match k:
@@ -321,8 +337,12 @@ static func settle(o: Dictionary, p: Dictionary, taken: float, elapsed: float) -
 	if taken>0: log.append("%.0f kg pumped to Lark" % taken)
 	if p.back>0:
 		data.cases -= int(p.back)
-		data.returned += int(p.back)
-		log.append("%.0f kg science returned" % (p.back*Cargo.CASE_KG))
+		if p.get("cache",false):
+			data.cold += int(p.back)
+			log.append("%.0f kg waiting at Waystation" % (p.back*Cargo.CASE_KG))
+		else:
+			data.returned += int(p.back)
+			log.append("%.0f kg science returned" % (p.back*Cargo.CASE_KG))
 	# Count a stored pallet at liftoff only. Its later retrieval moves
 	# the same material from orbit without a second launch from Ardin.
 	var lifted := Cargo.loaded(p)
@@ -332,7 +352,7 @@ static func settle(o: Dictionary, p: Dictionary, taken: float, elapsed: float) -
 	if "empty" not in lifted and Cargo.wide(p): data.heavy = true
 	data.last = log
 	o.revision += 1
-	o.last = "Freight %02d   ·   %s" % [data.flights,"   ·   ".join(log)]
+	o.last = "Freight   ·   "+"   ·   ".join(log)
 	var issue := ""
 	if supplied:
 		o.runs += 1
@@ -380,6 +400,8 @@ static func rehearsal(p: Dictionary) -> Dictionary:
 		kinds.append(line.kind)
 		if line.route=="fetch": o.freight.rack.append(line.kind)
 	o.freight.depot = "loft" not in kinds
+	o.freight.truss = o.freight.depot and "truss" not in kinds
+	o.freight.pier = o.freight.truss and "pier" not in kinds
 	o.grid = "grid" not in kinds
 	o.habitat = o.grid and "habitat" not in kinds
 	o.crew = o.habitat

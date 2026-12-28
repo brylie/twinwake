@@ -5,8 +5,12 @@ extends "res://game/world/orbiting_asset.gd"
 const Relay := preload("res://game/world/orbiting_asset.gd")
 const Freight := preload("res://game/world/freight.gd")
 const Cargo := preload("res://game/model/cargo.gd")
+const Payload := preload("res://game/model/payload.gd")
 const Loader := preload("res://game/world/station_arm.gd")
+const Terminal := preload("res://game/world/terminal.gd")
+const Yard := Terminal.Yard
 const LOFT := Transform3D(Basis(Vector3.UP,PI),Vector3(0,1.05,-1.02))
+var terminal := Terminal.new()
 var relay := Relay.new()
 var barrel: Node3D
 var storage: Array[Node3D] = []
@@ -41,15 +45,6 @@ func construct() -> void:
 		stencil(sill,Vector3(0,1.413,1.331),"WAYSTATION",0.146,WHITE)
 		strut(sill,Vector3(0.715,0.485,1.124),Vector3(0.715,3.985,1.124),0.041,BRASS)
 		strut(sill,Vector3(0.812,0.485,1.063),Vector3(0.812,3.985,1.063),0.028,STEEL)
-		var beam := pivot(barrel,Vector3(0,3.193,0))
-		strut(beam,Vector3(side*1.09,0,0),Vector3(side*5.961,0,0),0.091,ALLOY)
-		for j in range(3):
-			var x := side*(3.28+j*1.161)
-			for k: float in [-1,1]:
-				array_leaf(beam,Vector3(x,k*0.935,0),1.125,1.72,0.056)
-				strut(beam,Vector3(x+side*0.536,k*0.084,-0.064),Vector3(x+side*0.536,k*1.786,-0.064),0.017,STEEL)
-			strut(beam,Vector3(x-side*0.52,0.044,0.063),Vector3(x+side*0.52,-0.078,0.063),0.038,STEEL)
-		light_capsule(beam,Vector3(6.047*side,0,0),0.086,MINT)
 		var frame := pivot(barrel,Vector3(side*1.912,0,-0.55))
 		for k: float in [-1,1]:
 			strut(frame,Vector3(k*0.478,0.37,-0.036),Vector3(k*0.478,3.967,-0.036),0.053,STEEL)
@@ -69,6 +64,9 @@ func construct() -> void:
 	add_child(loader)
 	loader.build()
 	instance_fittings(self,[relay,barrel,collar,loader])
+	add_child(terminal)
+	terminal.build()
+	terminal.show_stock({})
 
 
 func stocking(deployed: float, rack: Array, moving_index: int=-1) -> void:
@@ -90,25 +88,52 @@ func stocking(deployed: float, rack: Array, moving_index: int=-1) -> void:
 	last_target = moving_index
 
 
+static func mount(kind: String) -> Transform3D:
+	if kind=="loft": return LOFT
+	return Transform3D(Basis(Vector3.UP,PI),Vector3(0,Yard.LEVEL[kind],-1.771))
+
+
+func display(t: Dictionary, change: int=0, fraction: float=0.0) -> void:
+	stocking(1.0 if t.get("depot",false) else 0.0,t.get("rack",[]))
+	terminal.show_stock(t)
+	terminal.lockers(t.get("cold",0),change,fraction)
+
+
 func present(s: Dictionary, lark: Node3D) -> void:
 	var o: Dictionary = s.ops
 	var t: Dictionary = s.expedition.get("trip",s.expedition.get("stock",{}))
 	collar.update(s)
-	if o.operation!="transfer_pallet" or not lark:
+	if (o.operation!="transfer_pallet" and not "fit" in o) or not lark:
 		loader.park()
 		if moving:
 			moving.free()
 			moving = null
-		stocking(1.0 if t.get("depot",false) else 0.0,t.get("rack",[]))
+		if o.operation=="transfer_cases":
+			var change: int = -o.collect if "collect" in o else o.cases
+			display(t,change,(s.time-o.arm_at)/Payload.CASE_TIME)
+		else:
+			display(t)
 		return
 	var bay := Cargo.transfer_bay(o.manifest,o.exchanged)
 	var order: Dictionary = o.manifest.slots[bay]
 	var fetching: bool = order.route=="fetch"
+	var hardware: bool = order.kind in Cargo.HARDWARE
 	var loft: bool = order.kind=="loft"
 	var at: int = t.rack.find(order.kind) if fetching else t.rack.size()
 	var phase := clampf((s.time-o.arm_at)/Cargo.TRANSFER,0,1)
-	var open := smoothstep(0.81,0.99,phase) if loft else 1.0
-	stocking(open,t.rack,at if fetching else -1)
+	var deployed := 0.0
+	if hardware:
+		# Hold the mass on the arm until both suits have gone inside.
+		phase = Loader.PUT
+		match o.fit.stage:
+			"lift": phase *= clampf((s.time-o.arm_at)/Yard.LIFT,0,1)
+			"deploy":
+				var progress := clampf((s.time-o.arm_at)/Yard.UNFOLD,0,1)
+				phase = lerpf(Loader.PUT,1.0,smoothstep(0,0.46,progress))
+				deployed = smoothstep(0.23,1.0,progress)
+	terminal.show_stock(t,o.get("fit",{}),phase,deployed,s.time)
+	terminal.lockers(t.cold)
+	stocking(deployed if loft else 1.0,t.rack,at if fetching else -1)
 	if moving and moving.load_kind!=order.kind:
 		moving.free()
 		moving = null
@@ -117,7 +142,7 @@ func present(s: Dictionary, lark: Node3D) -> void:
 		add_child(moving)
 		moving.build(order.kind)
 	var from_ship: Transform3D = global_transform.affine_inverse()*lark.berths[bay].global_transform
-	var to_station := LOFT if loft else barrel.transform*storage[at].transform
+	var to_station := mount(order.kind) if hardware else barrel.transform*storage[at].transform
 	moving.transform = Loader.pallet_pose(from_ship,to_station,phase,fetching,loft)
-	moving.visible = open<0.24 or not loft
+	moving.visible = deployed<0.24
 	loader.handle(moving.transform,phase)

@@ -4,6 +4,8 @@ extends RefCounted
 ## people and the detachable lander change the mass used by the integrator.
 const Assembly := preload("res://game/model/assembly.gd")
 const Cargo := Assembly.Cargo
+const Yard := preload("res://game/model/yard.gd")
+const CASE_TIME := 3.2
 const Logistics := preload("res://game/model/logistics.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Objectives := preload("res://game/model/objectives.gd")
@@ -16,7 +18,7 @@ const WING_TIME := 2.4
 const Arm := preload("res://game/model/manipulator.gd")
 const ARM_TIME := Arm.TIME
 const ACTIONS := ["power","link","open_bay","close_bay","deploy_sat","signal",
-	"unload","rescue","grapple","release_sat","transfer_pallet"]
+	"unload","rescue","grapple","release_sat","transfer_pallet","transfer_cases","commission"]
 const STATES := ["","hold","approach","ready","final","capture","locking","docked","releasing","grappled","backing"]
 
 
@@ -72,6 +74,11 @@ static func initial(d: Dictionary) -> Dictionary:
 
 
 static func normalize(o: Dictionary) -> void:
+	if "fit" in o:
+		for k: String in ["driver","holder","checker","leg","bolts"]: o.fit[k] = int(o.fit[k])
+	if "collect" in o:
+		o.collect = int(o.collect)
+		o.cases = int(o.cases)
 	if "manifest" in o:
 		o.manifest.back = int(o.manifest.back)
 		o.exchanged = int(o.exchanged)
@@ -85,6 +92,7 @@ static func passenger_mass(o: Dictionary) -> float:
 
 static func mass_change(o: Dictionary) -> float:
 	var difference := passenger_mass(o)
+	if "collect" in o: difference += o.cases*Cargo.CASE_KG
 	if o.get("fairing_at",-1.0)>=0.0:
 		difference -= Assembly.FAIRING_KG
 	if o.delivered or not o.deployed.is_empty():
@@ -104,6 +112,19 @@ static func busy(s: Dictionary) -> bool:
 	return s.ops.operation!="" or (s.ops.door_at>=0.0 and s.time-s.ops.door_at<DOOR_TIME) or (s.ops.wing_at>=0.0 and s.time-s.ops.wing_at<WING_TIME)
 
 
+static func waiting_pallet(o: Dictionary) -> bool:
+	return "manifest" in o and o.exchanged<Cargo.transfers(o.manifest).size()
+
+
+static func waiting_cases(o: Dictionary) -> bool:
+	if "collect" in o: return o.cases==0
+	return o.get("manifest",{}).get("cache",false) and o.lander_gone and o.cases>0
+
+
+static func waiting(o: Dictionary) -> bool:
+	return waiting_pallet(o) or waiting_cases(o)
+
+
 static func satellite(s: Dictionary) -> Dictionary:
 	var sat: Dictionary = s.ops.deployed
 	return Orbit.after(sat,s.time-sat.time) if not sat.is_empty() else {}
@@ -114,10 +135,27 @@ static func command(s: Dictionary, events: Array, op: String) -> String:
 	if busy(s):
 		return "Wait for the mechanism to finish moving."
 	match op:
+		"commission":
+			if not Yard.docked(o) or not o.get("fit",{}).get("verified",false):
+				return "Fit the unit, torque both bolts and test the connection on EVA."
+			o.fit.stage = "deploy"
+			o.operation = "transfer_pallet"
+			o.arm_at = s.time
+		"transfer_cases":
+			if not Yard.docked(o) or not waiting_cases(o): return "Dock at Waystation with a scheduled sample transfer."
+			var stock: Dictionary = s.expedition.get("trip",s.expedition.get("stock",{}))
+			if not stock.get("pier",false): return "Commission the ferry pier first."
+			if ("collect" in o and stock.cold<o.collect) or ("manifest" in o and stock.cold+o.cases>Cargo.COLD):
+				return "Check the cold locker inventory."
+			o.operation = "transfer_cases"
+			o.arm_at = s.time
 		"transfer_pallet":
 			if o.state!="docked" or o.target!="waystation" or "manifest" not in o:
 				return "Dock with Waystation before transferring a pallet."
 			if o.exchanged>=Cargo.transfers(o.manifest).size(): return "All scheduled transfers are complete."
+			if "fit" in o: return "Finish the spacewalk and commission the module first."
+			var line: Dictionary = Cargo.transfers(o.manifest)[o.exchanged]
+			if line.kind in Cargo.HARDWARE: o.fit = Yard.initial(line.kind)
 			o.operation = "transfer_pallet"
 			o.arm_at = s.time
 		"power":
@@ -211,10 +249,33 @@ static func command(s: Dictionary, events: Array, op: String) -> String:
 
 static func update(s: Dictionary, events: Array) -> void:
 	var o: Dictionary = s.ops
+	if o.operation=="transfer_cases":
+		if s.time-o.arm_at<CASE_TIME: return
+		if "collect" in o:
+			s.expedition.stock.cold -= o.collect
+			o.cases = o.collect
+			Objectives.record(events,s,"collect_cold","%.0f kg of samples aboard" % (Cargo.CASE_KG*o.cases))
+		else:
+			s.expedition.trip.cold += o.cases
+			s.expedition.trip.cached = true
+			Objectives.record(events,s,"cache_cold","%.0f kg refrigerated at Waystation" % (Cargo.CASE_KG*o.cases))
+			o.cases = 0
+		o.operation = ""
+		return
 	if o.operation=="transfer_pallet":
-		if s.time-o.arm_at>=Cargo.TRANSFER:
-			Logistics.exchange(s,events)
-			o.operation = ""
+		if "fit" in o:
+			if o.fit.stage=="lift":
+				if s.time-o.arm_at>=Yard.LIFT:
+					o.fit.stage = "work"
+					o.operation = ""
+					Objectives.record(events,s,"braced","Boom holding the pallet · clear for EVA")
+				return
+			if s.time-o.arm_at<Yard.UNFOLD: return
+			Objectives.record(events,s,o.fit.kind+"_fit",Cargo.NAMES[o.fit.kind]+" tested and deployed")
+			o.erase("fit")
+		elif s.time-o.arm_at<Cargo.TRANSFER: return
+		Logistics.exchange(s,events)
+		o.operation = ""
 		return
 	if o.operation=="" or s.time-o.arm_at<ARM_TIME:
 		return
@@ -255,11 +316,14 @@ static func valid(o: Variant, time: float, d: Dictionary) -> bool:
 		return false
 	if ("manifest" in o)!=("manifest" in fitted): return false
 	if "manifest" in o:
-		if not Cargo.valid(o.manifest) or o.manifest.slots!=fitted.manifest.slots or o.manifest.back!=fitted.manifest.back or o.manifest.top_up!=fitted.manifest.top_up: return false
+		if "collect" in o or not Cargo.valid(o.manifest) or o.manifest.slots!=fitted.manifest.slots or o.manifest.back!=fitted.manifest.back or o.manifest.top_up!=fitted.manifest.top_up: return false
+		if o.manifest.get("cache",false)!=fitted.manifest.get("cache",false): return false
 		if not Assembly.whole(o.get("exchanged"),0,Cargo.transfers(o.manifest).size()): return false
 		if not Assembly.whole(o.get("cases"),0,o.manifest.back) or (o.cases and not o.get("lander_gone")): return false
+	elif "collect" in o:
+		if "exchanged" in o or "lander" in d or not Assembly.whole(o.collect,1,2) or (o.get("cases")!=0 and o.get("cases")!=o.collect): return false
 	elif "exchanged" in o or "cases" in o or o.get("target")=="waystation": return false
-	if o.get("state") not in STATES or o.get("target") not in ["","harbor","kite","waystation"] or o.get("operation") not in ["","unload","grapple","release_sat","transfer_pallet"]:
+	if o.get("state") not in STATES or o.get("target") not in ["","harbor","kite","waystation"] or o.get("operation") not in ["","unload","grapple","release_sat","transfer_pallet","transfer_cases"]:
 		return false
 	for key: String in ["power","link","open","signal","delivered","lander_gone"]:
 		if not o.get(key) is bool:
@@ -277,8 +341,12 @@ static func valid(o: Variant, time: float, d: Dictionary) -> bool:
 		return false
 	if o.state=="grappled" and o.target!="kite":
 		return false
-	if o.operation=="transfer_pallet":
-		if o.target!="waystation" or o.state!="docked" or o.arm_at<0 or o.exchanged>=Cargo.transfers(o.manifest).size(): return false
+	if "fit" in o and (o.arm_at<0 or not Yard.valid(o,time)): return false
+	if o.operation=="transfer_cases":
+		if not Yard.docked(o) or o.arm_at<0 or not waiting_cases(o): return false
+	elif o.operation=="transfer_pallet":
+		if not Yard.docked(o) or o.arm_at<0 or not waiting_pallet(o): return false
+		if (Cargo.transfers(o.manifest)[int(o.exchanged)].kind in Cargo.HARDWARE)!=("fit" in o): return false
 	elif o.operation!="" and (o.arm_at<0.0 or "arm" not in o.kits):
 		return false
 	if o.operation=="unload" and (o.state!="docked" or not o.open or o.delivered or o.cargo not in ["food","medical"]):

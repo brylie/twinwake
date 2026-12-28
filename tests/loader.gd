@@ -85,6 +85,8 @@ func _initialize() -> void:
 	for rack: Node3D in craft.berths:
 		var from := Transform3D(Basis.IDENTITY,Vector3.DOWN*Size.PORT)*rack.transform
 		path(station.loader,from,Station.LOFT,true)
+		for kind: String in ["truss","pier"]:
+			path(station.loader,from,Station.mount(kind),false)
 		for slot: Node3D in station.storage:
 			path(station.loader,from,station.barrel.transform*slot.transform,false)
 	craft.free()

@@ -8,7 +8,7 @@ send intentions through `Session.command`. Only the host advances `Flight`.
 A client renders a snapshot, controls its own camera, and has no separate
 physics simulation to reconcile.
 
-`Link` uses protocol 7 on TCP 42821 for one guest on a trusted LAN. `Channel`
+`Link` uses protocol 8 on TCP 42821 for one guest on a trusted LAN. `Channel`
 frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
 partial reads and writes and times out silent peers after eight seconds.
 Idle seats send a heartbeat every second of wall time. Each poll checks
@@ -30,7 +30,7 @@ clear votes and reset the clock to 1×. Rejoining gets a complete snapshot.
 
 ## Program and seats
 
-`Program.FLIGHTS` defines 26 milestones, each with prerequisites,
+`Program.FLIGHTS` defines named milestones, each with prerequisites,
 equipment, steps, a science question in `MissionPanel` and a reward.
 `Session` selects a blueprint and keeps the previous free-flight design
 while the group is in the program. It checks unlocks on edit and preflight.
@@ -39,7 +39,10 @@ operations. `Program.remaining` checks this attempt's events and recovery.
 After splashdown, `Session.award` binds any completed milestones to that
 flight. A later electrolysis run can complete the propellant reserve,
 using the qualifying sample return as its source flight.
-The map, checklists and predictions are local presentations of that model.
+The four map pages, checklists and predictions are local presentations
+of that model. A mission's string key identifies it across pages, saves and
+network messages. The `needs` edges determine eligibility. Directional
+navigation searches the visible map by position.
 Answers have no effect on access to later assignments.
 
 Ardin Space Centre is the 3D entry point for the program. Mission Control,
@@ -76,7 +79,7 @@ The camera scale is independent of part length.
 
 ## Rocket and flight model
 
-`Assembly` format 5 stores a revision, increasing part IDs, the next ID, up
+`Assembly` format 6 stores a revision, increasing part IDs, the next ID, up
 to twelve carrier parts, equipment, finishes, cargo and explicit connections.
 The optional `lander` owns its own ID, payload and freight plan. Its bottom
 socket connects to the top of the nose adapter. The cargo bay mounts on
@@ -116,6 +119,8 @@ boosters when present.
 | Resupply | Mixed, water, food or cells | 108, 142, 92 or 133 |
 | Lark XL | Second freight rack and tank | 142 plus 280 propellant |
 | Waystation habitat | Expansion hull, rack and guides | 298 |
+| Power truss | Hinged solar wings and electrical bus | 188 |
+| Ferry pier | Coolant pump, four cold lockers and radiators | 236 |
 | Field laboratory | Pressure hull and bench | 252 and 184 |
 | Surface propellant | One canister | 36 plus 120 propellant |
 | Sample return | One or two sealed cases | 32 each |
@@ -269,15 +274,51 @@ velocity match. A residual over 1 m or 0.12 m/s prevents local capture.
 Both ports use the same two-axis docking controls. During proximity
 operations the offsets and velocities are expressed in the moving
 station's radial, along-track and normal frame. Waystation meets the
-forward port of the attached Lark stage. A station arm with two rigid
+forward port of Lark when attached and the orbiter collar otherwise. A station arm with two rigid
 2.56 m links removes each pallet along its rack normal. It clears the
 folded legs before turning, then sets the pallet into storage. Pickups
-reverse the path. Each operation takes 6.4 s, including gripping and
+reverse the path. A storage operation takes 6.4 s, including gripping and
 retraction. Undocking waits for every scheduled transfer. The
 rack is limited to four berths and the first habitat stays on the relay.
 A serviceable track has periapsis at least 5 km, apoapsis at most 25 km,
-eccentricity at most 0.03 and inclination at most 0.12 radians. Mission
-16 can replace an older relay outside this range.
+eccentricity at most 0.03 and inclination at most 0.12 radians. Fly
+**Waystation core** again to replace an older relay outside this range.
+
+### Orbital construction
+
+`Yard` runs in the hard-docked frame. The arm lifts one orbital module,
+then holds it clear of the ship. Only the transfer at the head of the
+manifest can enter this state. Transfer, deployment, EVA and departure
+interlocks prevent a second lift or a collision with moving hardware.
+`Spacewalk` uses the hull, array, pier and work-frame clearances for suit
+motion. The same geometry guides the safety lines and loose components.
+
+Each suit can translate and rotate independently. A held unit contributes
+14, 22 or 32 kg to the acceleration calculation. The transfer kit already
+includes that mass. The release velocity at the handle is
+`v + R(ω × r)`, where R rotates from pack axes to station axes and r
+is the local grip offset. A loose unit integrates its velocity and spin.
+Capture blends the two linear velocities by mass. The equipment line
+reels it back via a clear lane on command, on loss of the carrying peer
+or beyond 6 m from the rack.
+
+The approach aid stops 0.52 m from the socket. Roll alignment uses the
+same torque-limited pack controller as ordinary flight. A calibrated
+pulse adds 0.18 m/s. Seating checks a 0.15 m capture radius, speed under
+0.24 m/s, attitude error under 0.24 rad and angular speed under 0.17 rad/s.
+The other suit can start the upper bolt immediately. The lower bolt
+waits for the seat. The driver ramps at 16 N·m/s, with a ±4 N·m release
+band. Both bolts and 1.8 s of steady test contact allow deployment after
+boarding. A crew change releases the tool. A lone suit follows the open
+tasks. The EVA lab uses this same path in a temporary docked flight.
+
+`Logistics.exchange` updates the flight copy after deployment. A
+surface shipment with `cache` set requires cold storage and a second
+rendezvous after reunion with the orbiter. A courier has no lander or
+pallet manifest. Its scheduled pickup comes from the launch inventory.
+A case occupies one of four cold lockers until a successful pickup flight
+returns. `Outpost.complete` checks the program revision and case counts
+before a single recovery can update the persistent ledger.
 
 ## Lunar excursion
 
@@ -413,7 +454,8 @@ pallet kind and one route. `direct` stays aboard until landing, `store`
 leaves at the dock and `fetch` starts empty. Checks cover every intermediate
 load, including the instant between transfers. `Payload.mass_change` accounts for each orbital
 exchange, removes Lark on separation and adds sealed cases on reunion.
-The return capsule keeps that case mass through entry. Only the pallet
+Cases on the orbiter contribute to capsule mass through entry unless
+the crew transfers them to the pier first. Only the pallet
 on Trail leaves Lark's mass budget during a surface traverse.
 
 `FreightPlan` belongs to a seat. The host checks both the rocket revision
@@ -556,7 +598,7 @@ It reads no microphone, system audio or unrelated application data.
 `user://lunar-start/` root. The host chooses the root before reading any
 slot. Both seats can see the chapter flag. Only the host picks a folder.
 Without a program file, this chapter reads `game/lunar-start.json`, the
-checkpoint from `SurveyPilot` after recovering Waystation on flight 16.
+checkpoint from `SurveyPilot` after First tracks and Waystation core.
 The normal program validator runs on both bundled and local files. A
 damaged local chapter stops hosting and leaves the original bytes intact.
 The first saved change creates a normal program in the chapter folder.
@@ -570,7 +612,7 @@ and event history. Only clear 1× coasts qualify. The lunar and splashdown
 records are automatic. Restores start at 1× with the host piloting and no
 locks, votes, observation stops or suits outside. Version 1 upgrades add
 equipment and recompute burn duration for changed dry mass. Unsafe old plans
-are cleared with an event asking for a new plan. Format 7 imports versions
+are cleared with an event asking for a new plan. Format 8 imports versions
 1 and 2 as free flight with default program, work and payload state. It
 updates the collar clearance of version 3 landers. A rescue with two
 passengers already aboard keeps its earlier 160 kg allowance through
@@ -582,14 +624,18 @@ keeps its existing surface work and single-pallet state. Flight format
 the original design graph and equipment list before remapping a legacy
 lander from its tank mount to the nose. Existing saves start with the
 fairing already released, preserving mass, fuel, trajectory and burn
-times. The current format also saves the departed lander's orbit.
+times. Version 7 saves keep the separate lander stage and departure
+trajectory. Version 8 adds station inventories and the optional cold
+transfer. Older flight records get empty lockers and no new hardware.
 
 New saves retain the assignment, repair progress, expedition, lander
 epoch and rendezvous when present. `ardin.json` and `program.json`
-are separate host files. Program format 4 imports version 1 records
+are separate host files. Program format 5 imports version 1 records
 with a fresh outpost and version 2 with the prior site, buildings,
-harvests and stores. Version 3 keeps the custom layout and science. All
-earlier programs start with empty freight inventories. Rewinding a flight preserves coverage, qualifications
+harvests and stores. Version 3 keeps the custom layout and science.
+These versions start with empty freight inventories. Version 4 keeps
+its existing habitat, pallets and sample ledger. It starts without the
+truss, pier, cold storage or ferry credits. Rewinding a flight preserves coverage, qualifications
 and committed deliveries. Invalid charts or ledgers are left on disk and
 the affected progress stays in memory with a warning.
 

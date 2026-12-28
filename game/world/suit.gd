@@ -9,6 +9,7 @@ const Pressure := preload("res://game/world/pressure_suit.gd")
 const Glove := preload("res://game/world/glove_mesh.gd")
 const Grip := preload("res://game/world/glove.gdshader")
 const Tool := preload("res://game/world/service_station.gd")
+const Frame := preload("res://game/world/service_frame.gd")
 const EYE := Vector3(0,-0.094,-0.465)
 const FABRIC := Color("dddcd4")
 const FOLD := Color("b4b5ac")
@@ -24,6 +25,7 @@ const PROBE_SIZE := 192
 var stripe: Color
 var side: float
 var helmet: Node3D
+var headlight: SpotLight3D
 var readout: Label3D
 var visor: MeshInstance3D
 var visor_material := ShaderMaterial.new()
@@ -46,6 +48,7 @@ var cloth: MeshInstance3D
 var gear: Tool
 var engaging := 0.0
 var carrying := 0.0
+var lifting := 0.0
 var socket := Transform3D.IDENTITY
 
 
@@ -248,6 +251,23 @@ func glove(hand: Node3D, d: float) -> void:
 	shells.append(shell)
 
 
+func work_light(energy: float) -> void:
+	# A single soft beam from the two visor lamps. Exclude the suit
+	# itself so the visor rim and backpack cannot cast onto the task.
+	if not headlight and energy>0:
+		headlight = SpotLight3D.new()
+		helmet.add_child(headlight)
+		headlight.position = Vector3(0,0.134,0.237)
+		headlight.rotation = Vector3(-0.19,PI,0)
+		headlight.light_cull_mask = 7 & ~layer
+		headlight.light_color = Color("e2f1ff")
+		headlight.spot_range = 4.5
+		headlight.spot_attenuation = 0.62
+		headlight.spot_angle = 43.0
+		headlight.spot_angle_attenuation = 0.83
+	if headlight: headlight.light_energy = energy
+
+
 func flex_hand(i: int, working: bool, bump: float, dt: float, snap: bool) -> void:
 	var shell := shells[i]
 	var factor := 1.0 if snap else 1.0-exp(-dt*13.0)
@@ -300,9 +320,12 @@ func pose(suit: Dictionary, body_height: float, seconds: float, point: Vector3,
 	var facing := side if suit.get("station","meet")=="meet" else (-1.0 if suit.station=="desk" else 1.0)
 	var drift := sin(seconds*1.14+facing)
 	var desk: bool = suit.get("station","meet")=="desk"
-	var tech: bool = suit.get("station","meet")=="site" and not w.is_empty()
+	var bolt: bool = suit.get("station","")=="bolt"
+	var probe: bool = w.get("kind")=="probe"
+	var tech: bool = (suit.get("station","meet")=="site" or bolt or probe) and not w.is_empty()
 	var rear: bool = tech and w.kind=="kite"
 	var station := Basis(Vector3.UP,PI if rear else 0.0)
+	if probe: station = Basis(w.socket)
 	if tech and (not gear or gear.kind!=w.kind):
 		if gear: gear.free()
 		gear = Tool.new()
@@ -319,7 +342,11 @@ func pose(suit: Dictionary, body_height: float, seconds: float, point: Vector3,
 	# assigned control stick several metres away.
 	if fitted:
 		socket = Transform3D(station,point)
-		if not rear: socket.basis *= Basis(Vector3.BACK,Work.crank(w))
+		if not rear and not bolt and not probe: socket.basis *= Basis(Vector3.BACK,Work.crank(w))
+	if bolt and gear: gear.spindle.rotation.z = -TAU*2.0*w.turns
+	if gear: gear.visible = tech or carrying>0.0
+	var lifting_now: bool = suit.get("load_kg",0.0)>0
+	lifting = float(lifting_now) if first else move_toward(lifting,float(lifting_now),dt*4.9)
 	if first:
 		engaging = 1.0 if fitted else 0.0
 		carrying = 1.0 if equipped else 0.0
@@ -339,7 +366,7 @@ func pose(suit: Dictionary, body_height: float, seconds: float, point: Vector3,
 	var stance := 1.0-smoothstep(1.17,2.1,celebration) if paired else 0.0
 	var orient := Basis(Walk.attitude(suit))
 	var lean := Vector3(-0.109-v.z*0.07,-facing*0.82*stance,facing*0.063+0.034*drift-v.x*0.074)
-	var target := orient*Basis.from_euler(lean)
+	var target := orient if lifting_now else orient*Basis.from_euler(lean)
 	basis = target if first else basis.slerp(target,1.0-exp(-dt*15.0)).orthonormalized()
 	var amount := smoothstep(0,1,engaging)
 	# First reach down to the keeper. From pickup until release the
@@ -363,7 +390,16 @@ func pose(suit: Dictionary, body_height: float, seconds: float, point: Vector3,
 		var holding := i==0 and carrying>0.0
 		var at_stick := i==1 and desk and reach
 		var pole := Vector3(0,-1,0.46)
-		if holding or at_stick:
+		if lifting>0.0:
+			# One transform drives both handles and the carried part. Keep
+			# the elbows outside the chest unit at every RCS attitude.
+			var touch := Frame.Yard.HOLD+Vector3(d*Frame.HANDLE_X,0,-Frame.HANDLE_Z)
+			var lift := grasp(i,touch,Vector3.UP*d,Vector3(d*0.5,-1.0,0.1))
+			var amount_held := smoothstep(0,1,lifting)
+			up = up.slerp(lift[0],amount_held)
+			fore = fore.slerp(lift[1],amount_held)
+			hand = hand.slerp(lift[2],amount_held)
+		elif holding or at_stick:
 			# Keep the instrument outside the chest console through the
 			# whole motion. The shoulder starts on its anatomical socket.
 			var touch := point
@@ -399,8 +435,8 @@ func pose(suit: Dictionary, body_height: float, seconds: float, point: Vector3,
 			up = up.slerp(upper_aim,weight)
 			fore = fore.slerp(upper_aim.inverse()*fore_aim,weight)
 			hand = hand.slerp(fore_aim.inverse()*basis.inverse()*palm,weight)
-		var quick := 1.0 if first or (not inside and bump >= 0.98) or holding else blend
-		flex_hand(i, at_stick or (holding and carrying>0.21), bump if not inside else 0.0, dt, first or (quick == 1.0 and not holding))
+		var quick := 1.0 if first or (not inside and bump >= 0.98) or holding or lifting>0 else blend
+		flex_hand(i, lifting>0.45 or at_stick or (holding and carrying>0.21), bump if not inside else 0.0, dt, first or (quick == 1.0 and not holding and lifting==0))
 		arms[i].basis = arms[i].basis.slerp(up,quick).orthonormalized()
 		elbows[i].basis = elbows[i].basis.slerp(fore,quick).orthonormalized()
 		gloves[i].basis = gloves[i].basis.slerp(hand,quick).orthonormalized()
@@ -419,7 +455,8 @@ func pose(suit: Dictionary, body_height: float, seconds: float, point: Vector3,
 			# Keep following the old joint when solo guidance switches to
 			# the other station halfway through lifting the socket clear.
 			focus = grip_at.lerp(basis.transposed()*(socket.origin-position),0.64*amount)
-	if (suit.ready and (desk or tech)) or engaging>0.0:
+	if (suit.ready and (desk or tech or suit.get("station")=="rig")) or engaging>0.0 or lifting>0:
+		if lifting>0: focus = Frame.Yard.HOLD
 		# +Z is the centre of the visor. Follow the actual work, with
 		# limited travel at the collar and time to turn between targets.
 		var ray := focus-helmet.position

@@ -4,7 +4,8 @@ extends "res://game/world/hardware.gd"
 ## Trail travels in two cassettes with wheels nested in opposing pairs.
 const MARK := {"scout":"TRAIL","grid":"POWER / ICE","habitat":"HAB  01","garden":"GROW LAB",
 	"mixed":"SUPPLY","food":"RATIONS","water":"WATER","cells":"BATTERY",
-	"shell":"LAB   /   01","bench":"SCI   /   02","loft":"WAY   /   02","fuel":"PROP  120"}
+	"shell":"LAB   /   01","bench":"SCI   /   02","loft":"WAY  /  HAB","fuel":"PROP  120",
+	"truss":"SUN  /  BUS","pier":"FERRY  /  COLD"}
 var load_kind := ""
 
 
@@ -18,7 +19,7 @@ func build(kind: String) -> void:
 		return
 	var color: Color = {"grid":HONEY,"habitat":OXIDE,"garden":Color("348578"),
 		"shell":Color("376681"),"bench":Color("286b67"),"loft":Color("92573f"),
-		"water":Color("39758c"),"cells":BRASS,"food":Color("b2643f")}.get(kind,STEEL)
+		"water":Color("39758c"),"cells":BRASS,"food":Color("b2643f"),"truss":Color("346283"),"pier":Color("357779")}.get(kind,STEEL)
 	var frame := Size.PALLET
 	plate(self,Vector3.ZERO,frame-Vector3(0.055,0.071,0.077),CERAMIC,0.052)
 	for d: float in [-1,1]:
@@ -36,7 +37,17 @@ func build(kind: String) -> void:
 		block(self,Vector3(x,0,0),Vector3(0.059,0.674,0.778),CARBON)
 		plate(face,Vector3(x,-0.04,0.029),Vector3(0.095,0.14,0.014),BRASS)
 		strut(self,Vector3(d*0.716,0,-0.177),Vector3(d*0.716,0,0.177),0.014,INCONEL)
-	if kind in ["shell","loft","bench"]:
+	if kind in ["truss","pier"]:
+		for i in range(3):
+			var top := 0.319+0.011*i
+			if kind=="truss":
+				var leaf := pivot(self,Vector3(0,top,0))
+				leaf.rotation.x = PI/2
+				array_leaf(leaf,Vector3.ZERO,0.824,0.512,0.01)
+			else: block(self,Vector3(0,top,0),Vector3(0.818,0.009,0.451),SILVER)
+		for d in [-1,1]:
+			strut(self,Vector3(d*0.367,0.344,-0.312),Vector3(d*0.367,0.344,0.312),0.01,BRASS)
+	elif kind in ["shell","loft","bench"]:
 		var cover := plate(self,Vector3(0,0.323,0),Vector3(0.885,0.029,0.617),BRASS,0.017)
 		if kind!="bench":
 			insulate(cover)

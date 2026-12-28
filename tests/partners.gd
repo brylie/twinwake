@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 extends "res://tests/views.gd"
-## Play 01–04 from an empty ledger through real clicks, with the guest
-## taking over as pilot for 03–04. Keep native controls and TCP in the loop.
+## Play through Close the orbit from an empty ledger through real clicks, with the guest
+## taking over as pilot after Edge of space. Keep native controls and TCP in the loop.
 var second := Link.new()
 var pilot := 1
 var engineer := 2
