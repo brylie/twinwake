@@ -5,7 +5,8 @@ extends "res://game/world/subdivision.gd"
 ## is subdivided before binding, so the silhouette bends through every pose.
 const CLOTH := preload("res://game/world/pressure_fabric.gdshader")
 const ARM := 0.331
-const LEG := 0.402
+const Size := preload("res://game/model/dimensions.gd")
+const LEG := Size.THIGH
 const BONES := 17
 const TORSO := [
 	# Height, half-width, depth, offset along Z.
@@ -39,7 +40,7 @@ static var cached: ArrayMesh
 
 static func bind_frame(arm: bool, d: float) -> Transform3D:
 	var spread := 0.68 if arm else 0.11
-	var origin := Vector3(0.232*d,0.294,0) if arm else Vector3(0.109*d,-0.173,-0.012)
+	var origin := Vector3(Size.SHOULDER*d,0.294,0) if arm else Vector3(0.109*d,Size.HIP,-0.012)
 	return Transform3D(Basis(Vector3.BACK,d*spread),origin)
 
 

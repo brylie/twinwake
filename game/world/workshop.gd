@@ -3,6 +3,7 @@ extends Node3D
 ## A render-only procedural stack. Each part's origin is its upper socket.
 ## Local +Y points to the nose. All dimensions in this model are metres.
 const Assembly := preload("res://game/model/assembly.gd")
+const Size := Assembly.Size
 const WHITE := Color("e1e2db")
 const SILVER := Color("adb5bd")
 const STEEL := Color("566374")

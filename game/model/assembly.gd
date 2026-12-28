@@ -3,6 +3,7 @@ extends RefCounted
 ## A central stack plus keyed mounts. The symmetric booster pair shares one
 ## reservation, one set of tank parameters and one separation command.
 
+const Size := preload("res://game/model/dimensions.gd")
 const FORMAT := 3
 const KINDS := ["nose", "command", "tank", "engine", "decoupler"]
 const STANDARD := ["radial", "chute", "shield", "gravity", "light", "mapper"]
@@ -24,7 +25,9 @@ const NAMES := {
 }
 const FIXED := {
 	# length (m), diameter (m), dry mass (kg)
-	"nose": [1.35, 1.55, 60.0], "command": [1.65, 1.6, 400.0],
+	"nose": [Size.NOSE, Size.NOSE_RADIUS*2.0, 60.0],
+	# Both flight seats travel even in solo play. The second seat is ballasted.
+	"command": [Size.POD, Size.POD_RADIUS*2.0, 188.0+2.0*(Size.CREW_KG+Size.SUIT_KG)],
 	"engine": [1.15, 1.65, 200.0], "decoupler": [0.35, 1.8, 65.0]
 }
 const KIT_MASS := {"chute": 44.0, "shield": 72.0, "gravity": 12.0, "light": 9.0, "mapper": 18.0,
@@ -47,8 +50,9 @@ static func starter(boosters: bool = true, first_id: int = 1) -> Dictionary:
 	var design := empty(first_id)
 	for kind: String in ["nose", "command", "tank", "engine", "decoupler", "tank", "engine"]:
 		insert(design, design.parts.size(), kind)
+	design.parts[2].diameter = 2.2
 	design.parts[5].length = 3.8
-	design.parts[5].diameter = 2.0
+	design.parts[5].diameter = 2.4
 	for kind: String in STANDARD:
 		if kind != "radial" or boosters:
 			attach(design, kind)

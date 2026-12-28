@@ -2,6 +2,8 @@
 extends "res://game/ui/surface.gd"
 
 const Studio := preload("res://game/world/studio.gd")
+const Section := preload("res://game/world/crew_fit.gd")
+var section: Section
 const Program := preload("res://game/model/program.gd")
 const MissionMap := preload("res://game/ui/program_map.gd")
 const BAY := Rect2(286, 104, 604, 624)
@@ -35,6 +37,7 @@ func _ready() -> void:
 
 
 func open_program(next: bool = false) -> void:
+	close_section()
 	browsing = true
 	dragging = false
 	focus_id = ""
@@ -42,6 +45,7 @@ func open_program(next: bool = false) -> void:
 
 
 func prepare_hangar() -> void:
+	close_section()
 	choice = ""
 	current = link.state.assignment
 	modules = false
@@ -57,6 +61,10 @@ func prepare_hangar() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if section:
+		if event is InputEventMouse and Section.DISPLAY.has_point(event.position): section.handle(event)
+		super(event)
+		return
 	if browsing:
 		super(event)
 		return
@@ -90,6 +98,9 @@ func _draw() -> void:
 		browsing = false
 	if browsing:
 		lessons.draw(self)
+		return
+	if section:
+		section.draw_section(self)
 		return
 	if clock - confirm_at > 4.0:
 		confirm = ""
@@ -200,7 +211,7 @@ func blueprint(design: Dictionary, shape: Dictionary) -> void:
 	box(Rect2(287, 105, 602, 44), Color("081222db"), 2)
 	label(303, 134, "R%03d" % design.revision, 14, SKY, true)
 	button("fit", Rect2(371, 111, 84, 32), "Fit   F", FIELD, true, 14)
-	label(711, 135, "%d / 12 CORE" % design.parts.size(), 14, MUTED, true, 158, HORIZONTAL_ALIGNMENT_RIGHT)
+	button("section:open",Rect2(715,111,155,32),"Crew fit    U",FIELD,true,15)
 	if link.seat == 1:
 		button("empty", Rect2(469, 111, 107, 32), "Confirm?" if confirm == "empty" else "Empty bay", FIELD, true, 14)
 		button("starter", Rect2(586, 111, 107, 32), "Confirm?" if confirm == "starter" else ("Starter" if current=="" else "Reset kit"), FIELD, true, 14)
@@ -353,9 +364,32 @@ func stepper(y: int, title: String, field: String, low: float, high: float) -> v
 	button("plus:" + field, Rect2(1192, y, 40, 40), "+", FIELD, selected[field] < high, 21)
 
 
+func close_section() -> void:
+	if section:
+		section.queue_free()
+		section = null
+		scene.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		focus_id = ""
+
+
 func press(id: String) -> void:
 	var param := id.get_slice(":", 1)
 	match id.get_slice(":", 0):
+		"section":
+			if not section:
+				section = Section.new()
+				add_child(section)
+				section.start()
+				scene.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			if param=="open":
+				param = "cabin" if not Assembly.kit(link.state.design,"cabin").is_empty() else "command"
+			section.show_cabin(param)
+		"fit_close":
+			close_section()
+		"fit_top":
+			section.yaw = 0.0
+			section.elevation = 1.535 if section.elevation<1.32 else 0.19
+			section.orbit_camera()
 		"program":
 			open_program()
 		"hangar_view":
@@ -423,6 +457,10 @@ func press(id: String) -> void:
 func key(code: Key, echo: bool) -> void:
 	if echo:
 		return
+	if section:
+		if code in [KEY_ESCAPE,KEY_U]: close_section()
+		elif code==KEY_T: press("fit_top")
+		return
 	if browsing:
 		if code in [KEY_P,KEY_ESCAPE]:
 			browsing = false
@@ -432,6 +470,9 @@ func key(code: Key, echo: bool) -> void:
 		return
 	if code==KEY_P:
 		open_program()
+		return
+	if code==KEY_U:
+		press("section:open")
 		return
 	if code == KEY_F:
 		scene.fit_bay()

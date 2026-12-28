@@ -31,24 +31,25 @@ func setup(craft: Node3D) -> void:
 		section.append_array([1.03 + 1.43 * along * (1.29 - 0.29 * along), -0.66 + 8.19 * along])
 	section.append_array([0.96,-0.819, 0.844,-0.936, 0.645,-1.013, 0.37,-1.054, 0,-1.076])
 	plasma = turn(craft,section,ORANGE,0,128)
+	plasma.scale = Vector3(Size.SHIELD/0.863,Size.POD/1.65,Size.SHIELD/0.863)
 	sheath.shader = Plasma
 	sheath.set_shader_parameter("vapor",FinishNoise.volume())
 	sheath.render_priority = 1
 	plasma.material_override = sheath
 	plasma.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	craft.add_child(glow_light)
-	glow_light.position = Vector3(0,-1.16,0)
+	glow_light.position = Vector3(0,-Size.POD*0.5-0.31,0)
 	glow_light.light_color = Color("ff6322")
 	glow_light.omni_range = 3.1
 	craft.add_child(streaks)
-	streaks.position.y = -0.834
+	streaks.position.y = -Size.POD*0.5+0.104
 	streaks.setup(true)
 	erosion(craft)
 	add_child(sea)
 	var tube := TorusMesh.new()
-	tube.outer_radius = 1.24
-	tube.inner_radius = 0.78
-	collar = place(craft, tube, Vector3(0,-0.48,0), HONEY)
+	tube.outer_radius = Size.POD_RADIUS+0.51
+	tube.inner_radius = Size.POD_RADIUS-0.025
+	collar = place(craft, tube, Vector3(0,-0.71,0), HONEY)
 	var canopy := make_canopy()
 	for i in range(4):
 		var n := MeshInstance3D.new()
@@ -90,6 +91,7 @@ func erosion(craft: Node3D) -> void:
 	var material_fx := ShaderMaterial.new()
 	material_fx.shader = preload("res://game/world/jet_motion.gdshader")
 	material_fx.set_shader_parameter("fragments",true)
+	material_fx.set_shader_parameter("lip",Size.SHIELD)
 	var piece := SphereMesh.new()
 	piece.radial_segments = 6
 	piece.rings = 3
@@ -101,7 +103,7 @@ func erosion(craft: Node3D) -> void:
 	piece.material = hot
 	fragments.emitting = false
 	fragments.local_coords = true
-	fragments.position.y = -0.82
+	fragments.position.y = -Size.POD*0.5+0.104
 	fragments.lifetime = 0.63
 	fragments.amount = 190
 	fragments.process_material = material_fx
@@ -144,7 +146,7 @@ func update(craft: Node3D, s: Dictionary, alt: float, sun: Vector3, time: float)
 	if s.recovery.phase == "splash" and splash_at < 0:
 		splash_at = time
 	var contact := time - splash_at if splash_at >= 0 else -1.0
-	sea.position.y = -0.62 - alt
+	sea.position.y = -0.906 - alt
 	sea.update_sea(alt, sun, time, contact)
 	spray.visible = contact >= 0.0 and contact < 3.0
 	mist.visible = spray.visible
@@ -198,7 +200,7 @@ func update(craft: Node3D, s: Dictionary, alt: float, sun: Vector3, time: float)
 		for j in range(24):
 			var angle := TAU * j / 24.0
 			var edge := Vector3(cos(angle) * 0.95, 0.122, sin(angle) * 0.95)
-			var hook := Vector3(cos(angle)*0.43,1.0,sin(angle)*0.43)
+			var hook := Vector3(cos(angle)*0.48,Size.POD*0.5+0.21,sin(angle)*0.48)
 			shrouds.surface_add_vertex(craft.position + craft.basis * hook)
 			shrouds.surface_add_vertex(canopy.transform * edge)
 	shrouds.surface_end()
@@ -212,7 +214,7 @@ func burst(t: float) -> void:
 		var clock := maxf(0,t-fposmod(i*0.431,0.31))
 		var outward := 1.87+1.57*sin(i*8.731)
 		var up := 3.04+2.01*cos(i*7.24)
-		var radius := 0.81+outward*clock
+		var radius := Size.POD_RADIUS+outward*clock
 		var h := up*clock-2.0*clock*clock
 		var point := Vector3(cos(a)*radius,h-0.64,sin(a)*radius)
 		var size_m := maxf(0.0001,smoothstep(0.01,0.22,h)*(0.76+0.61*cos(a*3.47)))

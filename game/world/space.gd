@@ -280,7 +280,7 @@ func update_walk(state: Dictionary, seconds: float, dt: float) -> void:
 		var wing := INF
 		if state.vessel.ops.power and craft.equipment:
 			wing = craft.equipment.wings[0].position.y
-		line.tether(reel,end,model.transform,dt,state.hull_radius,craft.height*0.5,wing,maxf(Spacewalk.LINE_LENGTH,craft.height+6.0))
+		line.tether(reel,end,model.transform,dt,state.design.parts[2].diameter*0.5,craft.height*0.5,wing,maxf(Spacewalk.LINE_LENGTH,craft.height+6.0))
 	for who: String in walkers:
 		walkers[who].update_visor(walkers.get("1" if who == "2" else "2"),sunlit)
 	# Another player leaving the hatch must never take over this lens.
@@ -367,7 +367,7 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 			target = target.lerp(craft.basis*focus,wide)
 		home_frame = Basis(Vector3.UP,angle)*Basis(Vector3.RIGHT,-0.13)
 	elif not s.lander.is_empty():
-		span = lerpf(7.85,9.3,smoothstep(3,60,m.alt))
+		span = lerpf(12.55,14.4,smoothstep(3,60,m.alt))
 		var gap := operations.gap
 		if gap.length()<50.0:
 			var follow := 1.0-smoothstep(25,50,gap.length())
@@ -382,7 +382,7 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		var approach := 1.0-smoothstep(1.0,34.0,m.alt)
 		var open := drogue*(1.0-fall)*(1.0-0.77*approach)
 		var hot := smoothstep(0.004,0.12,s.recovery.heat)
-		span = lerpf(6.6+hot*4.9,lerpf(22.0,42.0,main),open)
+		span = lerpf(9.7+hot*5.7,lerpf(22.0,42.0,main),open)
 		target = craft.basis*Vector3.UP*(lerpf(4.6,9.7,main)*open+hot*1.52)
 		home_frame = Basis(Vector3.UP, -0.25) * Basis(Vector3.RIGHT, -maxf(pitch,0.14))
 	elif s.mode == "pad" or m.alt < 150:
@@ -520,7 +520,7 @@ func stage_visuals(state: Dictionary, altitude: float) -> void:
 				var sleeve := Node3D.new()
 				debris.add_child(sleeve)
 				sleeve.position.y = debris.height * 0.5 + 1.15
-				debris.shroud(sleeve,1.15,lower[0].get("finish","Porcelain"))
+				debris.shroud(sleeve,1.15,lower[0].get("finish","Porcelain"),maxf(0.90,Assembly.width_m(state.design.parts[first-2])*0.5))
 	if pair:
 		debris.basis = separation_axis
 		var lateral: float = Assembly.geometry(state.design).offset + age * 2.3

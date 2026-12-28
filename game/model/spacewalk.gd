@@ -6,7 +6,8 @@ const Assembly := preload("res://game/model/assembly.gd")
 const Maintenance := preload("res://game/model/maintenance.gd")
 const REACH := 1.45
 const PANEL_OFFSET := 0.10
-const HATCH := 2.08
+const Size := Assembly.Size
+const HATCH := Size.HATCH
 const ACCEL := 1.85
 const BRAKING := 2.8
 const MAX_SPEED := 3.2
@@ -49,8 +50,7 @@ func hatch(who: String, aft: bool) -> Vector3:
 
 static func anchor(who: String, aft: bool) -> Vector3:
 	# Two independent reels, each attached to a pod handrail.
-	var x := -0.679 if who=="1" else 0.679
-	return Vector3(-0.679 if aft else x,HATCH-2.289,-0.558 if aft else 0.558)
+	return Size.FAIRLEAD*Vector3(-1 if aft or who=="1" else 1,1,-1 if aft else 1)
 
 
 func exit_pod(player: int, length: float, diameter: float, aft: bool=false) -> void:
@@ -105,7 +105,7 @@ func spot(w: Dictionary, place: String, who: String) -> Vector3:
 	if place=="desk" or w.kind=="panel":
 		# The hand reaches diagonally at the pod. Use distance from the
 		# axis, so a wide tank cannot move the hand off the gimbal.
-		var radius := hull_radius+CLEARANCE+0.015
+		var radius := Size.radius_at(HATCH-p.y,panel_radius-PANEL_OFFSET)+CLEARANCE+0.015
 		z = maxf(z,sqrt(maxf(0,radius*radius-x*x)))
 	return Vector3(x,p.y,z)
 
@@ -376,9 +376,10 @@ func commit(suit: Dictionary, p: Vector3, v: Vector3) -> void:
 	# Rounded hull collision, with open space beyond both ends of the ship.
 	var axis := Vector3(0, clampf(p.y, HATCH - height + 0.45, HATCH - 0.8), 0)
 	var offset := p - axis
-	if offset.length() < hull_radius + CLEARANCE:
+	var radius := Size.radius_at(HATCH-p.y,panel_radius-PANEL_OFFSET) if p.y>HATCH-panel_at-tank_length*0.5 else hull_radius
+	if offset.length() < radius + CLEARANCE:
 		var n := offset.normalized() if not offset.is_zero_approx() else Vector3.BACK
-		p = axis + n * (hull_radius + CLEARANCE)
+		p = axis + n * (radius + CLEARANCE)
 		v -= n * minf(0.0, v.dot(n)) * 1.04
 	if wings:
 		var side := -1.0 if p.x<0.0 else 1.0

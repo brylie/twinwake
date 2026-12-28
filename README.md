@@ -31,6 +31,11 @@ the hangar. Press **P** for missions. Use `--host` for LAN hosting.
 ./scripts/godot -- --join=127.0.0.1
 ```
 
+Press **U** in the vehicle assembly building to check crew fit. Switch
+between the two-seat capsule, four-seat rescue cabin and Lark lander.
+**T** looks down through the roof. The cutaways use the flight suits,
+with the backpacks stowed, and show dimensions in metres.
+
 ## First splash
 
 1. Select **01 First splash → Prepare flight**. Either builder can fit

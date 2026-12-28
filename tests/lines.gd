@@ -44,7 +44,7 @@ func check_site(kind: String, hz: int) -> void:
 		var trim := Vector3(-0.109,0,0.063+0.034*sin(time*1.14))
 		var suit := Transform3D(Basis(Walk.work_attitude(w,site,seat))*Basis(Vector3.UP,yaw)*Basis.from_euler(trim),spot)
 		var eye := suit*Suit.EYE
-		cable.tether(reel,eye,suit,step,ship.hull_radius,top,level,Walk.LINE_LENGTH)
+		cable.tether(reel,eye,suit,step,ship.panel_radius-Walk.PANEL_OFFSET,top,level,Walk.LINE_LENGTH)
 		endpoints = endpoints and cable.points[0]==reel and cable.points[-1]==eye
 		if time>2.5:
 			var length := 0.0

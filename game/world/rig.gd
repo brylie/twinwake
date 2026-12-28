@@ -72,6 +72,12 @@ func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
 			"command":
 				pod(piece, r, h)
 				pod_equipment(piece, design)
+				if i+1<count and design.parts[i+1].kind=="tank":
+					# The transition is part of the tank shoulder and separates with it.
+					var neck := Assembly.width_m(design.parts[i+1])*0.5
+					turn(piece,[neck,-h-0.302,neck+0.019,-h-0.303,r-0.061,-h-0.013,
+						r-0.066,-h+0.019,neck,-h+0.019],ALLOY,0,64)
+					belt(piece,-h-0.283,0.037,neck+0.057,INCONEL)
 			"tank":
 				tank(piece, r, h, "TW  /  %02d" % p.id)
 				if design.has("kits") and Assembly.anchor(design.parts, "gravity") == p.get("id", -2):
@@ -79,10 +85,15 @@ func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
 					instruments(piece, design, r, h)
 			"decoupler":
 				separator(piece, r, h)
+				if i>=2 and design.parts[i-2].kind=="tank":
+					belt(piece,-0.045,0.083,maxf(r,design.parts[i-2].diameter*0.5),STEEL)
+				if i+1<count and design.parts[i+1].kind=="tank":
+					belt(piece,-h+0.052,0.104,maxf(r,design.parts[i+1].diameter*0.5),ALLOY)
 			"engine":
 				engine(piece, r, h)
 				if i + 1 < count and design.parts[i + 1].kind == "decoupler":
-					shroud(piece, h, design.parts[i+1].get("finish","Porcelain"))
+					var radius := maxf(0.90,Assembly.width_m(design.parts[i-1])*0.5) if i>0 else 0.9
+					shroud(piece, h, design.parts[i+1].get("finish","Porcelain"),radius)
 	flame = plume(self, -height / 2.0)
 	var pair := Assembly.kit(design, "radial")
 	if with_pair and not pair.is_empty():
@@ -194,21 +205,42 @@ func nose(n: Node3D, r: float, h: float, docking: bool=false) -> void:
 
 
 func pod(n: Node3D, r: float, h: float) -> void:
-	# A tapered ceramic pressure shell covers a recessed window belt.
-	turn(n,[0,-0.012, 0.702,-0.012, 0.733,-0.027, 0.737,-0.235, 0.726,-0.274,
-		0.732,-0.95, 0.764,-1.021, r,-1.343, r,-h+0.024, 0.76,-h+0.012, 0,-h+0.012],coating,1)
-	turn(n,[0.715,-0.265, 0.744,-0.286, 0.758,-0.32, 0.773,-0.887, 0.756,-0.929, 0.731,-0.937],CARBON,1)
-	belt(n,-0.283,0.023,0.756,STEEL)
-	belt(n,-0.942,0.029,0.76,SILVER)
-	belt(n,-1.377,0.10,r+0.014,SHADOW,6)
-	fasteners(n,36,-1.354,r+0.013,0.026,SILVER,true)
+	# The inner liner in the hangar section uses the same floor and bore.
+	# External frames sit proud of a pressure barrel with an inset belt.
+	turn(n,[0,-0.012, Size.NOSE_RADIUS,-0.012, r-0.032,-0.154, r-0.026,-0.404,
+		r-0.034,-1.152, r,-1.29, r,-h+0.058, r-0.047,-h+0.014, 0,-h+0.011],coating,1)
+	turn(n,[r-0.048,-0.395, r-0.005,-0.428, r,-0.501,
+		r,-1.122, r-0.012,-1.161, r-0.038,-1.194],CARBON,1)
+	belt(n,-0.424,0.023,r,STEEL)
+	belt(n,-1.156,0.029,r,SILVER)
+	belt(n,-h+0.337,0.105,r+0.013,SHADOW,6)
+	fasteners(n,56,-h+0.318,r+0.012,0.024,SILVER,true)
+	# Two transfer doors, with pressure seals, recessed latches and a paired
+	# set of handrails. The front drive is to the left of the lower sill.
+	for d: int in [-1,1]:
+		var door := pivot(n,Vector3.ZERO,0 if d==1 else PI)
+		var hatch := pivot(door,Vector3(0,-1.00,r+0.004))
+		plate(hatch,Vector3.ZERO,Vector3(0.984,1.235,0.103),STEEL,0.282,0.86)
+		plate(hatch,Vector3(0,0,0.048),Vector3(0.902,1.157,0.067),SHADOW,0.254,0.86)
+		plate(hatch,Vector3(0,0,0.079),Vector3(0.865,1.123,0.042),coating,0.23,0.88)
+		for y: float in [-0.279,0.262]:
+			plate(hatch,Vector3(0.427,y,0.072),Vector3(0.141,0.096,0.082),ALLOY,0.018)
+			var pin := pivot(hatch,Vector3(0.422,y,0.115))
+			ring(pin,0,0.141,0.023,INCONEL)
+		strut(hatch,Vector3(0.244,-0.381,0.128),Vector3(0.343,-0.381,0.128),0.019,OXIDE)
+		stencil(hatch,Vector3(0,-0.449,0.103),"T W I N W A K E",0.048,SHADOW if coating!=CARBON else WHITE)
+		for side: int in [-1,1]:
+			var rail := pivot(door,Vector3.ZERO,side*0.49)
+			for y: float in [-0.587,-1.283]:
+				strut(rail,Vector3(0,y,r-0.026),Vector3(0,y,r+0.098),0.018,STEEL)
+			strut(rail,Vector3(0,-0.587,r+0.098),Vector3(0,-1.283,r+0.098),0.019,BRASS)
 	port_glass.shader = PortGlass
 	port_glass.set_shader_parameter("vapor",FinishNoise.volume())
 	for i in range(6):
 		var mount := pivot(n,Vector3.ZERO,i*TAU/6)
-		var frame := pivot(mount,Vector3(0,-0.605,0.768))
-		frame.rotation.x = -0.024
-		var w := 0.465 if i in [0,3] else 0.382
+		var frame := pivot(mount,Vector3(0,-0.815,r+(0.119 if i in [0,3] else 0.012)))
+		frame.rotation.x = -0.012
+		var w := 0.528 if i in [0,3] else 0.459
 		plate(frame,Vector3.ZERO,Vector3(w+0.108,0.507,0.112),STEEL,0.112,0.85)
 		plate(frame,Vector3(0,0,0.057),Vector3(w+0.049,0.462,0.031),ALLOY,0.107,0.85)
 		plate(frame,Vector3(0,0,0.071),Vector3(w,0.419,0.031),SHADOW,0.089,0.85)
@@ -219,33 +251,29 @@ func pod(n: Node3D, r: float, h: float) -> void:
 				var y := (j-2.0)*0.065
 				var x := ((w+0.084)*0.461-0.082*y)*side
 				strut(frame,Vector3(x,y,0.050),Vector3(x,y,0.064),0.008,INCONEL,6)
-			if i in [0,3]:
-				strut(mount,Vector3(side*0.202,-1.041,0.798),Vector3(side*0.202,-1.04,0.859),0.023,STEEL)
-		if i in [0,3]:
-			strut(mount,Vector3(-0.219,-1.04,0.859),Vector3(0.219,-1.04,0.859),0.023,BRASS)
-			# Leave the port side of the front hatch clear for the switchboard.
-			var badge := pivot(mount,Vector3.ZERO,0.13 if i==0 else 0.0)
-			stencil(badge,Vector3(0,-1.183,0.797),"TWINWAKE",0.049,SHADOW if coating != CARBON else WHITE)
-		else:
-			var vents := pivot(mount,Vector3(0,-1.13,0.779))
-			plate(vents,Vector3.ZERO,Vector3(0.25,0.155,0.041),STEEL)
-			for j in range(5):
-				block(vents,Vector3(0,j*0.023-0.046,0.023),Vector3(0.21,0.011,0.006),SHADOW)
+		if i not in [0,3]:
+			var vents := pivot(mount,Vector3(0,-1.471,r+0.008))
+			plate(vents,Vector3.ZERO,Vector3(0.326,0.178,0.043),STEEL)
+			for j in range(6):
+				block(vents,Vector3(0,j*0.023-0.056,0.023),Vector3(0.251,0.011,0.006),SHADOW)
+			for y: float in [-1.794,-1.711]:
+				radial(mount,0,y,r+0.008,Vector3(0.24,0.018,0.016),OXIDE)
+
 	for i in range(4):
 		var a := i * PI / 2.0 + PI / 4.0
 		var block_frame := pivot(n, Vector3.ZERO, a)
-		plate(block_frame,Vector3(0,-1.158,0.799),Vector3(0.216,0.242,0.113),STEEL,0.037)
-		var nozzle := pivot(block_frame,Vector3(0,-1.158,0.855))
+		plate(block_frame,Vector3(0,-Size.JET,r+0.006),Vector3(0.216,0.242,0.113),STEEL,0.037)
+		var nozzle := pivot(block_frame,Vector3(0,-Size.JET,r+0.061))
 		nozzle.rotation.x = -PI / 2.0
 		turn(nozzle,[0.038,0, 0.062,-0.083, 0.074,-0.09, 0.076,-0.084, 0.048,0],INCONEL,0,24)
 		ring(nozzle,0,0.012,0.05,SHADOW)
-		var jet := cylinder(n, -1.158, 0.72, 0.070, 0.005, Color("9ddcff"), true, 12)
-		jet.position = Vector3(sin(a)*1.276,-1.158,cos(a)*1.276)
+		var jet := cylinder(n, -Size.JET, 0.72, 0.070, 0.005, Color("9ddcff"), true, 12)
+		jet.position = Vector3(sin(a)*(r+0.501),-Size.JET,cos(a)*(r+0.501))
 		jet.rotation = Vector3(-PI / 2,a,0)
 		jet.visible = false
 		jets.append(jet)
 		for sign_y: float in [-1,1]:
-			var axial := pivot(block_frame,Vector3(0,-1.158+0.117*sign_y,0.812))
+			var axial := pivot(block_frame,Vector3(0,-Size.JET+0.117*sign_y,r+0.018))
 			if sign_y>0: axial.rotation.x = PI
 			turn(axial,[0.024,0, 0.041,-0.057, 0.046,-0.057, 0.029,0],INCONEL,0,16)
 			var wisp := cylinder(axial,-0.31,0.52,0.045,0.003,Color("9ddcff"),true,10)
@@ -254,37 +282,40 @@ func pod(n: Node3D, r: float, h: float) -> void:
 
 
 func pod_equipment(n: Node3D, design: Dictionary) -> void:
+	var r := Size.POD_RADIUS
 	if not Assembly.kit(design, "cabin").is_empty():
 		for side: int in [-1,1]:
 			var badge := pivot(n,Vector3.ZERO,side*PI/2)
-			plate(badge,Vector3(0,-0.604,0.764),Vector3(0.318,0.344,0.046),CERAMIC,0.044)
-			stencil(badge,Vector3(0,-0.512,0.789),"CREW  4",0.051,CARBON)
+			plate(badge,Vector3(0,-0.798,r+0.009),Vector3(0.318,0.344,0.046),CERAMIC,0.044)
+			stencil(badge,Vector3(0,-0.706,r+0.034),"CREW  4",0.051,CARBON)
 			for j in range(4):
-				block(badge,Vector3((j-1.5)*0.065,-0.645,0.791),Vector3(0.049,0.118,0.012),OXIDE)
+				block(badge,Vector3((j-1.5)*0.065,-0.839,r+0.036),Vector3(0.049,0.118,0.012),OXIDE)
 	if not Assembly.kit(design, "chute").is_empty():
-		belt(n,-0.098,0.184,0.775,coating,1,0.051)
+		belt(n,-0.098,0.184,r+0.013,coating,1,0.051)
 		for i in range(12):
 			var a := TAU*i/12
-			radial(n,a,-0.106,0.778,Vector3(0.056,0.14,0.032),INCONEL)
-			radial(n,a,-0.079,0.793,Vector3(0.041,0.06,0.012),SILVER)
-		belt(n,-0.211,0.045,0.773,DARK,0,0.05)
-		belt(n,-0.237,0.018,0.764,OXIDE)
+			radial(n,a,-0.106,r+0.012,Vector3(0.056,0.14,0.032),INCONEL)
+			radial(n,a,-0.079,r+0.027,Vector3(0.041,0.06,0.012),SILVER)
+		belt(n,-0.211,0.045,r+0.011,DARK,0,0.05)
+		belt(n,-0.237,0.018,r+0.006,OXIDE)
 	if not Assembly.kit(design,"shield").is_empty():
-		belt(n,-1.455,0.061,0.83,ALLOY,0,0.052)
-		disc = turn(n,[0.78,-1.483, 0.852,-1.483, 0.863,-1.522, 0.85,-1.605,
-			0.805,-1.674, 0.704,-1.729, 0.581,-1.764, 0.36,-1.794, 0,-1.821],Color("58382e"),6)
-		belt(n,-1.511,0.023,0.865,INCONEL)
-		fasteners(n,44,-1.462,0.831,0.018,STEEL,true)
+		var b := -Size.POD
+		var rim := Size.SHIELD
+		belt(n,b+0.203,0.06,r+0.025,ALLOY,0,0.052)
+		disc = turn(n,[r-0.031,b+0.161, rim-0.014,b+0.161, rim,b+0.118, rim-0.014,b+0.04,
+			0.937*r,b-0.029, 0.818*r,b-0.081, 0.647*r,b-0.118, 0.371*r,b-0.142, 0,b-0.151],Color("58382e"),6)
+		belt(n,b+0.13,0.022,rim+0.002,INCONEL)
+		fasteners(n,54,b+0.20,r+0.026,0.018,STEEL,true)
 
 
 func build_capsule(design: Dictionary) -> void:
 	clear_parts()
 	coating = COATINGS[design.parts[1].get("finish","Porcelain")]
-	height = 1.65
-	var piece := pivot(self,Vector3.UP*0.825)
-	pod(piece,0.8,height)
+	height = Size.POD
+	var piece := pivot(self,Vector3.UP*height*0.5)
+	pod(piece,Size.POD_RADIUS,height)
 	pod_equipment(piece,design)
-	turn(piece,[0,0.329, 0.426,0.329, 0.462,0.298, 0.48,0.173, 0.722,0.036, 0.742,-0.024],ALLOY,1)
+	turn(piece,[0,0.329, 0.426,0.329, 0.462,0.298, 0.48,0.173, 1.24,0.036, Size.NOSE_RADIUS,-0.024],ALLOY,1)
 	belt(piece,0.244,0.089,0.491,DARK)
 	belt(piece,0.302,0.052,0.473,INCONEL)
 	ring(piece,0.333,0.022,0.37,SHADOW)
@@ -295,8 +326,8 @@ func build_capsule(design: Dictionary) -> void:
 	strut(piece,Vector3(-0.129,0.387,0.05),Vector3(0.129,0.387,0.05),0.017,INCONEL)
 	fasteners(piece,24,0.34,0.402,0.027,STEEL)
 	for i in range(8):
-		var brace := radial(piece,i*PI/4,0.124,0.586,Vector3(0.056,0.25,0.042),STEEL)
-		brace.rotate_object_local(Vector3.RIGHT,-1.04)
+		var brace := radial(piece,i*PI/4,0.104,0.864,Vector3(0.056,0.72,0.042),STEEL)
+		brace.rotate_object_local(Vector3.RIGHT,-1.39)
 	instance_fittings(piece)
 
 
@@ -322,7 +353,9 @@ func side_unit(pair: Dictionary, side: int) -> Node3D:
 	return unit
 
 
-func shroud(n: Node3D, h: float, finish_name: String = "Porcelain") -> void:
+func shroud(node: Node3D, h: float, finish_name: String = "Porcelain", radius: float=0.9) -> void:
+	var n := pivot(node)
+	n.scale = Vector3(radius/0.9,1,radius/0.9)
 	# Hollow interstage stays with the departing core. The dark inward
 	# surface and rolled lips never cover the exposed pressure dome.
 	turn(n,[0.849,-0.008, 0.87,-0.010, 0.876,-0.028, 0.89,-h+0.036, 0.884,-h+0.012, 0.841,-h+0.007],COATINGS[finish_name],1)
@@ -435,8 +468,8 @@ func animate_systems(s: Dictionary, seconds: float) -> void:
 		jets[i].visible = s.mode == "manual" and strength > 0.045 and sin(seconds*29) > -0.65
 		jets[i].scale.y = clampf(absf(strength),0.25,1.0)
 		var a := i*PI/2.0+PI/4.0
-		var radius := 0.943+0.36*jets[i].scale.y
-		jets[i].position = Vector3(sin(a)*radius,-1.158,cos(a)*radius)
+		var radius := Size.POD_RADIUS+0.146+0.36*jets[i].scale.y
+		jets[i].position = Vector3(sin(a)*radius,-Size.JET,cos(a)*radius)
 	for i in range(axial_jets.size()):
 		var kick: float = s.ops.jet_ahead*(1 if i%2==0 else -1)
 		axial_jets[i].visible = kick>0.04 and sin(seconds*26.0+PI*((i>>1)%2))>-0.53

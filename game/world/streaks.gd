@@ -55,7 +55,7 @@ func update(time: float, intensity: float) -> void:
 			continue
 		var angle := sequence+0.21*sin(age*7.0+i)*age
 		var dist := age*(7.6+3.4*cos(sequence*2.08))*(0.62+0.38*intensity)
-		var radius := 0.826+0.24*(1-exp(-dist*2.3)) + dist*(0.09+0.072*sin(sequence*7.13))
+		var radius := preload("res://game/model/dimensions.gd").SHIELD+0.24*(1-exp(-dist*2.3)) + dist*(0.09+0.072*sin(sequence*7.13))
 		if not hot:
 			radius = 0.39+0.14*sin(sequence*7.13) + 0.54*age
 		path.position = Vector3(sin(angle)*radius,dist if hot else -dist,cos(angle)*radius)

@@ -46,10 +46,10 @@ func mount(d: Dictionary, tank_center: float, nose_top: float, r: float, h: floa
 		plate(cradle,Vector3(0,0,-0.091),Vector3(0.75,1.627,0.33),STEEL,0.08)
 		for y: float in [-0.61,0.562]:
 			for d1: float in [-1,1]:
-				strut(cradle,Vector3(d1*0.28,y,0),Vector3(d1*0.555,y,-0.471),0.079,ALLOY)
+				strut(cradle,Vector3(d1*0.28,y,0),Vector3(d1*0.587,y,-1.18),0.079,ALLOY)
 		lander = Lark.new()
 		cradle.add_child(lander)
-		lander.position = Vector3(0,0,-1.172)
+		lander.position = Vector3(0,0,-2.16)
 		lander.rotation.y = PI
 		lander.build()
 	instance_fittings(self,wings+doors+[cargo,antenna,lander,arm,relay,rail,pallet,drive_pin])

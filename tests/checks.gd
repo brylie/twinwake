@@ -182,13 +182,14 @@ func spacewalk() -> void:
 		check(h.command(1, cmd) != "", "spacewalk interlock")
 	var suit: Dictionary = f.eva.suits["2"]
 	var old: float = suit.x
+	var hatch_z: float = suit.z
 	h.command(2, {"op": "move", "x": 1, "y": 0, "z": 0})
 	h.advance(0.5)
 	near(suit.vx, 1.85 * 0.24, 1e-5, "pack stops thrust after input expires")
 	var drift: float = suit.x
 	h.advance(1.0)
 	near(suit.x - drift, suit.vx, 1e-5, "free inertial drift")
-	near(suit.z, 1.72, 1e-5, "no forced angular path")
+	near(suit.z, hatch_z, 1e-5, "no forced angular path")
 	h.command(2, {"op": "brake"})
 	h.advance(1.0)
 	check(suit.vx == 0.0 and suit.x > old, "brake stabilizes suit")
@@ -228,7 +229,7 @@ func suit_reach() -> void:
 				var who := str(seat)
 				var suit: Dictionary = eva.suits[who]
 				suit.z = -3.0
-				suit.y = 2.08 - eva.panel_at
+				suit.y = Flight.Spacewalk.HATCH - eva.panel_at
 				near(eva.distance(who), sqrt(suit.x ** 2 + (3.0 + tank / 2.0 + 0.1) ** 2), 1e-5, "range across hull")
 				check(not eva.near_panel(seat), "panel inaccessible from opposite side")
 				eva.move(seat, {"op": "approach"})

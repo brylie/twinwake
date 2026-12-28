@@ -2,6 +2,7 @@
 extends MeshInstance3D
 ## A small swept tube for EVA webbing or a coax lead. Tethers keep their
 ## own Verlet particles in the ship frame. The camera has no effect on them.
+const Size := preload("res://game/model/dimensions.gd")
 const LINKS := 32
 const SIDES := 7
 const BEND := 2.0-2.0*cos(PI/LINKS)
@@ -89,8 +90,11 @@ func free_arc(a: Vector3, b: Vector3) -> Vector3:
 
 
 func solve(a: Vector3, b: Vector3, hull: float, top: float, wing: float) -> void:
-	var board := Vector3(-0.355,top-2.523,0.931)
+	var board := Size.BOARD+Vector3.UP*top
 	bow = bow.move_toward(free_arc(a,b),H*1.75)
+	# Friction at the suit limits how fast a slack loop can slip past a
+	# shoulder. A fast translation can still tow the line at pack speed.
+	var slip := maxf(H*2.35,nodes[LINKS].distance_to(b)*1.25)
 	# All curvature terms must use one instant. Mixing a just-advanced
 	# left neighbour with an old right neighbour pumps the tether even
 	# when both endpoints are perfectly still.
@@ -120,7 +124,7 @@ func solve(a: Vector3, b: Vector3, hull: float, top: float, wing: float) -> void
 		for j in range(1,LINKS):
 			var p := nodes[j]
 			var axis := Vector3(0,clampf(p.y,-top+0.38,top-0.77),0)
-			var radius := 0.826 if p.y>top-3.0 else hull+0.028
+			var radius := Size.radius_at(top-p.y,hull)+0.028
 			var radial := p-axis
 			if radial.length_squared()<radius*radius: p = axis+radial.normalized()*radius
 			if wing<INF and absf(p.y-wing)<0.56 and absf(p.x)<hull+3.01 and absf(p.z)<0.102:
@@ -135,7 +139,7 @@ func solve(a: Vector3, b: Vector3, hull: float, top: float, wing: float) -> void
 				p = hip+hip.direction_to(p)*0.311
 			if p.distance_squared_to(head)<0.088:
 				p = head+head.direction_to(p)*0.297
-			nodes[j] = p
+			nodes[j] = past[j]+(p-past[j]).limit_length(slip)
 
 
 func sweep(path: PackedVector3Array, radius: float, bands: bool=true) -> void:

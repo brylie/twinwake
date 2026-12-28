@@ -33,6 +33,7 @@ var gloves: Array[Node3D] = []
 var shells: Array[MeshInstance3D] = []
 var legs: Array[Node3D] = []
 var knees: Array[Node3D] = []
+var boots: Array[Node3D] = []
 var thrusters: Array[Node3D] = []
 var initialized := false
 var reflection: SubViewport
@@ -70,18 +71,18 @@ func garment(n: Node3D, rows: Array, tint: Color = FABRIC, wrinkle: float = 1.0,
 	item.material_override = garments[tint]
 
 
-func build_suit(host: bool) -> void:
+func build_suit(host: bool, wear_pack: bool = true) -> void:
 	stripe = Color("c8542d") if host else Color("158b8a")
 	side = -1.0 if host else 1.0
 	layer = 2 if host else 4
-	pack()
+	if wear_pack: pack()
 	torso()
 	head()
 	for dir: float in [-1,1]:
 		limbs(dir)
 	add_child(rig)
 	cloth = Pressure.fit(rig,stripe,FinishNoise.volume())
-	instance_fittings(self, arms + elbows + gloves + legs + knees + [helmet])
+	instance_fittings(self, arms + elbows + gloves + legs + knees + boots + [helmet])
 	# Each visor camera sees only the other astronaut's physical geometry,
 	# never another viewport texture, the sky, HUD, hull or its own glass.
 	for instance: Node in find_children("*","VisualInstance3D",true,false):
@@ -161,7 +162,7 @@ func torso() -> void:
 
 
 func head() -> void:
-	helmet = pivot(self,Vector3(0,0.592,0.006))
+	helmet = pivot(self,Vector3(0,Size.HELMET,0.006))
 	oval(helmet,Vector3(0,0.011,-0.01),Vector3(0.201,0.211,0.211),CERAMIC)
 	oval(helmet,Vector3(0,-0.013,0.059),Vector3(0.199,0.171,0.184),STEEL)
 	oval(helmet,Vector3(0,-0.013,0.074),Vector3(0.196,0.166,0.187),RUBBER)
@@ -223,7 +224,8 @@ func limbs(d: float) -> void:
 	knees.append(knee)
 	ring(knee,-0.334,0.036,0.096,STEEL).scale.z = 1.14
 	ring(knee,-0.353,0.022,0.097,RUBBER).scale.z = 1.14
-	var boot := pivot(knee,Vector3(0,-0.394,0),d*0.09)
+	var boot := pivot(knee,Vector3(0,-Size.SHIN,0),d*0.09)
+	boots.append(boot)
 	boot.rotation.x = 0.17
 	garment(boot,[0.046,0.083,0.094,0,-0.016,0.093,0.125,0.016,-0.055,0.10,0.158,0.052,
 		-0.092,0.104,0.175,0.069,-0.134,0.101,0.172,0.07],FOLD,0.40)
@@ -436,6 +438,26 @@ func pose(suit: Dictionary, body_height: float, seconds: float, point: Vector3,
 			var direction := jet.get_parent_node_3d().global_basis.inverse()*global_basis*impulse.normalized()
 			jet.position = -direction*0.136
 			jet.basis = Basis(Quaternion(Vector3.UP,direction))
+
+
+func ground_pose(seated: bool, driving: bool=false, steer: float=0.0, gaze: float=0.0) -> void:
+	# The same skeleton, gloves and boots as EVA. Thighs rotate at the hip,
+	# shins fold back and soles stay flat on the floor or pedals.
+	readout.text = "DRIVE" if driving else ("SEAT" if seated else "OK")
+	helmet.rotation = Vector3(0.075 if seated else 0.0,gaze,0.0)
+	for i in range(2):
+		var d := -1.0 if i==0 else 1.0
+		legs[i].rotation = Vector3(-1.309 if seated else 0.0,0,0.0 if seated else d*0.038)
+		knees[i].rotation.x = 1.309 if seated else 0.0
+		boots[i].rotation = Vector3(0,d*0.025,0)
+		var upper := -0.32 if seated else -0.024
+		if driving: upper = -0.55+steer*d*0.12
+		arms[i].rotation = Vector3(upper,0,d*(0.084 if seated else 0.205))
+		elbows[i].rotation = Vector3(-1.02 if seated else -0.148,-d*0.23 if seated else 0.0,0)
+		gloves[i].rotation = Vector3(0.14 if seated else 0.0,d*0.08,-d*0.059)
+		flex_hand(i,driving,0.0,0.0,true)
+		Pressure.drive(rig,true,d,arms[i],elbows[i])
+		Pressure.drive(rig,false,d,legs[i],knees[i])
 
 
 func enable_probe(other_layer: int) -> void:

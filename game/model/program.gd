@@ -222,6 +222,8 @@ static func blueprint(id: String, first_id: int) -> Dictionary:
 		d.parts[5].length = 3.8
 		d.parts[5].diameter = 2.0
 		if id != "orbit":
+			d.parts[2].diameter = 2.2
+			d.parts[5].diameter = 2.4
 			Assembly.attach(d,"radial")
 	var omit: String = {"hop":"chute","edge":"shield","polar":"mapper","relay":"bay",
 		"eva":"gravity","station":"port","service":"arm","rescue":"cabin","land":"lander"}.get(id,"")

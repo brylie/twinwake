@@ -5,6 +5,7 @@ render_mode disable_force;
 // Both streams originate on a ring. Fragments peel outwards from the lip
 // of the shield. The plume widens as the surrounding air thins.
 uniform bool fragments = false;
+uniform float lip = 1.0;
 uniform float reach = 6.0;
 uniform float vacuum = 0.0;
 
@@ -21,7 +22,7 @@ void start() {
 	float speed = random01(seed+37.0);
 	float size = random01(seed+7.0);
 	vec3 radial = vec3(cos(angle),0,sin(angle));
-	float width = fragments ? mix(0.846,0.943,r) : mix(0.185,0.525,sqrt(r));
+	float width = fragments ? lip + mix(-0.012,0.083,r) : mix(0.185,0.525,sqrt(r));
 	float scale = fragments ? mix(0.20,1.30,size) : mix(0.37,1.14,size);
 	TRANSFORM = mat4(1.0);
 	TRANSFORM[0].x = scale;
