@@ -59,8 +59,9 @@ func _draw() -> void:
 	label(101, 325, "From your first launch to a base on Oru.", 18, MUTED)
 	button("host", Rect2(100, 356, 240, 56), "Host a program", GOLD, link.seat == 0, 19)
 	button("free", Rect2(351, 356, 147, 56), "Free flight", FIELD, link.seat == 0, 18)
-	button("lunar", Rect2(100, 426, 194, 48), "Lunar start", FIELD, link.seat == 0, 18,"Continue from the site survey in a separate save.")
-	button("eva_lab", Rect2(305, 426, 193, 48), "EVA lab", FIELD, link.seat == 0, 18,"Start docked at Waystation. Practise together without changing your program.")
+	button("lunar", Rect2(100, 426, 128, 48), "Lunar start", FIELD, link.seat == 0, 16,"Continue from the site survey in a separate save.")
+	button("eva_lab", Rect2(235, 426, 128, 48), "EVA lab", FIELD, link.seat == 0, 16,"Start docked at Waystation. Practise together without changing your program.")
+	button("beam_lab", Rect2(370, 426, 128, 48), "Beam lift", FIELD, link.seat == 0, 16,"Fly a crossbeam to its catches with a partner or solo assist.")
 	label(101,497,"Site and relay ready",14,MUTED)
 	label(307,497,"Practise in orbit",14,SEA)
 	label(100, 531, "JOIN A CREWMATE", 14, MUTED, true)
@@ -73,8 +74,8 @@ func _draw() -> void:
 
 
 func press(id: String) -> void:
-	if id=="eva_lab":
-		if link.host(): link.send({"op":"eva_lab"})
+	if id in ["eva_lab","beam_lab"]:
+		if link.host(): link.send({"op":"eva_lab","kind":"beam" if id=="beam_lab" else "loft"})
 	elif id=="lunar":
 		link.host(Link.PORT,"*","user://",true)
 	elif id in ["host","free"]:

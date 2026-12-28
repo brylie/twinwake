@@ -11,8 +11,8 @@ func hike_to(point: Vector2) -> void:
 	for step in range(220):
 		var pos := Walk.position(field(guest).walkers["2"])
 		var distance := pos.distance_to(point)
-		if distance<0.24: break
-		guest.send(Hiker.stride((point-pos).normalized()*minf(0.74,distance*1.6)))
+		if distance<0.24 and field(guest).walkers["2"].grounded: break
+		guest.send(Hiker.stride((point-pos).normalized()*minf(0.74 if distance>1.45 else 0.43,distance*1.6)))
 		exchange(2,0.038)
 		if not guest.agreed: return
 	guest.send(Hiker.stride(Vector2.ZERO))
@@ -52,6 +52,7 @@ func field_science() -> void:
 	if not board(): return
 	check(Walk.position(field(guest).walkers["2"])==location,"Rejoin in place")
 	var before := Rover.position(field(guest).rover)
+	gas.gas = 1.0 # Climb the exit slope of the near crater from rest.
 	for i in range(25):
 		guest.send(op)
 		host.send(gas)
@@ -59,6 +60,7 @@ func field_science() -> void:
 		if not field(host).cores.is_empty(): break
 	exchange(5,0.04)
 	check(guest.agreed and field(guest).cores==[3] and field(host).cores==[3],"Both receive one sealed sample")
+	print("Distance during guest core ",Rover.position(field(guest).rover).distance_to(before)," m from ",before," velocity ",field(guest).rover.speed," slope ", field(guest).rover.grade)
 	check(Rover.position(field(guest).rover).distance_to(before)>2 and Walk.position(field(guest).walkers["2"])==location,"Simultaneous driving and sampling")
 	check(field(guest).cores[0] is int and field(guest).rover.away is int,"Normalised identifiers")
 	hike_to(Walk.PAD_ROCK+Vector2(1.48,1.77))
@@ -101,8 +103,14 @@ func field_build() -> void:
 	guest.send(next)
 	exchange()
 	check("fixed" in guest.notice,"Host locks a foundation")
-	for op: String in ["driver","welder"]:
-		for tick in range(18 if op=="driver" else 27):
+	for op: String in ["driver","take","mount","mount","mount","welder"]:
+		if op!="driver":
+			hike_to(Work.point(field(guest),op,1,true))
+			check(Hiker.go(host.authority,1,Work.point(field(host),op,0,true)),"Host walks to "+op)
+			host.sync()
+			exchange()
+			if failures: return
+		for tick in range({"driver":18,"take":12,"mount":ceili(Work.SECONDS.mount/0.08)+6,"welder":27}[op]):
 			guest.send({"op":"use_tool","tool":op,"index":1})
 			host.send({"op":"use_tool","tool":op,"index":0})
 			exchange(2,0.04)
@@ -110,11 +118,11 @@ func field_build() -> void:
 				for desk: Link in [host,guest]:
 					var both: Dictionary = field(desk).walkers
 					check(both["1"].tool==op and both["2"].tool==op and both["1"].index!=both["2"].index,"Both hands at different sockets")
-			if field(guest).build.stage=="ready": break
+			if field(guest).build.stage=="ready" or (op=="mount" and field(host).walkers["1"].tool==""): break
 		guest.send({"op":"release_tool"})
 		host.send({"op":"release_tool"})
 		exchange(7,0.041)
-		var stage := "frame" if op=="driver" else "ready"
+		var stage := "ready" if op=="welder" else "frame"
 		check(field(host).build.stage==stage and field(guest).build.stage==stage,"Both see "+stage)
 		if failures: return
 	guest.send({"op":"test_kit"})

@@ -76,6 +76,13 @@ static func initial(d: Dictionary) -> Dictionary:
 static func normalize(o: Dictionary) -> void:
 	if "fit" in o:
 		for k: String in ["driver","holder","checker","leg","bolts"]: o.fit[k] = int(o.fit[k])
+		if "install" in o.fit:
+			for end: Dictionary in o.fit.install.ends:
+				end.driver = int(end.driver)
+				end.step = int(end.step)
+		if "beam" in o.fit:
+			o.fit.beam.pin = int(o.fit.beam.pin)
+			for end: Dictionary in o.fit.beam.ends: end.driver = int(end.driver)
 	if "collect" in o:
 		o.collect = int(o.collect)
 		o.cases = int(o.cases)
@@ -136,6 +143,8 @@ static func command(s: Dictionary, events: Array, op: String) -> String:
 		return "Wait for the mechanism to finish moving."
 	match op:
 		"commission":
+			if Yard.Install.active(o.get("fit",{})): return "Finish fitting the parts on both sides of the module."
+			if Yard.Beam.active(o.get("fit",{})): return "Catch and torque both ends of the crossbeam first."
 			if not Yard.docked(o) or not o.get("fit",{}).get("verified",false):
 				return "Fit the unit, torque both bolts and test the connection on EVA."
 			o.fit.stage = "deploy"

@@ -85,3 +85,19 @@ func grapple_bar(n: Node3D, at: Vector3, reach: float) -> void:
 		strut(n,a, a+Vector3.RIGHT*reach,0.018,STEEL,16)
 		strut(n,a,a-Vector3.BACK*side*0.018,0.028,INCONEL,16)
 	strut(n,at+Vector3.FORWARD*0.084,at+Vector3.BACK*0.084,0.022,HONEY,16)
+
+
+static func concertina(leaves: Array[Node3D], first: int, start: Vector3, side: float,
+		span: float, gap: float, fraction: float) -> void:
+	# Three leaves, with the two hinge pins on opposite faces. Pin
+	# offsets separate adjacent backs by twice the stand-off even when
+	# fully folded. The two leaves always meet at one physical axis.
+	var point := start
+	var angle := side*(PI/2.0-0.017)*(1.0-fraction)
+	for i in 3:
+		var leaf := leaves[first+i]
+		var turn_out := angle if i%2==0 else -angle
+		var frame := Basis(Vector3.UP,turn_out)
+		var pin := Vector3.BACK*(gap if i%2==0 else -gap)
+		leaf.transform = Transform3D(frame,point)
+		point = leaf.transform*(Vector3.RIGHT*side*span+pin)-Basis(Vector3.UP,-turn_out)*pin

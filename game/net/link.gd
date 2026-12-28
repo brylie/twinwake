@@ -6,7 +6,7 @@ const Skywatch := preload("res://game/model/skywatch.gd")
 const Session := preload("res://game/model/session.gd")
 const Survey := preload("res://game/model/survey.gd")
 const Channel := preload("res://game/net/channel.gd")
-const PROTOCOL := 8
+const PROTOCOL := 9
 const PORT := 42821
 
 var server: TCPServer
@@ -299,7 +299,7 @@ static func valid_snapshot(body: Dictionary) -> bool:
 			return false
 		if not Assembly.number(suit.get("range"),0,140): return false
 		if yard:
-			if suit.get("station") not in ["rig","bolt","inspect"]: return false
+			if suit.get("station") not in ["rig","bolt","beam","beam_bolt","install","inspect"]: return false
 		else:
 			var expected := "meet" if suit.meeting else Session.Flight.Maintenance.station(body.vessel.work,int(who),true)
 			if suit.get("station")!=expected or (suit.meeting and body.vessel.panel!="fixed"): return false

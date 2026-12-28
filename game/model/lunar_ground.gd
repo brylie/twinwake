@@ -4,6 +4,7 @@ extends RefCounted
 ## metres east (+X) and south (+Z) of Lark. Zero heading points north.
 const Orbit := preload("res://game/model/orbit.gd")
 const G := Orbit.LUNAR_MU/(Orbit.LUNAR_R*Orbit.LUNAR_R)
+const NEAR_RIM := Vector4(0.42,-21.0,5.6,0.42)
 const HOME := Vector2(0,-6)
 const LIMIT := 97.0
 const SITES := [
@@ -37,6 +38,9 @@ func _init() -> void:
 	relief.seed = 867
 	relief.frequency = 1.0
 	relief.fractal_octaves = 4
+	# A small, eroded rim on the drive from Lark to Sunrise Shelf.
+	# The same triangles support boots, tyres and all visible terrain.
+	craters.append(NEAR_RIM)
 	for i in range(32):
 		var a := i*2.39
 		var distance := pow(1.158,i)*5.6
@@ -62,7 +66,7 @@ func sample_at(x: float, z: float) -> Vector2:
 		var p := sqrt(squared)+0.085*broad
 		var rim := 1.0-smoothstep(0.0,0.37,absf(p-1.0))
 		var inside := 1.0-smoothstep(0.33,1.0,p)
-		var strength := lerpf(minf(2.7,c.z*0.27),c.z*c.w,ridges)
+		var strength := c.z*c.w if c==NEAR_RIM else lerpf(minf(2.7,c.z*0.27),c.z*c.w,ridges)
 		surface += (0.32*rim-0.64*inside)*strength
 		material += rim*0.136-inside*0.14
 	surface = (surface-r*r/(2.0*Orbit.LUNAR_R))*smoothstep(5.25,10.25,r)

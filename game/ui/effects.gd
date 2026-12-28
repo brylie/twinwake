@@ -101,6 +101,17 @@ func construction_sound(vessel: Dictionary, seat: int) -> float:
 	var f: Dictionary = vessel.ops.get("fit",{})
 	var last: Dictionary = previous.get("ops",{}).get("fit",{})
 	if f.is_empty() or f.stage!="work": return 0.0
+	for key: String in ["beam","install"]:
+		if key not in f: continue
+		var before: Dictionary = last.get(key,{})
+		if key=="beam" and f.beam.phase=="reel": return 0.46
+		for i in 2:
+			var end: Dictionary = f[key].ends[i]
+			if not end.driver or seat not in [0,int(end.driver)]: continue
+			var age: float = vessel.time-end.started
+			if before.is_empty() or before.ends[i].driver!=end.driver or floori(age*9)>floori((previous.time-end.started)*9):
+				strike(ratchet)
+			return clampf(0.94-age*0.095,0.42,0.94)
 	if f.driver and seat in [0,int(f.driver)]:
 		var age: float = vessel.time-f.started
 		# The pitch sags as the nut takes up load. Each ratchet click
@@ -125,6 +136,21 @@ func station_contact(ops: Dictionary) -> void:
 		transient.stream = catch
 	elif f.verified!=last.verified:
 		transient.stream = lock
+	elif "beam" in f or "install" in f:
+		var key := "beam" if "beam" in f else "install"
+		var before: Dictionary = last.get(key,{})
+		var now: Dictionary = f[key]
+		var sound: AudioStream
+		if before.is_empty() or before.get("phase")!=now.get("phase") or before.get("pin")!=now.get("pin"):
+			sound = catch
+		else:
+			for i in 2:
+				var prior: Dictionary = before.ends[i]
+				var end: Dictionary = now.ends[i]
+				if prior.get("held")!=end.get("held"): sound = latch
+				if end.result!="" and end.result!=prior.result: sound = lock if end.result=="seated" else clip
+		if not sound: return
+		transient.stream = sound
 	elif f.bolts!=last.bolts or f.item!=last.item:
 		transient.stream = latch if f.item in ["carried","fitted"] else clip
 	elif f.result!=last.result and f.result in ["slip","early","interrupted"]:
@@ -155,12 +181,13 @@ func drive_sound(vessel: Dictionary, seat: int=0) -> void:
 			var boot: Dictionary = expedition.walkers[who]
 			var past: Dictionary = previous.get("expedition",{}).get("walkers",{}).get(who,{})
 			if boot.tool!="":
-				var level: float = {"core":0.74,"driver":0.55,"welder":0.93,"level":0.15,"sensor":0.32}[boot.tool]
+				var level: float = {"core":0.74,"driver":0.55,"welder":0.93,"level":0.15,"sensor":0.32,
+					"take":0.24,"mount":0.57,"pressure":0.37,"align":0.18,"crimp":0.49}[boot.tool]
 				effort = maxf(effort,level+0.048*sin(boot.age*49.0))
 			if past.is_empty(): continue
 			# Contact reaches this player's helmet through the suit only.
-			if boot.grounded and (not past.grounded or floori(boot.metres/0.63)>floori(past.metres/0.63)):
-				soles.pitch_scale = 0.87 if not past.grounded else 1.0+0.1*sin(boot.metres*3.1)
+			if boot.grounded and (boot.touches>past.touches or (boot.stance==0 and floori(boot.metres/0.46)>floori(past.metres/0.46))):
+				soles.pitch_scale = 0.87 if boot.touches>past.touches else 1.0+0.1*sin(boot.metres*3.1)
 				strike(soles)
 			if boot.tool=="driver" and floori(boot.age*8.0)>floori(past.age*8.0): strike(ratchet)
 			if boot.fade>past.fade and boot.result!="":

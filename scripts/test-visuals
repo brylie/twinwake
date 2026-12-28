@@ -10,11 +10,11 @@ if [[ ${1:-} == --minimize ]]; then
     shift
 fi
 if [[ $# -eq 0 ]]; then
-    set -- views school partners fit lark_views waystation_views yard_views terminal_views freight_views campus_views field_views boots outpost_views operations keyboard launch crew entry weather cartography
+    set -- views school partners fit lark_views waystation_views yard_views beam_views terminal_views freight_views campus_views field_views boots outpost_views operations keyboard launch crew entry weather cartography
 fi
 for test in "$@"; do
     case "$test" in
-        views|school|partners|fit|lark_views|waystation_views|yard_views|terminal_views|freight_views|campus_views|field_views|boots|outpost_views|operations|keyboard|launch|crew|entry|weather|cartography) ;;
+        views|school|partners|fit|lark_views|waystation_views|yard_views|beam_views|terminal_views|freight_views|campus_views|field_views|boots|outpost_views|operations|keyboard|launch|crew|entry|weather|cartography) ;;
         *) echo "Unknown visual test $test" >&2; exit 2 ;;
     esac
     log="$work/$test.log"

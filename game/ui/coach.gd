@@ -205,7 +205,8 @@ static func moving_part(s: Dictionary) -> Dictionary:
 	if "fit" in s.ops:
 		if s.ops.fit.stage=="deploy":
 			return cue("Deploying   ·   "+Program.Cargo.NAMES[s.ops.fit.kind],"Stay clear until the hinges lock.")
-		return cue("Moving the pallet","The arm will hold it steady for your spacewalk.")
+		var wait := maxf(0,Flight.Yard.LIFT-(s.time-s.ops.arm_at))
+		return cue("Moving the pallet   ·   %.1f s" % wait,"The arm travels along the rail and holds the load for EVA.")
 	if s.ops.operation=="transfer_pallet":
 		var remaining := maxf(0.0,Program.Cargo.TRANSFER-(s.time-s.ops.arm_at))
 		return cue("Station arm   ·   %.1f s" % remaining,"The arm pulls the pallet clear before turning. Wait for the latch.")
@@ -277,6 +278,8 @@ static func approach(s: Dictionary, paired: bool, pilot: bool) -> Dictionary:
 					return cue("Waystation   ·   Preserve samples","Store these cases for a later courier flight.","transfer_cases","Store samples")
 				if "fit" in o:
 					if o.fit.verified: return cue("Joint verified","Retract the boom and bring the new module online.","commission","Deploy")
+					if "beam" in o.fit: return cue("Power truss   ·   Lift together","Take an end of the beam and fly it to the receivers.","eva","Leave pod   V")
+					if "install" in o.fit: return cue("Frame supported","Fit the prefabricated sections from outside.","eva","Leave pod   V")
 					var duty: String = "Bring the "+Flight.Yard.PART[o.fit.kind].to_lower()+" from Lark." if pilot else "Take the torque driver to the upper bolt."
 					return cue("Boom secured   ·   EVA ready",duty,"eva","Leave pod   V")
 				var transfers := Program.Cargo.transfers(o.get("manifest",{}))

@@ -32,6 +32,9 @@ func clearance(p: Vector3, radius: float, loft: bool) -> float:
 
 func path(arm: Arm, source: Transform3D, destination: Transform3D, loft: bool) -> void:
 	var previous := Vector3.ZERO
+	var shoulder := Arm.SHOULDER
+	var last_upper := Quaternion.IDENTITY
+	var last_lower := Quaternion.IDENTITY
 	var low := INF
 	var rapid := 0.0
 	var cargo_gap := INF
@@ -47,7 +50,18 @@ func path(arm: Arm, source: Transform3D, destination: Transform3D, loft: bool) -
 		samples += 1
 		var elbow := arm.elbow.position
 		var hand := arm.wrist.position
-		if i>0: rapid = maxf(rapid,elbow.distance_to(previous))
+		var upper := arm.shoulder.basis.get_rotation_quaternion()
+		var lower := arm.elbow.basis.get_rotation_quaternion()
+		if i>0:
+			rapid = maxf(rapid,elbow.distance_to(previous))
+			check(shoulder.distance_to(arm.shoulder.position)*120<3.96,"finite rail speed")
+			check(maxf(upper.angle_to(last_upper),lower.angle_to(last_lower))*120<3.51,"finite bearing speed")
+		shoulder = arm.shoulder.position
+		last_upper = upper
+		last_lower = lower
+		check(arm.current.angle>=Arm.FOLD-0.00001 and arm.current.angle<=Arm.OPEN+0.00001 and not arm.current.clipped,"reachable path between stops")
+		check(shoulder.y>=Arm.SHOULDER.y-Arm.LOWER-0.0001 and shoulder.y<=Arm.SHOULDER.y+(0.0 if loft else Arm.UPPER)+0.0001,"mounted carriage remains on available rail")
+		check(arm.carriage.position.is_equal_approx(shoulder),"base follows rail carriage")
 		previous = elbow
 		if i in [0,STEPS]: check(hand.distance_to(Arm.REST)<1e-5,"folded after each job")
 		if phase>=Arm.TAKE and phase<=Arm.PUT:
@@ -71,7 +85,7 @@ func path(arm: Arm, source: Transform3D, destination: Transform3D, loft: bool) -
 	sweep = maxf(sweep,rapid)
 	closest = minf(closest,low)
 	cargo_clearance = minf(cargo_clearance,cargo_gap)
-	check(rapid<0.12,"no elbow flip")
+	check(rapid<0.043,"no elbow flip")
 	check(low>0.0,"links outside both hulls")
 	check(cargo_gap>0.02,"pallet clears both hulls by at least 2 cm")
 
@@ -79,6 +93,11 @@ func path(arm: Arm, source: Transform3D, destination: Transform3D, loft: bool) -
 func _initialize() -> void:
 	var station := Station.new()
 	station.construct()
+	for p: Vector3 in [Arm.SHOULDER,Arm.SHOULDER-Vector3.UP*321.0,Vector3(152,46,87),Vector3.FORWARD*17]:
+		var limited := Arm.solve(p)
+		check(limited.clipped,"arbitrary request reaches a stop")
+		check(limited.angle>=Arm.FOLD-0.00001 and limited.angle<=Arm.OPEN+0.00001,"angle between hard stops")
+		check(absf(limited.elbow.distance_to(limited.root)-Arm.LENGTH)<1e-5 and absf(limited.wrist.distance_to(limited.elbow)-Arm.LENGTH)<1e-5,"overreach preserves both links")
 	station.stocking(1.0,[])
 	var craft := Lark.new()
 	craft.build("empty",Station.Cargo.plan("grid","habitat"))

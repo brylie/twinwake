@@ -3,6 +3,8 @@ extends RefCounted
 ## A short-range EVA in the hard-docked frame. The boom bears the main
 ## pallet. The crew carry a removable service unit and torque the frame.
 ## Positions are in metres from the hatch, just like Spacewalk.
+const Install := preload("res://game/model/station_build.gd")
+const Beam := preload("res://game/model/beam.gd")
 const Walk := preload("res://game/model/spacewalk.gd")
 const Assembly := Walk.Assembly
 const Size := Assembly.Size
@@ -17,17 +19,17 @@ const LEVEL := {"loft":2.52,"truss":3.92,"pier":1.12}
 const ROLL := {"loft":0.0,"truss":PI/4,"pier":-PI/6}
 const TEST_TIME := 1.8
 const TORQUE := {"loft":[22,30],"truss":[26,34],"pier":[32,24]}
-const RATE := 16.0
-const BAND := 4.0
-const HOLD := Vector3(0,0.10,0.69)
+const RATE := Beam.RATE
+const BAND := Beam.BAND
+const HOLD := Beam.HOLD
 const PORT := Size.HATCH+Size.LARK_FORE
 const CRADLE := Vector3(-0.68,Size.HATCH+Size.LARK_ORIGIN-0.18,1.71)
 const STANDOFF := 0.52
 const PULSE := 0.18
 const MAX_RATE := 0.24
 const CAPTURE := 0.15
-const LIFT := Cargo.TRANSFER*0.79
-const UNFOLD := 3.6
+const LIFT := Cargo.TRANSFER*0.80
+const UNFOLD := 8.8
 const REEL_SPEED := 1.65
 const RESCUE := 6.0
 
@@ -86,7 +88,7 @@ static func requested(f: Dictionary) -> float:
 
 
 static func torque(f: Dictionary, time: float) -> float:
-	return 0.0 if f.driver==0 else maxf(0.0,time-f.started)*RATE
+	return Beam.torque(f,time)
 
 
 static func facing(place: String) -> Quaternion:
@@ -96,12 +98,14 @@ static func facing(place: String) -> Quaternion:
 static func enter(s: Dictionary, eva: Walk, player: int, pilot: int) -> void:
 	var t: Dictionary = s.expedition.get("trip",s.expedition.get("stock",{}))
 	eva.station_port = PORT if eva.lark else Size.HATCH+Size.COLLAR
-	eva.loft = t.get("depot",false)
+	eva.loft = t.get("depot",false) or ("install" in s.ops.get("fit",{}) and s.ops.fit.kind=="loft")
 	eva.truss = t.get("truss",false)
 	eva.pier = t.get("pier",false)
 	eva.work_y = LEVEL[s.ops.fit.kind] if "fit" in s.ops else 0.0
 	var suit: Dictionary = eva.suits[str(player)]
 	var other: Dictionary = eva.suits.get(str(3-player),{})
+	suit.end_id = player-1
+	suit.coupled = false
 	suit.job = "rig" if player==pilot else "bolt"
 	if "job" in other: suit.job = "bolt" if other.job=="rig" else "rig"
 	suit.load_kg = 0.0
@@ -109,6 +113,8 @@ static func enter(s: Dictionary, eva: Walk, player: int, pilot: int) -> void:
 
 static func task(f: Dictionary, suit: Dictionary, paired: bool) -> String:
 	if f.is_empty() or f.verified: return "inspect"
+	if Install.active(f): return "install"
+	if Beam.active(f): return "beam_bolt" if f.beam.phase=="bolts" else "beam"
 	if not paired:
 		if f.item!="fitted": return "rig"
 		return "bolt" if f.bolts<2 else "rig"
@@ -124,6 +130,8 @@ static func desired(f: Dictionary, place: String) -> Quaternion:
 
 static func telemetry(s: Dictionary, suit: Dictionary, paired: bool) -> Dictionary:
 	var f: Dictionary = s.ops.get("fit",{})
+	if Install.active(f): return Install.telemetry(f,suit,paired,s.time)
+	if Beam.active(f): return Beam.telemetry(f.beam,suit,paired)
 	var place := task(f,suit,paired)
 	var at := Vector3.ZERO
 	var aim := Vector3.ZERO
@@ -151,9 +159,7 @@ static func telemetry(s: Dictionary, suit: Dictionary, paired: bool) -> Dictiona
 
 
 static func stop(f: Dictionary, result: String="") -> void:
-	f.driver = 0
-	f.started = -1.0
-	f.result = result
+	Beam.stop(f,result)
 
 
 static func release(f: Dictionary, suit: Dictionary) -> void:
@@ -166,6 +172,8 @@ static func release(f: Dictionary, suit: Dictionary) -> void:
 static func interrupt(s: Dictionary, eva: Walk, player: int) -> void:
 	var f: Dictionary = s.ops.get("fit",{})
 	if f.is_empty(): return
+	if Install.active(f): Install.interrupt(f,player,s.time)
+	if Beam.active(f): Beam.interrupt(f.beam,eva,player)
 	if f.driver==player: stop(f,"interrupted")
 	if f.checker==player: cancel_test(f)
 	if f.holder==player:
@@ -194,6 +202,8 @@ static func command(s: Dictionary, events: Array, eva: Walk, player: int, cmd: D
 	var who := str(player)
 	var suit: Dictionary = eva.suits[who]
 	var f: Dictionary = s.ops.get("fit",{})
+	if Install.active(f): return Install.command(s,events,eva,player,cmd,paired)
+	if Beam.active(f): return Beam.command(s,events,eva,player,cmd,paired)
 	if cmd.op in ["move","board","brake","spin"]:
 		if cmd.op=="board" and f.get("holder")==player: return "Seat the unit or release it before boarding."
 		var issue := eva.move(player,cmd)
@@ -288,14 +298,23 @@ static func command(s: Dictionary, events: Array, eva: Walk, player: int, cmd: D
 static func advance(s: Dictionary, events: Array, eva: Walk, dt: float, paired: bool) -> void:
 	var f: Dictionary = s.ops.get("fit",{})
 	if f.is_empty() or f.stage!="work": return
+	if Install.active(f):
+		Install.advance(s,eva,paired)
+		return
+	if Beam.active(f):
+		Beam.advance(s,events,eva,dt,paired)
+		return
 	if f.checker:
 		var tester: Dictionary = eva.suits.get(str(f.checker),{})
 		if tester.is_empty() or not telemetry(s,tester,paired).ready:
 			cancel_test(f)
 		elif s.time-f.testing>=TEST_TIME:
 			cancel_test(f)
-			f.verified = true
 			Objectives.record(events,s,"tested_joint",TESTED[f.kind]+" · both bolts secure")
+			if f.kind=="truss":
+				f.beam = Beam.initial()
+			else:
+				f.install = Install.initial(s.time)
 	if f.driver:
 		var operator: Dictionary = eva.suits.get(str(f.driver),{})
 		if operator.is_empty() or not telemetry(s,operator,paired).ready:
@@ -354,6 +373,11 @@ static func valid(o: Dictionary, time: float) -> bool:
 	if f.driver and f.bolts==2: return false
 	if not Assembly.number(f.get("testing"),-1,time) or (f.testing<0)!=(f.checker==0): return false
 	if f.checker and (f.bolts!=2 or f.verified): return false
+	if "beam" in f:
+		if "install" in f or not Beam.valid(f,time): return false
+	elif "install" in f:
+		if not Install.valid(f,time): return false
+	elif f.verified: return false
 	if not f.get("part") is Dictionary: return false
 	for k: String in ["x","y","z","vx","vy","vz"]:
 		if not Assembly.number(f.part.get(k),-100,100): return false
@@ -376,8 +400,15 @@ static func valid_crew(s: Dictionary, suits: Dictionary) -> bool:
 		if suit.get("job") not in ["rig","bolt"] or suit.meeting or suit.aft: return false
 		if suit.station!=task(f,suit,true) or not Assembly.number(suit.get("angle"),0,PI+0.001): return false
 		if not Assembly.number(suit.get("roll"),-PI-0.001,PI+0.001): return false
+		if suit.get("end_id")!=int(who)-1 or not suit.get("coupled") is bool: return false
+		if Beam.active(f):
+			if suit.get("pad")!=suit.end_id or not Assembly.number(suit.get("load_kg"),0,Beam.Motion.KG): return false
+			continue
+		if Install.active(f) and suit.get("pad")!=suit.end_id: return false
+		if suit.coupled: return false
 		if suit.get("load_kg")!=(MASS[f.kind] if carries else 0.0): return false
 		if carries and (suit.job!="rig" or suit.mode=="board" or Walk.position(f.part).distance_to(grip(suit))>0.01): return false
 		if f.get("driver")==int(who) and (suit.job!="bolt" or not suit.ready): return false
 		if f.get("checker")==int(who) and (suit.job!="rig" or not suit.ready): return false
-	return true
+	if Install.active(f): return Install.valid_crew(f,suits)
+	return not Beam.active(f) or Beam.valid_crew(f.beam,suits)

@@ -3,17 +3,22 @@ extends "res://game/world/hardware.gd"
 ## A set of shoes and ring beams stays beneath the finished building.
 ## The two live fixtures share the exact sockets used by the hand tools.
 const Work := preload("res://game/model/fieldwork.gd")
+const Sequence := preload("res://game/world/assembly_sequence.gd")
 const Plan := Work.Plan
 const Freight := preload("res://game/world/freight.gd")
 const GUIDE := Color("58f3d9")
 const AMBER := Color("ffa852")
 var stakes: Node3D
 var footings: Node3D
+var laying := Sequence.new()
 var truss: Node3D
 var rack: Freight
 var caps: Array[Node3D] = []
+const BEADS := 18
 var beads: Array[Node3D] = []
 var target: Array[Node3D] = []
+var fixtures: Array[Node3D] = []
+var pins: Array[MeshInstance3D] = []
 var lamps: Array[MeshInstance3D] = []
 var kind := ""
 
@@ -42,11 +47,13 @@ func make(id: String) -> void:
 	add_child(rack)
 	rack.build(kind)
 	rack.position.y = 0.354
-	# Frost-isolated pads with diagonally braced sections. The rack is
-	# consumed when the structure is raised, leaving two seams to close.
+	# Lay opposite pairs of insulated deck sectors. Each rests on a
+	# braced, frost-isolated shoe with the final anchor levelled last.
 	for i in range(12):
 		var angle := TAU*i/12
 		var joint := pivot(footings,Vector3.ZERO,angle)
+		var start := 0.095*(i%6)
+		laying.mount(joint,Sequence.FRAME,start,start+0.29,joint.basis.z*0.16+Vector3.UP*0.21)
 		var pad := pivot(joint,Vector3(0,0,r-0.09))
 		cylinder(pad,0.053,0.105,0.161,0.23,STEEL,false,12)
 		cylinder(pad,0.176,0.165,0.087,0.115,ALLOY,false,12)
@@ -55,29 +62,15 @@ func make(id: String) -> void:
 			strut(joint,Vector3(0,y,r-0.09),Vector3((r-0.09)*0.5,y,(r-0.09)*0.866),0.052,STEEL)
 		strut(joint,Vector3(0,0.188,r-0.09),Vector3((r-0.09)*0.5,0.366,(r-0.09)*0.866),0.031,ALLOY)
 		strut(joint,Vector3(0,0.136,r-0.09),Vector3(0,0.315,0.27),0.046,STEEL)
-	var deck := turn(footings,[0,0.371,r-0.39,0.371,r-0.15,0.322,r-0.15,0.266,0,0.226],BRASS,0,24)
-	insulate(deck)
-	var cap: float = {"habitat":3.55,"garden":3.3,"grid":2.5}[kind]
-	for i in range(12):
-		var bay := pivot(truss,Vector3.ZERO,i*TAU/12)
-		var low := Vector3(0,0.366,r-0.13)
-		var rib := Vector3(0,cap*0.68,r*(0.66 if kind!="habitat" else 0.858))
-		var top := Vector3(0,cap,0.58)
-		strut(bay,low,rib,0.054,ALLOY)
-		strut(bay,rib,top,0.046,CERAMIC)
-		strut(bay,rib,Vector3(rib.z*0.5,rib.y,rib.z*0.866),0.038,STEEL)
-		strut(bay,top,Vector3(0.29,cap,0.502),0.034,HONEY)
-		if i%3==0:
-			strut(bay,rib,Vector3(0.59,0.36,0.92),0.024,BRASS)
-		if i%2==0:
-			var drum := pivot(bay,Vector3(0,0.51,r*0.59))
-			plate(drum,Vector3.ZERO,Vector3(0.522,0.26,0.398),CERAMIC,0.062)
-			for d: float in [-1,1]:
-				block(drum,Vector3(d*0.166,0.02,0),Vector3(0.051,0.27,0.402),OXIDE)
+		var deck := turn(joint,[0,0.371,r-0.39,0.371,r-0.15,0.322,r-0.15,0.266,0,0.226],BRASS,0,3,TAU/12)
+		insulate(deck)
+	# The real building ribs now rise from this ring after the anchors
+	# seat. Only the two removable welding jigs come off at commissioning.
 	for i in range(2):
 		var angle := (-5 if i==0 else 5)*Plan.TURN
 		var p := Vector3(sin(angle)*r,0,cos(angle)*r)
 		var socket := pivot(footings,p,angle)
+		laying.mount(socket,Sequence.FRAME,0.67+0.06*i,0.94+0.06*i,Vector3.UP*0.247)
 		plate(socket,Vector3(0,0.291,0),Vector3(0.441,0.354,0.266),STEEL,0.045)
 		block(socket,Vector3(0,0.32,0.135),Vector3(0.378,0.157,0.01),HONEY)
 		stencil(socket,Vector3(0,0.312,0.151),"A   /   1" if i==0 else "B   /   2",0.062,DARK)
@@ -90,15 +83,25 @@ func make(id: String) -> void:
 		for d: float in [-1,1]:
 			block(vent,Vector3(d*0.074,0.839,0.041),Vector3(0.082,0.63,0.087),ALLOY)
 			strut(vent,Vector3(d*0.10,1.10,-0.04),Vector3(d*0.55,1.46,-0.42),0.043,INCONEL)
-		var bead := pivot(vent,Vector3(0,0.521,0.083))
-		beads.append(bead)
-		block(bead,Vector3(0,0.313,0),Vector3(0.057,0.627,0.016),BRASS)
+		# Individual beads remain on the rail after both tools are away.
+		for j in BEADS:
+			var bead := plate(vent,Vector3(0,0.533+j*0.035,0.083),Vector3(0.057,0.043,0.022),BRASS,0.009)
+			bead.rotation.z = 0.09 if j%2 else -0.09
+			beads.append(bead)
 		var light := pivot(self,p,angle)
 		target.append(light)
 		lamps.append(ring(light,0,0.055,0.068,AMBER,true))
 		plate(light,Vector3(0,-0.034,0),Vector3(0.158,0.036,0.145),STEEL)
+	# Small travelling sockets on the rim accept the fitting tool.
+	for i in 2:
+		var shoe := pivot(self)
+		fixtures.append(shoe)
+		strut(shoe,Vector3(0,0.337,-0.102),Vector3(0,0.935,-0.074),0.048,ALLOY)
+		plate(shoe,Vector3(0,0.922,-0.062),Vector3(0.295,0.229,0.098),STEEL,0.028)
+		strut(shoe,Vector3(0,0.94,-0.018),Vector3(0,0.94,0.005),0.086,CARBON,12)
+		pins.append(block(shoe,Vector3(0,0.846,-0.005),Vector3(0.142,0.021,0.015),HONEY,true))
 	instance_fittings(stakes)
-	instance_fittings(footings,caps)
+	instance_fittings(footings,caps+laying.parts)
 	instance_fittings(truss,beads)
 
 
@@ -114,11 +117,22 @@ func update(e: Dictionary) -> void:
 	var step: String = e.build.stage if building else "built"
 	stakes.visible = step=="plan"
 	rack.visible = not retrofit and step in ["plan","anchor"]
-	rack.transform = transform.affine_inverse()*Transform3D(Basis.IDENTITY,Vector3(Plan.Ground.STORES.x,0.354,Plan.Ground.STORES.y)) if stakes.visible else Transform3D(Basis.IDENTITY,Vector3.UP*0.731)
-	footings.visible = not stakes.visible
-	truss.visible = not retrofit and step in ["frame","ready"]
+	rack.transform = transform.affine_inverse()*Transform3D(Basis.IDENTITY,Vector3(Plan.Ground.STORES.x,0.354,Plan.Ground.STORES.y))
+	var pad := 0.0 if stakes.visible else 1.0
+	if stakes.visible:
+		for suit: Dictionary in e.walkers.values():
+			if suit.tool=="level": pad = suit.age/Work.SECONDS.level
+	footings.visible = pad>0
+	if footings.visible: laying.present(pad)
+	truss.visible = step in ["frame","ready"]
 	for i in range(2):
-		target[i].visible = building
+		target[i].visible = building and (step!="frame" or e.build.courses[i]==Work.STOPS)
+		fixtures[i].visible = step=="frame" and e.build.courses[i]<Work.STOPS
+		if fixtures[i].visible:
+			var angle := Plan.fitting(e.layout,kind,i,e.build.courses[i])
+			fixtures[i].rotation.y = angle
+			fixtures[i].position = fixtures[i].basis.z*Plan.RING[kind]
+			pins[i].material_override = material(GUIDE if Work.carried(e,i)!="" else AMBER,true)
 		if not building:
 			caps[i].position.y = 0
 			continue
@@ -126,13 +140,23 @@ func update(e: Dictionary) -> void:
 		var welded: bool = i in e.build.seams
 		var torque := 1.0 if anchored else 0.0
 		var fill := 1.0 if welded else 0.0
+		var live := false
+		if not welded and kind=="habitat" and not retrofit and e.build.courses[i]==Work.STOPS:
+			fill = e.build.feed[i]
 		for w: Dictionary in e.walkers.values():
 			if w.index!=i: continue
 			if w.tool=="driver": torque = minf(1.0,w.age/Work.LOW)
-			if w.tool=="welder": fill = clampf(w.age/Work.SECONDS.welder,0.0,1.0)
+			if w.tool in Work.SEALED:
+				fill = clampf(w.age/Work.SECONDS[w.tool],0.0,1.0)
+				live = w.tool=="welder"
 		caps[i].position.y = (1.0-torque)*0.1
 		caps[i].rotation.y = torque*TAU*1.25
-		beads[i].scale.y = maxf(0.001,fill)
+		for j in BEADS:
+			var bead := beads[i*BEADS+j] as MeshInstance3D
+			var trail := fill*BEADS-j
+			bead.visible = trail>0
+			if bead.visible:
+				bead.material_override = material(HONEY,true) if live and trail<2.1 else material(BRASS)
 		var seam: bool = step in ["frame","ready"]
 		target[i].position.y = 1.275 if seam else (0.193 if stakes.visible else 0.599)
 		target[i].position.z = cos(target[i].rotation.y)*Plan.RING[kind]-(0.0 if seam else 0.18)

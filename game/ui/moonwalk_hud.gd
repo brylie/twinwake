@@ -9,7 +9,7 @@ const Ground := Expedition.Ground
 const Plan := Expedition.Plan
 const Rover := Expedition.Rover
 const PANEL := Color("061225ed")
-const STATE := {"plan":"Lay the foundation","anchor":"Secure both anchors","frame":"Seal both seams","ready":"Run the equipment test"}
+const STATE := {"plan":"Lay the foundation","anchor":"Secure both anchors","frame":"Finish both sides","ready":"Run the equipment test"}
 var previous := {}
 var last := 0.0
 var next_move := 0.0
@@ -93,7 +93,9 @@ func controls(v, enabled: bool) -> void:
 		var across := int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A))
 		var forward := int(Input.is_key_pressed(KEY_W))-int(Input.is_key_pressed(KEY_S))
 		aim = (right*across+Vector2(right.y,-right.x)*forward).limit_length()
-	var fast := enabled and Input.is_key_pressed(KEY_SHIFT)
+	var slow := enabled and Input.is_key_pressed(KEY_CTRL)
+	if slow: aim *= 0.39
+	var fast := enabled and not slow and Input.is_key_pressed(KEY_SHIFT)
 	var cmd := {"op":"stride","east":aim.x,"south":aim.y,"fast":fast}
 	if cmd!=previous or (aim!=Vector2.ZERO and v.clock>=next_move):
 		v.link.send(cmd)
@@ -106,6 +108,7 @@ func controls(v, enabled: bool) -> void:
 			var problem := Tools.issue(e,who,target.tool,target.index)
 			if problem=="":
 				task = {"op":"use_tool","tool":target.tool,"index":target.index}
+				if target.tool=="mount": task.course = e.build.courses[target.index]
 				next_work = 0.0
 			else: v.link.inform(problem)
 	if not task.is_empty():
@@ -114,7 +117,8 @@ func controls(v, enabled: bool) -> void:
 			task = {}
 		elif w.tool=="" and next_work>0 and w.fade>0 and v.clock>next_work:
 			task = {}
-		elif v.clock>=next_work:
+		elif v.clock>=next_work or (task.tool in Tools.REVERSE and task.get("reverse",false)!=fast):
+			if task.tool in Tools.REVERSE: task.reverse = fast
 			v.link.send(task)
 			next_work = v.clock+0.077
 	held = pressed
@@ -209,7 +213,9 @@ static func relative_line(v, e: Dictionary, who: String, p: Vector2) -> void:
 		var info := "Stopped" if Walk.stopped(r) else "%.1f m/s" % r.speed
 		if peer:
 			var partner: Dictionary = e.walkers[other]
-			info = {"core":"Drilling","sensor":"Setting sensor","level":"Levelling","driver":"Tightening","welder":"Welding"}.get(partner.tool,"On foot")
+			info = {"core":"Drilling","sensor":"Setting sensor","level":"Levelling","driver":"Tightening","welder":"Welding",
+				"mount":"Fitting parts","take":"Collecting","pressure":"Testing seal","align":"Aligning","crimp":"Crimping"}.get(partner.tool,"On foot")
+			if partner.bundle>=0 and partner.tool=="": info = "Case "+("A" if partner.bundle==0 else "B")
 			if not partner.grounded: info = "Airborne"
 			if offline: info = "Esc to recall"
 		v.label(30,119,"%s   %.1f m" % [name,distance],14,color,true)
@@ -221,15 +227,41 @@ static func relative_line(v, e: Dictionary, who: String, p: Vector2) -> void:
 
 
 static func phase_text(e: Dictionary) -> String:
-	var progress := Tools.progress(e)
 	var name: String = Plan.NAMES[e.project]
 	var part: String = STATE[e.build.stage]
-	if e.build.stage in ["anchor","frame"]: part += "  %d/2" % progress.size()
+	if e.build.stage=="anchor": part += "  %d/2" % e.build.anchors.size()
+	if e.build.stage=="frame":
+		var count: int = e.build.courses[0]+e.build.courses[1]
+		if count<Tools.STOPS*2: part = "Install fittings  %d/%d" % [count,Tools.STOPS*2]
+		else: part = "%s  %d/2" % [Tools.ACTION[Tools.FINISH[e.project]],e.build.seams.size()]
 	return name+"   ·   "+part
+
+
+static func side_text(e: Dictionary, i: int) -> String:
+	var side := "A" if i==0 else "B"
+	if i in e.build.seams: return side+"  done"
+	var count: int = e.build.courses[i]
+	if count==Tools.STOPS:
+		return side+"  "+{"habitat":"weld","grid":"crimp","garden":"test","annex":"align"}[e.project]
+	return "%s  %d/%d" % [side,count,Tools.STOPS]
 
 
 static func sites(v, e: Dictionary, who: String) -> void:
 	if e.phase!="build": return
+	if e.build.stage=="frame":
+		for i in 2:
+			if i in e.build.seams: continue
+			var action := Tools.next(e,who,i)
+			if action=="": continue
+			var pack := Tools.point(e,action,i)
+			var delta := Walk.position(e.walkers[who]).distance_to(pack) if who in e.walkers else Rover.position(e.rover).distance_to(pack)
+			var here: bool = who in e.walkers and e.walkers[who].tool==action and e.walkers[who].index==i
+			if here: continue
+			var name: String = Tools.CASES[e.project][i] if action=="take" else Tools.ACTION[action]+(" A" if i==0 else " B")
+			if action=="mount": name = Tools.fitting_name(e,i)
+			var tint := UI.SEA if delta<=Tools.REACH else UI.GOLD
+			tag(v,pack,0.84 if action=="take" else 1.26,name+"   %.1f m" % delta,tint,33*i)
+		return
 	var tool := Tools.material(e)
 	if tool=="check":
 		tag(v,Ground.site_at(e.site)+Plan.offset(e.layout,e.project),3.7,"Frame ready",UI.SEA)
@@ -257,7 +289,12 @@ static func task_text(tool: String) -> String:
 	match tool:
 		"level": return "Stand outside the ring at A or B. Hold F to set the pad."
 		"driver": return "Hold F at a bolt. Release inside the teal torque band."
-		"welder": return "Hold F at each joint to weld the frame."
+		"welder": return "Hold F along the whole seam to seal the cabin."
+		"take": return "Hold F to lift a case. Carry it to the matching mark."
+		"mount": return "Hold F at each fitting. G sets the case down."
+		"pressure": return "F fills the seal. Hold Shift with F to vent slowly."
+		"align": return "F moves the sight. Shift + F backs up. Release at zero."
+		"crimp": return "Squeeze the jaws with F. Release inside the teal band."
 		"core": return "Stand by the rock. Hold F to drill a core."
 		"sensor": return "Hold F at the new marker to install a seismometer."
 		"check": return "Park Trail within 13 m. Press F beside the frame."
@@ -281,10 +318,14 @@ func draw(v) -> void:
 	var ready: bool = not nearest.is_empty() and nearest.distance<=Tools.REACH
 	v.plate(Rect2(16,16,321,74))
 	v.label(31,43,"ORU    /    SUIT  0"+who,14,color,true)
-	v.label(173,43,"%.1f m/s" % Vector2(w.vx,w.vz).length() if w.grounded else "Airborne",15,UI.PAPER,true,145,HORIZONTAL_ALIGNMENT_RIGHT)
+	v.label(173,43,"%.1f m/s" % Vector2(w.vx,w.vz).length(),15,UI.PAPER,true,145,HORIZONTAL_ALIGNMENT_RIGHT)
 	var cores := "1 core" if e.cores.size()==1 else "%d cores" % e.cores.size()
 	var stations := "1 station" if e.sensors.size()==1 else "%d stations" % e.sensors.size()
-	v.label(31,71,cores+"    ·    "+stations,15,UI.PAPER,true)
+	if e.phase=="build" and e.build.stage=="frame":
+		for i in 2:
+			v.label(31+98*i,71,side_text(e,i),15,UI.SEA if i in e.build.seams else UI.PAPER,true,93)
+	else:
+		v.label(31,71,cores+"    ·    "+stations,15,UI.PAPER,true)
 	v.label(230,71,"%.0f m" % w.metres,14,UI.MUTED,true,88,HORIZONTAL_ALIGNMENT_RIGHT)
 	v.plate(Rect2(width-350,16,334,42))
 	v.button("field:aerial",Rect2(width-346,20,110,34),"Chase   T" if v.scene.view_mode=="aerial" else "Above   T",UI.FIELD,true,14)
@@ -302,12 +343,22 @@ func draw(v) -> void:
 	elif tool in ["core","sensor"] and not busy and (route<0 or ready):
 		var name := "Rock" if tool=="core" else "Sensor"
 		tag(v,nearest.point,0.78,name+"   %.1f m" % nearest.distance,UI.SEA if ready else UI.GOLD)
-	var hint := "WASD   walk     ·     Shift   bound     ·     Space   jump"
+	var hint := "WASD   lope   ·   Ctrl   step   ·   Shift   bound   ·   Space   jump"
 	var title := "Field survey"
 	var reason := ""
 	if tool!="":
 		title = phase_text(e) if tool not in ["core","sensor"] else Walk.ROCKS[nearest.index]
 		hint = task_text(tool)
+		if tool=="take":
+			title = "%s   ·   %s" % [Plan.NAMES[e.project],Tools.CASES[e.project][nearest.index]]
+		if tool in Tools.SEALED:
+			title = "%s   ·   %s   ·   Side %s" % [Plan.NAMES[e.project],Tools.ACTION[tool],"A" if nearest.index==0 else "B"]
+		if tool=="mount":
+			title = "%s   ·   %d left" % [Tools.fitting_name(e,nearest.index),Tools.STOPS-e.build.courses[nearest.index]]
+			if e.build.feed[nearest.index]>0 and not busy:
+				hint = "F   Resume at %d%%   ·   G   put down the case" % roundi(e.build.feed[nearest.index]*100)
+		if tool=="welder" and e.build.feed[nearest.index]>0 and not busy:
+			hint = "F   Continue welding from the cooled end of the seam."
 		if tool!="check" and ready and w.grounded:
 			reason = Tools.issue(e,who,tool,nearest.index)
 			if reason!="": hint = reason
@@ -316,6 +367,8 @@ func draw(v) -> void:
 			var words := ["Ahead","Ahead right","Right","Back right","Behind","Back left","Left","Ahead left"]
 			hint = "%s   %.1f m   ·   Move within 1.8 m" % [words[posmod(roundi(arrow/(PI/4)),8)],nearest.distance]
 			if tool=="check": hint = task_text(tool)
+			if tool=="mount": hint = "%s   %.1f m   ·   Install here   ·   G   put down" % [words[posmod(roundi(arrow/(PI/4)),8)],nearest.distance]
+			if tool=="take": hint = "%s   %.1f m   ·   Collect parts at the case marker" % [words[posmod(roundi(arrow/(PI/4)),8)],nearest.distance]
 	else:
 		title = "Survey complete   ·   Return to Trail"
 		hint = "Use M to find Trail. Walk within 3 m to board."
@@ -332,9 +385,12 @@ func draw(v) -> void:
 			if route==0: hint = "Wait for Trail to stop, walk within 3 m and press V."
 			elif route==6: hint = "The arrow follows the other suit as it moves."
 			elif route in [1,2,3,4] and route-1 in e.sensors: hint = "Station online. Watch the trace as Trail passes."
+	if e.phase=="build" and not following and not ready and tool in ["","core","sensor"] and route<0:
+		title = phase_text(e)
+		hint = "Your partner has the last job. Press 6 to find them."
 	if w.fade>0 and not busy:
 		var result: String = w.result
-		if result in ["Too loose","Too tight"]: result += "   ·   Try again. Release inside the teal band."
+		if result in ["Too loose","Too tight","Missed band"]: result += "   ·   Try again. Release inside the teal band."
 		hint = result
 	if e.job=="builder" and e.phase=="return" and not ready and not following and w.fade<=0:
 		title = "Outpost online   ·   Three buildings complete"
@@ -369,27 +425,44 @@ func draw(v) -> void:
 static func gauge(v, w: Dictionary, y: float) -> void:
 	var amount: float = w.age/Tools.SECONDS[w.tool]
 	var name: String = Tools.ACTION[w.tool]
-	var torque: bool = w.tool=="driver"
-	var good: bool = not torque or (w.age>=Tools.LOW and w.age<=Tools.HIGH)
-	var color: Color = UI.SEA if good else (UI.RED if w.age>Tools.HIGH else UI.GOLD)
+	var measured: bool = w.tool=="driver" or w.tool in Tools.TARGET
+	var good: bool = not measured or Tools.matched(w.tool,w.index,w.age)
+	var past: bool = measured and w.age>Tools.limits(w.tool,w.index).y
+	var color: Color = UI.SEA if good else (UI.RED if past else UI.GOLD)
+	if w.tool=="mount":
+		amount = (v.s.expedition.build.courses[w.index]+amount)/Tools.STOPS
+		name = Tools.fitting_name(v.s.expedition,w.index)
 	var hint := "Hold F   ·   %d%%" % (amount*100)
-	if torque: hint = "Release F now" if good else ("Too tight" if w.age>Tools.HIGH else "Keep holding F")
+	if measured: hint = "Release F now" if good else ("Release to retry" if past else "Keep holding F")
+	if w.tool in Tools.TARGET:
+		name = Tools.instrument(w.tool,w.index,w.age)+"   /   "+Tools.instrument(w.tool,w.index,Tools.mark(w.tool,w.index))
+		if not good and w.tool in Tools.REVERSE:
+			if past: hint = "Shift + F   back up"
+			elif w.reverse: hint = "Let go of Shift"
 	v.plate(Rect2(16,y-78,452,70))
 	v.label(33,y-50,name,15,UI.PAPER,true)
 	v.label(215,y-50,hint,15,color,true,234,HORIZONTAL_ALIGNMENT_RIGHT)
 	v.box(Rect2(34,y-35,414,10),UI.EDGE,4)
-	if torque:
-		v.box(Rect2(34+414*Tools.LOW/Tools.SECONDS.driver,y-37,414*(Tools.HIGH-Tools.LOW)/Tools.SECONDS.driver,14),UI.SEA,3)
-		v.draw_circle(Vector2(34+amount*414,y-30),7.0,UI.PAPER)
-		v.draw_circle(Vector2(34+amount*414,y-30),3.5,UI.BG)
-	else: v.box(Rect2(34,y-35,maxf(2,amount*414),10),color,4)
+	if measured:
+		var dial := Tools.dial(w.tool,w.index,w.age)
+		v.box(Rect2(34+414*dial.y,y-37,414*(dial.z-dial.y),14),UI.SEA,3)
+		if w.tool=="align":
+			v.line(241,y-43,241,y-18,UI.PAPER,2)
+			v.draw_arc(Vector2(34+dial.x*414,y-30),10,0,TAU,24,color,3,true)
+		else:
+			v.draw_circle(Vector2(34+dial.x*414,y-30),7.0,UI.PAPER)
+			v.draw_circle(Vector2(34+dial.x*414,y-30),3.5,UI.BG)
+	else:
+		v.box(Rect2(34,y-35,maxf(2,amount*414),10),color,4)
+		if w.tool=="mount":
+			for j in [1,2]: v.box(Rect2(33+138*j,y-35,3,10),UI.BG,0)
 
 
 static func controls_box(v) -> void:
-	v.plate(Rect2(16,183,332,273))
-	for i in range(8):
-		var keys: String = ["WASD","Shift / Space","Drag / Q E","F","V","B","0 / 1–4","5 / 6"][i]
-		var desc: String = ["Walk in view direction","Bound / jump","Look around","Hold to work on a point","Board stopped Trail","Plan at a marked site","Find Trail / outcrops","Find project / partner"][i]
+	v.plate(Rect2(16,183,332,335))
+	for i in range(10):
+		var keys: String = ["WASD / Ctrl","Shift / Space","Drag / Q E","F","Shift + F","G","V","B","0 / 1–4","5 / 6"][i]
+		var desc: String = ["Lope / short steps","Bound / jump","Look around","Hold to work on a point","Vent seal / reverse sight","Set down a case","Board stopped Trail","Plan at a marked site","Find Trail / outcrops","Find project / partner"][i]
 		v.label(31,211+31*i,keys,14,UI.SEA,true)
 		v.label(141,211+31*i,desc,14,UI.PAPER)
 

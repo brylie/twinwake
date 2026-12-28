@@ -72,20 +72,56 @@ func manual_work(tool: String, slot: int, frames: int) -> void:
 		control_steps(1)
 	key_steps(KEY_F,frames,false)
 	check(e.walkers["1"].tool==tool,"Use "+tool)
-	await capture(tool+"-"+str(slot),15)
+	var name := tool+"-"+str(slot)
+	if tool=="mount": name += "-"+str(e.build.courses[slot])
+	await capture(name,15)
 	inspect_suit(tool)
 	if slot==0:
 		key(KEY_F2)
 		var scene = game.view.scene
 		scene.orbit_drag(Vector2(-148,-16))
 		scene.zoom = 1.48
-		await capture(tool+"-close")
+		await capture(name+"-close" if tool=="mount" else tool+"-close")
 		key(KEY_F2)
-	if tool!="driver": control_steps(13)
+	if tool!="driver": control_steps(maxi(13,ceili(10*Tools.SECONDS[tool])-frames+2))
 	hold(KEY_F,false)
 	control_steps(1)
 	await draw_frames(3)
 	check(e.walkers["1"].tool=="","Stow "+tool)
+
+
+func finish_tools() -> void:
+	var host := game.link.authority
+	var e: Dictionary = f.s.expedition
+	var tool: String = Tools.FINISH[e.project]
+	for job: Array in Hiker.steps(e):
+		var i: int = job[1]
+		check(Hiker.go(host,1,Tools.point(e,job[0],i,true)),"On site "+str(job))
+		if failures: return
+		if job[0]!=tool:
+			check(Hiker.work(host,1,job[0],i),"Install "+str(job))
+			continue
+		advance(0.13)
+		await draw_frames(3)
+		key(KEY_C)
+		key_steps(KEY_F,roundi(Tools.mark(tool,i)*10)+(6 if tool=="pressure" else 0),false)
+		var w: Dictionary = e.walkers["1"]
+		check(w.tool==tool,"Trigger at "+str(job))
+		if failures: return
+		if tool=="pressure":
+			await capture("overpressure-"+str(i),8)
+			check(not Tools.matched(tool,i,w.age),"Beyond the pressure window")
+			key_steps(KEY_SHIFT,12,false)
+			check(w.reverse and Tools.matched(tool,i,w.age),"Shift vents into the green sector")
+		await capture(tool+"-"+str(i),12)
+		inspect_suit(tool)
+		var model = game.view.scene.operations.ground_crew["1"]
+		check(model.implement.valve.visible==(tool=="pressure") and model.implement.shoe.visible==(tool=="crimp"),"Distinct working head")
+		hold(KEY_F,false)
+		hold(KEY_SHIFT,false)
+		control_steps(1)
+		check(w.result==Tools.SEALED[tool],"Release "+str(job)+" "+w.result)
+	check(e.build.stage=="ready" and host.command(1,{"op":"test_kit"})=="","Tool work completed")
 
 
 func exercise() -> void:
@@ -118,6 +154,15 @@ func exercise() -> void:
 	key(KEY_E)
 	await capture("move")
 	check(board.warning=="","Valid footprint")
+	var drawing: Dictionary = board.draft.duplicate(true)
+	key(KEY_I)
+	await capture("parts-locked")
+	key(KEY_RIGHT)
+	key(KEY_ENTER)
+	check(board.showing and board.listing and board.draft==drawing and e.layout!=drawing,"Parts do not edit or apply the drawing")
+	click("plan:parts")
+	await draw_frames()
+	check(not board.listing and board.draft==drawing,"Back to pending drawing")
 	click("plan:apply")
 	await draw_frames()
 	check(e.layout.habitat[0]==7.5,"Applied shared plan")
@@ -185,10 +230,38 @@ func exercise() -> void:
 	check(e.build.anchors==[0],"Correct release pressure")
 	await manual_work("driver",1,14)
 	await capture("frame")
-	await manual_work("welder",1,13)
-	await manual_work("welder",0,13)
+	key(KEY_B)
+	await capture("parts")
+	check(board.listing and game.view.regions.has("plan:parts"),"Two cases and targets on the active site plan")
+	key(KEY_B)
+	await draw_frames()
+	for i in [1,0]:
+		check(Hiker.stock(host,1,i),"Carry a pack across the site")
+		advance(0.13)
+		key(KEY_C)
+		await capture("pack-"+str(i),16)
+		var model = game.view.scene.operations.ground_crew["1"]
+		check(model.pack_case.visible and not model.implement.visible,"Carrying a single physical case")
+		for j in 2:
+			var palm: Vector3 = model.gloves[j].to_global(model.Glove.HANDLE)
+			var grip: Vector3 = model.pack_case.to_global(Vector3.RIGHT*(j*2-1)*model.Case.WIDTH)
+			check(palm.distance_to(grip)<0.042,"Glove on case handle")
+		for step in Tools.STOPS:
+			await manual_work("mount",i,15)
+			check(e.build.courses[i]==step+1,"One set of fittings per trigger at "+str(step))
+			if i==0 and step==0:
+				key(KEY_B)
+				await capture("parts-used")
+				check(board.listing and e.build.courses==[1,3] and Tools.carried(e,0)=="1","View the held and empty cases together")
+				key(KEY_ESCAPE)
+				await draw_frames()
+		await manual_work("welder",i,13)
 	check(e.build.stage=="ready","Made both seams")
 	await capture("ready")
+	key(KEY_B)
+	await capture("parts-done")
+	key(KEY_B)
+	await draw_frames()
 	key(KEY_F)
 	advance(2.4)
 	await capture("test",42)
@@ -199,7 +272,9 @@ func exercise() -> void:
 	await capture("habitat")
 	check(scene.on_foot and scene.operations.camp.habitat.position.x==7.5,"Return to suit at hand placed base")
 	for k in range(2):
-		check(Hiker.assemble(host,1,false) and Driver.configure(host),"Build rest of base")
+		await finish_tools()
+		if failures: return
+		check(Driver.configure(host),"Build rest of base")
 		advance(0.32)
 		await draw_frames(2)
 	key(KEY_T)

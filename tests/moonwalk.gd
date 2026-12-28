@@ -147,8 +147,17 @@ func fasteners() -> void:
 	var w: Dictionary = e.walkers["1"]
 	check(not Hiker.work(host,1,"driver",0,0.3) and w.result=="Too loose","Undertorque")
 	check(not Hiker.work(host,2,"driver",1,2.7) and e.walkers["2"].result=="Too tight","Overtorque")
-	for tool: String in ["driver","welder"]:
-		for tick in range(15 if tool=="driver" else 21):
+	for tool: String in ["driver","mount","mount","mount","welder"]:
+		if tool=="mount" and e.walkers["1"].bundle<0:
+			check(host.command(1,{"op":"use_tool","tool":"welder","index":0})!="","A bare frame cannot be welded")
+			for i in 2:
+				check(Hiker.stock(host,i+1,i),"Fetch a different case for each suit")
+				if failures: return
+		elif tool in ["mount","welder"]:
+			for i in 2:
+				check(Hiker.go(host,i+1,Tools.point(e,tool,i,true)),"Move to separate "+tool+" sites")
+				if failures: return
+		for tick in range({"driver":15,"mount":ceili(Tools.SECONDS.mount*10),"welder":21}[tool]):
 			for i in range(2):
 				check(host.command(i+1,{"op":"use_tool","tool":tool,"index":i})=="","Separate "+tool)
 			host.advance(0.1)
@@ -159,6 +168,77 @@ func fasteners() -> void:
 	valid(host,"Boots on ground")
 	Driver.configure(host)
 	check(e.modules==["habitat"] and e.phase=="build" and e.walkers.size()==2,"Astronauts stay outside for next kit")
+
+
+func case_handoff() -> void:
+	var host := start("builder")
+	var e: Dictionary = host.flight.s.expedition
+	check(host.command(1,{"op":"step_out"})=="","start a build")
+	for job: Array in [["level",0],["driver",0],["driver",1],["take",0],["mount",0]]:
+		check(Hiker.go(host,1,Tools.point(e,job[0],job[1],true)) and Hiker.work(host,1,job[0],job[1]),"fit "+str(job))
+	if failures: return
+	var first: Dictionary = e.walkers["1"]
+	check(first.bundle==0 and e.build.courses==[1,0],"one cartridge used")
+	check(host.command(1,{"op":"hop"})!="" and host.command(1,{"op":"step_in"})!="","carrying occupies both hands")
+	check(host.command(1,{"op":"use_tool","tool":"mount","index":0,"course":0})=="" and first.tool=="","ignore stale repeat from cartridge one")
+	check(Hiker.go(host,1,Tools.point(e,"mount",0,true)),"approach the next track")
+	for tick in 14:
+		check(host.command(1,{"op":"use_tool","tool":"mount","index":0,"course":1})=="","advance second cartridge")
+		host.advance(0.1)
+	var stroke: float = e.build.feed[0]
+	host.save_building()
+	host.save_building(true)
+	check(host.building.build.feed[0]==stroke,"A moving feed never rewinds after a fine save")
+	check(host.command(1,{"op":"put_down"})!="" and first.bundle==0,"cannot put down the case with a tool engaged")
+	check(host.command(1,{"op":"release_tool"})=="" and stroke>0.4,"pause partway along the rail")
+	host.advance(0.5)
+	check(first.tool=="" and e.build.feed[0]==stroke,"ratchet retains work without a trigger")
+	check(host.command(1,{"op":"put_down"})=="" and first.bundle<0,"set case down")
+	var p := Tools.point(e,"take",0)
+	check(p.distance_to(Walk.position(first))<0.65,"case at boots")
+	var saved := Session.BuildRecord.capture(e)
+	check(Session.BuildRecord.valid(saved),"mid-install save")
+	var original := e.duplicate(true)
+	Session.BuildRecord.restore(original,saved,23.0)
+	check(Tools.point(original,"take",0)==p and original.build.courses==[1,0] and original.build.feed[0]==stroke,"drop, travel and material count survive reload")
+	var legacy := saved.duplicate(true)
+	legacy.build.erase("dropped")
+	legacy.build.erase("courses")
+	legacy.build.erase("feed")
+	legacy.build.seams = [0]
+	check(Session.BuildRecord.valid(legacy),"accept the previous builder format")
+	Session.BuildRecord.restore(original,legacy,23.0)
+	check(original.build.courses==[3,0],"existing sealed side remains closed")
+	var bad := saved.duplicate(true)
+	bad.build.courses = [4,0]
+	check(not Session.BuildRecord.valid(bad),"rejected fictitious material")
+	bad = saved.duplicate(true)
+	bad.build.feed = [1.01,0]
+	check(not Session.BuildRecord.valid(bad),"rejected impossible feed travel")
+	bad = saved.duplicate(true)
+	bad.build.seams = [0]
+	check(not Session.BuildRecord.valid(bad),"cannot seal an incomplete side")
+	check(Hiker.go(host,1,Tools.point(e,"driver",1,true)),"make space for a partner")
+	check(host.command(2,{"op":"step_out"})=="","second suit takes over")
+	var approach := p+(p-Ground.site_at(e.site)-Plan.offset(e.layout,e.project)).normalized()*0.79
+	check(Hiker.go(host,2,approach) and Hiker.work(host,2,"take",0),"pick up the case where the first suit set it down")
+	if failures: return
+	check(e.walkers["2"].bundle==0 and e.build.dropped[0].is_empty(),"one owner")
+	bad = host.snapshot()
+	bad.vessel.expedition.walkers["1"].bundle = 0
+	check(not Link.valid_snapshot(bad),"cannot duplicate case ownership")
+	check(Hiker.go(host,2,Tools.point(e,"mount",0,true)),"partner visits interrupted work")
+	check(host.command(2,{"op":"use_tool","tool":"mount","index":0})=="" and absf(e.walkers["2"].age-1.4)<0.001,"resume at partial cartridge")
+	host.advance(0.20)
+	check(host.building.build.feed[0]>=stroke,"Second suit resumes the same feed on disk")
+	host.leave()
+	check(e.build.feed[0]>stroke,"guest disconnect keeps additional travel")
+	check(host.command(1,{"op":"recover_seat"})=="","recover offline astronaut")
+	check(e.build.courses==[1,0] and Tools.next(e,"1",0)=="take","unspent materials return to pallet")
+	check(Hiker.stock(host,1,0) and Hiker.work(host,1,"mount",0),"pick up remaining stock")
+	check(e.build.courses==[2,0],"resume at second cartridge")
+	host.join()
+	valid(host,"After handoff")
 
 
 func resume_lab() -> void:
@@ -201,10 +281,74 @@ func resume_lab() -> void:
 	check(FileAccess.get_file_as_bytes(path)==original,"Preserve unreadable original")
 
 
+func instruments() -> void:
+	for tool: String in Tools.TARGET:
+		for i in 2:
+			var t := Tools.mark(tool,i)
+			var dial := Tools.dial(tool,i,t)
+			check(dial.y>0 and dial.y<dial.x and dial.x<dial.z and dial.z<1,"reachable "+tool)
+			check(absf(Tools.reading(tool,i,t)-Tools.TARGET[tool][i])<0.0001,"scale "+tool)
+			for j in 121:
+				var age: float = j*Tools.SECONDS[tool]/120.0
+				dial = Tools.dial(tool,i,age)
+				check(dial.x>=0 and dial.x<=1 and (dial.x>=dial.y and dial.x<=dial.z)==Tools.matched(tool,i,age),"display and physics agree "+tool)
+	var host := start("builder")
+	var e: Dictionary = host.flight.s.expedition
+	host.command(1,{"op":"step_out"})
+	for job: Array in Hiker.steps(e):
+		check(Hiker.go(host,1,Tools.point(e,job[0],job[1],true)),"weld station "+str(job))
+		if job[0]=="welder":
+			check(host.command(1,{"op":"use_tool","tool":"welder","index":job[1],"reverse":true})!="","cannot reverse a weld")
+			check(not Hiker.work(host,1,"welder",job[1],0.93),"partial bead")
+			check(e.build.feed[job[1]]>0.4 and job[1] not in e.build.seams,"unsealed partial seam recorded")
+			check(Hiker.work(host,1,"welder",job[1],1.16),"finish only the remaining length")
+		else: check(Hiker.work(host,1,job[0],job[1]),"prepare fitting "+str(job))
+	check(e.build.feed==[0.0,0.0] and e.build.stage=="ready","both welds complete")
+
+
+func seal_recovery() -> void:
+	var host := start("builder")
+	var e: Dictionary = host.flight.s.expedition
+	check(host.command(2,{"op":"plan_site","kind":"garden","revision":0,"spec":e.layout.garden.duplicate()})=="","Select the glass kit")
+	check(e.project=="garden" and host.command(2,{"op":"step_out"})=="","Guest prepares to seal")
+	if failures: return
+	var w: Dictionary = e.walkers["2"]
+	for job: Array in Hiker.steps(e):
+		var i: int = job[1]
+		check(Hiker.go(host,2,Tools.point(e,job[0],i,true)),"Go to "+str(job))
+		if failures: return
+		if job[0]!="pressure":
+			check(Hiker.work(host,2,job[0],i),"Prepare seal "+str(job))
+			continue
+		var pump := {"op":"use_tool","tool":"pressure","index":i}
+		var vent := pump.duplicate()
+		vent.reverse = true
+		check(not Hiker.work(host,2,"pressure",i,0.65) and w.result=="Missed band","Low reading leaves joint open")
+		check(host.command(2,{"op":"use_tool","tool":"pressure","index":i,"reverse":1})!="","Reject a malformed direction")
+		for tick in 38:
+			check(host.command(2,pump)=="","Pump")
+			host.advance(0.1)
+		check(w.age==Tools.SECONDS.pressure and w.tool=="pressure" and i not in e.build.seams,"The stop never falsely seals a joint")
+		check(host.command(2,vent)=="","Reverse at full travel")
+		host.advance(0.2)
+		check(w.reverse and absf(w.age-Tools.SECONDS.pressure+0.1)<0.0001,"Venting travels at half rate")
+		valid(host,"Valve vents")
+		for tick in 46:
+			if Tools.matched("pressure",i,w.age): break
+			host.command(2,vent)
+			host.advance(0.1)
+		check(host.command(2,{"op":"release_tool"})=="" and w.result=="Seal holds","Recover an overshoot at seal "+str(i))
+		check(not w.reverse and e.build.seams.count(i)==1,"Stow the valve after a single seal")
+	check(e.build.stage=="ready","Independent seal targets allow commissioning")
+
+
 func _initialize() -> void:
 	independent()
 	site_plans()
 	fasteners()
+	case_handoff()
+	instruments()
+	seal_recovery()
 	resume_lab()
 	print(checks," moonwalk checks: ",failures," failures")
 	quit(int(failures>0))

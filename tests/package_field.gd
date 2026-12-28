@@ -57,7 +57,7 @@ func build() -> bool:
 	if not handover(e): return false
 	print("Exported guest took the wheel after ",Time.get_ticks_msec()-start," ms")
 	if not guest_ready(): return false
-	for task: Array in [["level",0],["driver",0],["driver",1],["welder",1],["welder",0]]:
+	for task: Array in Hiker.steps(e):
 		var target := Hiker.Tools.point(e,task[0],task[1],true)
 		if not Hiker.go(host.authority,1,target) or not Hiker.work(host.authority,1,task[0],task[1]):
 			printerr("Work failed on ",task," at ",target,". ",e.walkers["1"])

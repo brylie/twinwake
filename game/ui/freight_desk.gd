@@ -15,9 +15,9 @@ const DETAIL := {
 	"habitat":"Build a pressurised home. Bring researchers on First residents once the air loop works.",
 	"garden":"Grow food during four-day shifts. Light and irrigation draw on local reserves.",
 	"fuel":"A 156 kg pallet adds 120 kg of usable propellant to the 360 kg surface tank.",
-	"loft":"Install a pressurised module with four storage berths at Waystation. This stays in orbit.",
-	"truss":"Folded solar wings. Join the bus bar on EVA after fitting the orbital habitat.",
-	"pier":"A ferry dock with four chilled sample lockers. Fit the pump to the powered station.",
+	"loft":"Close three rings of the pressure hull on EVA. Adds four berths at Waystation.",
+	"truss":"Join the bus bar and fly an 84 kg beam with two jet packs. Adds solar wings.",
+	"pier":"Fit the pump, two cold berths and radiators. Adds four chilled sample lockers.",
 	"shell":"Bring both lab parts in either order. The first waits in storage beside the habitat.",
 	"bench":"Deliver the instrument bench. Mount the completed lab on the habitat and calibrate it.",
 	"empty":"With one empty rack, choose at least one case to bring home."

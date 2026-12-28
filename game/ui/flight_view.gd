@@ -161,7 +161,11 @@ func present(delta: float, focused: bool) -> void:
 	if has_input != moving or (has_input and clock >= next_input):
 		moving = has_input
 		next_input = clock + 0.1
-		var axis := scene.thrust_direction(Vector3(x, y, z))*trim
+		# A shared beam uses station axes, independent of either player's lens.
+		var axis := Vector3(x,y,z)
+		if not link.state.suits[str(link.seat)].get("coupled",false):
+			axis = scene.thrust_direction(axis)
+		axis *= trim
 		link.send({"op": "move", "x": axis.x, "y": axis.y, "z": axis.z})
 
 
@@ -198,6 +202,21 @@ func render_snapshot() -> Dictionary:
 		return link.state
 	shown.pitch = lerp_angle(previous.pitch,s.pitch,t)
 	shown.heading = lerp_angle(previous.heading,s.heading,t)
+	var beam: Dictionary = s.ops.get("fit",{}).get("beam",{})
+	var prior: Dictionary = previous.ops.get("fit",{}).get("beam",{})
+	if not beam.is_empty() and prior.get("phase")==beam.phase and beam.phase in ["flight","reel","lock"]:
+		# Interpolate just the rigid member. Derive both pairs of hands
+		# from that single transform even when looking through the guest.
+		shown.ops = s.ops.duplicate()
+		shown.ops.fit = s.ops.fit.duplicate()
+		shown.ops.fit.beam = beam.duplicate(true)
+		var body: Dictionary = shown.ops.fit.beam.body
+		var point := Spacewalk.position(prior.body).lerp(Spacewalk.position(body),t)
+		var turn := Spacewalk.attitude(prior.body).slerp(Spacewalk.attitude(body),t)
+		Yard.Beam.Motion.write(body,point,turn,Spacewalk.velocity(body),Spacewalk.angular(body))
+		draw_state.suits = link.state.suits.duplicate(true)
+		for suit: Dictionary in draw_state.suits.values():
+			if suit.coupled: Yard.Beam.pose(suit,body)
 	if Flight.Expedition.active(previous) and Flight.Expedition.active(s):
 		shown.expedition = s.expedition.duplicate()
 		shown.expedition.walkers = s.expedition.walkers.duplicate(true)
@@ -208,7 +227,10 @@ func render_snapshot() -> Dictionary:
 			if Flight.Expedition.Walk.position(w).distance_to(Flight.Expedition.Walk.position(before))>1.5: continue
 			for k: String in ["x","z","h","metres","vx","vz"]: w[k] = lerpf(before[k],w[k],t)
 			w.yaw = lerp_angle(before.yaw,w.yaw,t)
-			if w.tool==before.tool: w.age = lerpf(before.age,w.age,t)
+			if w.grounded==before.grounded:
+				w.vertical = lerpf(before.vertical,w.vertical,t)
+				w.stance = lerpf(before.stance,w.stance,t)
+			if w.tool==before.tool and w.age>=before.age: w.age = lerpf(before.age,w.age,t)
 		var r: Dictionary = s.expedition.rover.duplicate()
 		var old: Dictionary = previous.expedition.rover
 		if FieldHUD.Rover.position(r).distance_to(FieldHUD.Rover.position(old))<3:
@@ -423,8 +445,12 @@ func status() -> void:
 		var tip_text := "Use the menu to pass controls and exchange flight roles."
 		if outside and Yard.docked(s.ops):
 			var place: String = link.state.suits[str(link.seat)].station
-			role = {"rig":"Rigger","bolt":"Mechanic","inspect":"Free EVA"}[place]
-			tip_text = "Switch jobs with B when your hands are free."
+			if place in ["beam","beam_bolt","install"]:
+				role = "Left crew" if link.seat==1 else "Right crew"
+				tip_text = "Each suit works its own end. R shows both ends."
+			else:
+				role = {"rig":"Rigger","bolt":"Mechanic","inspect":"Free EVA"}[place]
+				tip_text = "Switch jobs with B when your hands are free."
 		elif outside:
 			role = "Operator" if s.work.operator==link.seat else "Technician"
 			if s.panel=="fixed": role = "Free EVA"
@@ -543,7 +569,10 @@ func station_status() -> void:
 	label(x+13,y+25,"EVA LAB   /   WAYSTATION" if lab else "WAYSTATION   ·   Docked",14,SEA,true)
 	if "fit" in s.ops:
 		var f: Dictionary = s.ops.fit
-		label(x+13,y+51,"%s    ·    %d / 2 bolts    ·    %d outside" % [Yard.PART[f.kind],f.bolts,link.state.suits.size()],14,PAPER)
+		var detail := "%s    ·    %d / 2 bolts" % [Yard.PART[f.kind],f.bolts]
+		if "beam" in f: detail = "Crossbeam   ·   "+YardHUD.Team.stage(f.beam)
+		if "install" in f: detail = "%d / %d sections" % [f.install.ends[0].step+f.install.ends[1].step,2*Yard.Install.count(f)]
+		label(x+13,y+51,detail+"   ·   %d outside" % link.state.suits.size(),14,PAPER)
 	else:
 		var line_text := "Core online   ·   Cargo arm ready"
 		if t.get("depot",false):
@@ -637,9 +666,10 @@ func menu() -> void:
 	line(x, y + 350, x + 356, y + 350)
 	if "assembly_lab" in s.expedition:
 		label(x,y+376,"EVA lab    /    Start a new exercise",14,SKY,true)
-		for i in range(Yard.Cargo.HARDWARE.size()):
-			var k: String = Yard.Cargo.HARDWARE[i]
-			button("restart_eva:"+k,Rect2(x+121*i,y+389,113,38),["Habitat","Truss","Pier"][i],FIELD,link.seat==1,14,Yard.PART[k])
+		var exercises := Yard.Cargo.HARDWARE+["beam"]
+		for i in exercises.size():
+			var k: String = exercises[i]
+			button("restart_eva:"+k,Rect2(x+90*i,y+389,86,38),["Habitat","Truss","Pier","Beam lift"][i],FIELD,link.seat==1,14,Yard.PART.get(k,"Practise the two-ended lift"))
 		button("hangar",Rect2(x,y+443,175,38),"Back to hangar",FIELD,link.seat==1,14)
 		button("leave",Rect2(x+182,y+443,174,38),"Leave session",FIELD,true,14)
 		label(x,y+510,"No cargo, awards or checkpoints change.",14,MUTED)

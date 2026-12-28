@@ -40,6 +40,34 @@ static func socket(layout: Dictionary, kind: String, i: int, stand: bool=false) 
 	return offset(layout,kind)+direction*(RING[kind]+(1.05 if stand else 0.0))
 
 
+static func fitting(layout: Dictionary, kind: String, i: int, step: int) -> float:
+	# The cassette rail has sockets every 15 degrees. Fit front, middle
+	# and aft panels from the corresponding part of the ring. On a tight
+	# plan, use the nearest clear service position. The anchor at 75
+	# degrees has already passed the drawing board's clearance checks.
+	if kind=="annex": kind = "habitat"
+	var sign_x := -1.0 if i==0 else 1.0
+	var ideal := 3+step*3
+	var centre := offset(layout,kind)
+	var fixed := [Vector3(Ground.PROBE.x,0.98,Ground.PROBE.y),Vector3(Ground.STORES.x,0.94,Ground.STORES.y),
+		Vector3(SEISMIC.x,0.4,Ground.PROBE.y+SEISMIC.y)]
+	for other: String in KINDS:
+		if other!=kind: fixed.append_array(bodies(layout,other))
+	if kind=="habitat": fixed.append(bodies(layout,kind)[1])
+	for n in [ideal,ideal+1,ideal-1,ideal+2,ideal-2]:
+		if n<3 or n>10: continue
+		var angle: float = n*sign_x*TURN
+		var foot: Vector2 = centre+axis(layout,kind,angle)*(RING[kind]+1.05)
+		if foot.length()>ZONE: continue
+		var free := true
+		for body: Vector3 in fixed:
+			if foot.distance_to(Vector2(body.x,body.z))<body.y+0.70:
+				free = false
+				break
+		if free: return angle
+	return sign_x*5*TURN
+
+
 static func steps(layout: Dictionary) -> Vector2:
 	return offset(layout,"habitat")+axis(layout,"habitat")*3.08
 

@@ -34,7 +34,7 @@ const XL_DRY := 142.0
 const XL_FUEL := 280.0
 const XL_MASS := XL_DRY+XL_FUEL
 const MAX_LOAD := 540.0
-const TRANSFER := 6.4
+const TRANSFER := 15.6
 
 
 static func slot(kind: String, route: String="direct") -> Dictionary:

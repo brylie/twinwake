@@ -66,6 +66,12 @@ func solar(h: float) -> void:
 			strut(pin,Vector3.ZERO,Vector3(0,0,0.035),0.034,INCONEL,6)
 			strut(pin,Vector3.ZERO,Vector3(0,0,0.036),0.021,SHADOW,6)
 			strut(pin,Vector3(0.026,0,0.031),Vector3(0.026,0,0.036),0.003,ALLOY,8)
+			if i<2:
+				var z := 0.057 if i==0 else -0.057
+				for y_at in [-0.36,0.36]:
+					var pin_at := Vector3(d*0.91,y_at,z)
+					strut(node,pin_at-Vector3.UP*0.044,pin_at+Vector3.UP*0.044,0.021,BRASS)
+					strut(node,Vector3(d*0.857,y_at,0),pin_at,0.017,ALLOY)
 			if i==2:
 				light_capsule(node,Vector3(0.9*d,-0.404,0),0.012,MINT)
 				if d>0:
@@ -78,12 +84,8 @@ func unfold(amount: float) -> void:
 	if wings.is_empty(): return
 	for j in range(2):
 		var d := -1.0 if j==0 else 1.0
-		var point := Vector3((radius+0.213)*d,wings[3*j].position.y,0.46*(1-amount))
-		for k in range(3):
-			var node := wings[3*j+k]
-			node.position = point
-			node.rotation.y = d*(1.0 if k%2==0 else -1.0)*1.486*(1.0-amount)
-			point += node.basis*Vector3(0.91*d,0,0)
+		var point := Vector3((radius+0.213)*d,wings[3*j].position.y,0)
+		concertina(wings,3*j,point,d,0.91,0.057,amount)
 
 
 

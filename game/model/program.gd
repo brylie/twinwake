@@ -127,13 +127,13 @@ const FLIGHTS := {
 		"name":"Power and ice", "needs":["scout","platform"], "award":"Water and power",
 		"goal":"Use Waystation to find the beacon, then drive a folded array and drill to the site.",
 		"why":"Traction is limited in low gravity. A heavy load takes more time to stop under the same brake force.",
-		"crew":"Unload together. Use V to walk, B to plan and F to build. Pilot sets tilt. Engineer lowers the drill.",
+		"crew":"Unpack the drive and drill. Crimp each connector to size. The pilot sets the array tilt and the engineer lowers the drill.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"habitat":{
 		"name":"Room to breathe", "needs":["grid"], "award":"Pressure habitat",
 		"goal":"Transport a packed habitat, seal the air loop and leave a safe home for two.",
-		"why":"An expanding hull fits through the transport envelope. Life support needs power before anyone moves in.",
-		"crew":"Lay the foundation and share the welds. Pilot pressurises the cabin. Engineer sets airflow.",
+		"why":"Curved walls nest together for transport. The cabin holds air only once you close both halves and weld the seams.",
+		"crew":"Fit a case on each side and share the welds. The pilot pressurises the cabin. The engineer sets airflow.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"crew":{
 		"name":"First residents", "needs":["habitat"], "award":"Research shifts",
@@ -145,7 +145,7 @@ const FLIGHTS := {
 		"name":"Under glass", "needs":["crew"], "award":"Crop experiments",
 		"goal":"Assemble a hydroponic greenhouse and bring the flight crew home. Try a crop in Research.",
 		"why":"Growing food offsets shipments but draws water and power. Compare harvests for the same four days.",
-		"crew":"Seal the frame together. Pilot sets the water feed. Engineer tunes the lamps.",
+		"crew":"Glaze the dome and check the seals. The pilot sets the water feed while the engineer tunes the lamps.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"sustain":{
 		"name":"Supply line", "needs":["crew"], "award":"Repeatable supply flights",
@@ -163,7 +163,7 @@ const FLIGHTS := {
 		"name":"Orbital harbour", "needs":["platform"], "award":"Four orbital storage berths",
 		"goal":"Dock at the core. Use the arm to lift the habitat. Go outside to connect the air system and secure its frame.",
 		"why":"The arm supports the mass. Bolts carry the load once you release the arm. Fit the air manifold before pressurising.",
-		"crew":"One suit carries the air manifold. The other sets two bolts with a torque driver. Return both suits before deployment.",
+		"crew":"One suit carries the air manifold. The other sets two bolts. Close three rings together, then return to the cabin.",
 		"parts":FIELD_KIT,"steps":["lunar_orbit","rendezvous_burn","matched","dock","exchange","depart","return_burn","safe"]},
 	"fuel":{
 		"name":"Fuel reserve", "needs":["grid"], "award":"240 kg reserve established",
@@ -175,7 +175,7 @@ const FLIGHTS := {
 		"name":"Field laboratory", "needs":["crew"], "award":"Research shifts prepare cases",
 		"goal":"Deliver the lab hull and its instruments in either order. Fit the new laboratory to the inhabited base.",
 		"why":"Shipping in sections keeps each landing light. The first piece stays crated until its partner arrives.",
-		"crew":"Bring both pieces to the site. Secure the joints on the habitat and calibrate the lab together.",
+		"crew":"Fit the oven and detector to the habitat. Align the sights and calibrate the lab together.",
 		"parts":FIELD_KIT,"steps":HAUL},
 	"returns":{
 		"name":"Bring science home", "needs":["annex"], "award":"Electrolysis at the outpost",
@@ -187,13 +187,13 @@ const FLIGHTS := {
 		"name":"Power truss","needs":["depot"],"award":"Solar wings for the ferry pier",
 		"goal":"Fit a folding power truss to Waystation. Join the electrical bus on EVA and deploy both solar wings.",
 		"why":"A large array catches sunlight but gives a small force a long lever. Lock the hinges before opening it.",
-		"crew":"Carry the bus bar with short RCS pulses. Your partner can start bolting the hinge while you fly.",
+		"crew":"Fit the bus bar and tighten both bolts. Grip opposite ends of the beam and call the burns together.",
 		"parts":FIELD_KIT,"steps":["lunar_orbit","dock","truss_fit","exchange","depart","return_burn","safe"]},
 	"pier":{
 		"name":"Ferry pier","needs":["truss"],"award":"Four refrigerated sample lockers",
 		"goal":"Add a transfer dock and cold store. Fit the coolant pump outside, tighten the joints and run a test.",
 		"why":"Samples must stay cold between launches. The pump moves waste heat to the radiators. The truss supplies power.",
-		"crew":"Brake and seat the pump. While your partner tightens the bolts, get ready to test the flow.",
+		"crew":"Fit the pump and test the flow. Each crew member installs a cold berth and a radiator.",
 		"parts":FIELD_KIT,"steps":["lunar_orbit","dock","pier_fit","exchange","depart","return_burn","safe"]},
 	"ferry":{
 		"name":"Surface ferry","needs":["pier","scout"],"award":"Ferry service to the outpost",
@@ -266,9 +266,9 @@ const STEPS := {
 	"ascend":["Lift off to rendezvous","Time launch to meet the orbiting ship. Climb and rebuild sideways speed."],
 	"rejoin":["Dock with the orbiter","Match velocity before docking. Transfer the sample and leave the lander behind."],
 	"platform":["Release the core","Open the bay in Oru orbit. Release Waystation’s relay and docking node."],
-	"loft_fit":["Connect the habitat on EVA","Install the air manifold and torque both fasteners. Return to the cabin to pressurise."],
-	"truss_fit":["Connect the truss on EVA","Fit the bus bar and tighten both hinge bolts before deploying the panels."],
-	"pier_fit":["Connect the pier on EVA","Fit the coolant pump and tighten the flanges before chilling the lockers."],
+	"loft_fit":["Connect the habitat on EVA","Test the manifold. Fit the lower shell, window belt and roof collar from opposite sides."],
+	"truss_fit":["Connect the truss on EVA","Test the bus bar, then fly the beam together. Catch each end and torque its bolt."],
+	"pier_fit":["Connect the pier on EVA","Test the coolant pump, then fit the cold berths and radiators at both banks."],
 	"cache_dock":["Dock again at Waystation","After meeting the orbiter, use its uncovered collar to dock at the pier."],
 	"cache_cold":["Store the cold cases","Send the samples through the sealed tunnel. Fly Sample courier later to take them home."],
 	"collect_cold":["Collect the cold cases","The pier kept your samples cold between flights. Load them before you undock."],
@@ -497,7 +497,9 @@ static func cue(key: String, e: Dictionary) -> Array:
 		match e.build.stage:
 			"plan": return ["Place a foundation","B moves the footprint. Step out with V. Level the pad at A or B with F."]
 			"anchor": return ["Tighten anchors   %d / 2" % e.build.anchors.size(),"Release F in the teal band. Too little torque lets the joint slip."]
-			"frame": return ["Seal seams   %d / 2" % e.build.seams.size(),"Hold F at each joint. A continuous weld seals the frame before testing."]
+			"frame":
+				var finish: String = Expedition.Tools.FINISH[e.project]
+				return ["Fit both sides   %d / 2" % e.build.seams.size(),"Carry the cases from the pallet. Use F at three sockets on each side, then "+Expedition.Tools.ACTION[finish].to_lower()+"."]
 			"ready": return ["Start the test","Park Trail near the beacon for power. Press F beside the frame or aboard."]
 	if e.phase=="commission":
 		return [Expedition.Commission.BRIEFS[e.project][0],"Release both controls in their bands. A steady reading verifies the system."]

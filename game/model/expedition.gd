@@ -17,7 +17,7 @@ const Plan := Tools.Plan
 const Walk := Tools.Walk
 const ENGINEER := ["waypoint","pan","field_work","claim_site","sync_base","deploy_rover","set_secondary"]
 const PILOT := ["drive_rover","park_rover","tow","set_primary"]
-const PERSONAL := ["step_out","step_in","stride","hop","use_tool","release_tool","plan_site","test_kit"]
+const PERSONAL := ["step_out","step_in","stride","hop","use_tool","release_tool","put_down","plan_site","test_kit"]
 const ACTIVE := ["survey","haul","build","commission","return","collect"]
 const EXERCISES := ["practice","grid","habitat","garden","builder"]
 const WORK_TIME := 2.4
@@ -173,7 +173,7 @@ static func stopped(r: Dictionary) -> bool:
 
 
 static func check_kit(e: Dictionary, who: String) -> String:
-	if e.phase!="build" or e.build.stage!="ready": return "Finish both seams first."
+	if e.phase!="build" or e.build.stage!="ready": return "Complete both sides of the installation first."
 	if not stopped(e.rover): return "Park Trail to stabilise the power feed."
 	if Rover.position(e.rover).distance_to(Ground.site_at(e.site))>Plan.ZONE:
 		return "Bring Trail back within 13 m of the beacon."
@@ -312,6 +312,7 @@ func personal(s: Dictionary, events: Array, seat: int, cmd: Dictionary) -> Strin
 		"stride","hop":
 			if who not in e.walkers: return "Step out before using the suit."
 			return Walk.input(e.walkers[who],cmd)
+		"put_down": return Tools.set_down(e,who,obstacles(e))
 		"use_tool":
 			return Tools.begin(e,who,cmd)
 		"release_tool":
@@ -361,7 +362,7 @@ static func obstacles(e: Dictionary, unloading: bool=false) -> Array:
 	var pallet: bool = e.job in ["sustain","crew"] and (unloading or e.placed>=0)
 	if "trip" in e:
 		pallet = (unloading or e.placed>=0 or e.trip.fuel>0 or e.trip.parts.size()==1)
-	if e.phase=="build": pallet = e.build.stage=="plan" or e.job=="builder"
+	if e.phase=="build": pallet = true
 	var depot: Dictionary = e.get("trip",e.get("stock",{}))
 	if depot.get("fuel",0)>0 or depot.get("parts",[]).size()==1: pallet = true
 	if unloading and e.project in Plan.KINDS and e.project not in e.modules: pallet = true
@@ -485,8 +486,11 @@ static func normalize(e: Dictionary) -> void:
 	if "trip" in e: e.trip.back = int(e.trip.back)
 	for k: String in ["base","site","chosen","working","waypoint","plan_revision"]: e[k] = int(e[k])
 	if not e.rover.is_empty(): e.rover.away = int(e.rover.away)
-	for w: Dictionary in e.walkers.values(): w.index = int(w.index)
-	for list: Array in [e.samples,e.cores,e.sensors,e.build.get("anchors",[]),e.build.get("seams",[])]:
+	for w: Dictionary in e.walkers.values():
+		w.index = int(w.index)
+		w.touches = int(w.touches)
+		w.bundle = int(w.bundle)
+	for list: Array in [e.samples,e.cores,e.sensors,e.build.get("anchors",[]),e.build.get("seams",[]),e.build.get("courses",[])]:
 		for i in range(list.size()): list[i] = int(list[i])
 
 
@@ -563,6 +567,9 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 	for k: String in Rover.initial("empty"):
 		if k in ["remote","cargo","brake","grounded","blocked"]: continue
 		if not Assembly.number(r.get(k),-1e9,1e9): return false
+	for k: String in ["pitch_rate","roll_rate"]:
+		if not Assembly.number(r.get(k,0.0),-1.601,1.601): return false
+	if r.spring<0 or r.spring>Rover.TRAVEL+0.001: return false
 	if Rover.position(r).length()>Ground.LIMIT+0.001 or absf(r.speed)>9 or r.charge<0 or r.charge>1: return false
 	if r.odometer<0 or r.drive_ttl<0 or r.pan_ttl<0 or r.pan_ttl>Rover.TIMEOUT or r.drive_ttl>Rover.TIMEOUT: return false
 	if absf(r.gas)>1 or absf(r.turn)>1 or absf(r.pan)>1 or absf(r.steer)>Rover.LOCK+0.00001: return false

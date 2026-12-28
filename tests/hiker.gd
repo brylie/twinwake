@@ -38,13 +38,13 @@ static func go(host: Session, seat: int, goal: Vector2) -> bool:
 	var path := grid.get_id_path(Vector2i.ZERO,end,true)
 	if path.is_empty(): return false
 	var i := 0
-	for tick in range(path.size()*6+30):
+	for tick in range(path.size()*10+44):
 		var p := Walk.position(w)
 		var d := p.distance_to(goal)
-		if d<0.24: break
+		if d<0.24 and w.grounded: break
 		while i<path.size()-1 and p.distance_to(origin+Vector2(path[i])*CELL)<0.31: i += 1
 		var point := origin+Vector2(path[i])*CELL if i<path.size()-1 else goal
-		var v := (point-p).normalized()*minf(0.82,d*1.7)
+		var v := (point-p).normalized()*minf(0.82 if d>1.45 else 0.43,d*1.7)
 		if host.command(seat,stride(v))!="": return false
 		host.advance(0.055)
 	host.command(seat,stride(Vector2.ZERO))
@@ -58,7 +58,10 @@ static func go(host: Session, seat: int, goal: Vector2) -> bool:
 static func work(host: Session, seat: int, tool: String, index: int, seconds: float=-1.0) -> bool:
 	var e: Dictionary = host.flight.s.expedition
 	var w: Dictionary = e.walkers[str(seat)]
-	if seconds<0: seconds = 1.48 if tool=="driver" else Tools.SECONDS[tool]+0.07
+	if seconds<0:
+		seconds = Tools.SECONDS[tool]+0.08
+		if tool=="driver": seconds = 1.48
+		if tool in Tools.TARGET: seconds = Tools.mark(tool,index)
 	for i in range(ceili(seconds*10)):
 		var reason := host.command(seat,{"op":"use_tool","tool":tool,"index":index})
 		if reason!="":
@@ -67,7 +70,7 @@ static func work(host: Session, seat: int, tool: String, index: int, seconds: fl
 		host.advance(0.1)
 		if w.tool=="": break
 	host.command(seat,{"op":"release_tool"})
-	return w.result in ["Core sealed","Station online","Pad level","Anchor set","Seam sealed"] and w.fade>0
+	return w.result in ["Core sealed","Station online","Pad level","Anchor set","Case lifted","Section seated","Pack fitted"]+Tools.SEALED.values() and w.fade>0
 
 
 static func board(host: Session, seat: int) -> bool:
@@ -83,12 +86,27 @@ static func board(host: Session, seat: int) -> bool:
 	return false
 
 
+static func stock(host: Session, seat: int, side: int) -> bool:
+	var e: Dictionary = host.flight.s.expedition
+	if not go(host,seat,Tools.point(e,"take",side,true)) or not work(host,seat,"take",side): return false
+	return go(host,seat,Tools.point(e,"mount",side,true))
+
+
+static func steps(e: Dictionary) -> Array:
+	var jobs := [["driver",0],["driver",1]]
+	if e.project!="annex": jobs.push_front(["level",0])
+	for i in [1,0]:
+		jobs.append(["take",i])
+		for step in Tools.STOPS: jobs.append(["mount",i])
+		jobs.append([Tools.FINISH[e.project],i])
+	return jobs
+
+
 static func assemble(host: Session, seat: int=1, return_to_seat: bool=true) -> bool:
 	var e: Dictionary = host.flight.s.expedition
 	if e.phase!="build": return false
 	if str(seat) not in e.walkers and host.command(seat,{"op":"step_out"})!="": return false
-	for job: Array in [["level",0],["driver",0],["driver",1],["welder",1],["welder",0]]:
-		if job[0]=="level" and e.project=="annex": continue
+	for job: Array in steps(e):
 		var target := Tools.point(e,job[0],job[1],true)
 		if not go(host,seat,target) or not work(host,seat,job[0],job[1]): return false
 	if e.build.stage!="ready": return false

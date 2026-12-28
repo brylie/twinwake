@@ -214,13 +214,15 @@ func update(ground: Ground, r: Dictionary, aboard: bool, working: bool, pilot: i
 			var steering := driver==i+1
 			riders[i].ground_pose(true,true,0.0,-0.27*r.steer if steering else gaze)
 			riders[i].hold_controls(grips,i,steering)
+	var heights := Rover.droop(r.pitch,r.roll)
 	for i in range(4):
 		var wheel: Vector2 = Rover.WHEELS[i]
 		var point := Rover.axle(r,wheel)
 		var height: float = ground.elevation(point)-r.h
 		var offset := Vector3(wheel.x*Size.TRACK*0.5,height+Size.TYRE,wheel.y*Size.WHEELBASE*0.5)
-		var at := deck.transform*Vector3(offset.x,0,offset.z)
-		offset.y = maxf(offset.y,at.y-Size.TYRE*0.36-Rover.TRAVEL)
+		var droop: float = heights[i]+Size.TYRE-r.spring
+		# Wheels hang at full droop in flight, then compress on contact.
+		offset.y = clampf(offset.y,droop,droop+Rover.TRAVEL)
 		uprights[i].position = offset
 		uprights[i].rotation.y = -r.steer if i<2 else 0.0
 		rims[i].rotation.x = -r.spin

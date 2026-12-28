@@ -308,10 +308,30 @@ apply with **Enter**. Keep the southern approach and the stairs clear.
 Step out with **V**. Approach A or B and stand outside the footprint.
 Hold **F** to lay the foundation and lock its position. Divide the
 two anchors between the crew. Hold **F**, then release in the teal band
-to set the torque. Weld both joints by holding **F** at each one.
-One person can also work around the frame in sequence. Park Trail
-within 13 m of the beacon and press **F** beside the frame or from
-a seat to begin testing.
+to set the torque. The second anchor releases the hinged frame.
+
+Visit **Cargo**. The kit you delivered includes the frame, two cases of
+fittings and the parts stowed in the frame. Hold **F** to pick up A or B.
+Press **B** to compare the cases, their owners and remaining parts.
+Use **I** to switch back to the site plan. Follow **5** to the first work
+point. Hold **F** to fit one set, let go, then move to the next point.
+Each side takes three sets. Stop to look at the wall panels coming
+around from the back. A partly fitted panel stays on its runner.
+Use **G** to put the case down for a partner. Playing solo, do one
+side, then pick up the second case. Both sides need a final check.
+
+| Building | Finish your side | What to watch |
+| --- | --- | --- |
+| Habitat | Hold **F** to weld. | The bright bead cools behind the tool. You can resume a partial seam. |
+| Power and ice | Crimp each lead. | Jaw width decreases. Release **F** near 13.0 mm on A, 10.2 mm on B. |
+| Greenhouse | Pump each seal. | Release **F** near 49 kPa on A, 43 kPa on B. Hold **Shift + F** to bleed pressure if you go too far. |
+
+Use **Ctrl** for short steps near each tool. A longer bound leaves
+both boots off the ground. Try changing direction halfway through
+one, then try it with a planted foot. Where does the push come from?
+
+Park Trail within 13 m of the beacon and press **F** beside the frame
+or from a seat to begin testing.
 
 For each paired test the pilot uses **A/D**, the engineer uses **Q/E**.
 Release the controls with both markers in the teal bands. Solo, set one
@@ -443,8 +463,11 @@ trade 10 kg for 9 kWh and up to 8 L of water.
 **Field laboratory.** Once there are residents, deliver the 252 kg
 lab hull and 184 kg instrument bench in either order. The first piece
 waits at the site. On arrival of the second, step out with **V**. Use
-the sockets at the existing habitat, tighten both anchors and weld both
-seams. Run the calibration together, setting the sample temperature and
+the sockets at the existing habitat. Set the anchors, bring over the
+oven and optics cases and install their fittings. Look through each
+sight. The two start on opposite sides of zero. Hold **F** to move
+toward centre, add **Shift** to back up and release at zero error.
+Run the calibration together, setting the sample temperature and
 the reference wavelength. Recover to activate the lab and prepare the
 first sealed case. Each completed four-day shift packs another, up to six.
 
@@ -479,9 +502,9 @@ putting a base on the ground. You fly one vehicle at a time.
 | What the crew adds | Launch mass of the kit | Outside job | What becomes possible |
 | --- | ---: | --- | --- |
 | Waystation core | 318 kg | Deploy from the orbiter bay | Radio fix and a docking collar |
-| Orbital harbour | 298 kg | Fit a 22 kg air manifold and pressure test it | Four cargo berths |
-| Power truss | 188 kg | Roll a 14 kg bus bar 45° and check continuity | Two solar wings to power the pier |
-| Ferry pier | 236 kg | Roll a 32 kg pump the other way by 30° and check flow | Four cold lockers for samples |
+| Orbital harbour | 298 kg | Fit and test the 22 kg air manifold, then close three rings of the pressure shell | Four cargo berths |
+| Power truss | 188 kg | Roll a 14 kg bus bar 45°, check continuity and fly an 84 kg crossbeam together | Two solar wings to power the pier |
+| Ferry pier | 236 kg | Roll a 32 kg pump the other way by 30°, check flow and install the cold berths and radiators | Four cold lockers for samples |
 
 Launch each kit separately or use Lark XL after **First tracks**. For
 example, 298 + 188 = 486 kg fits under the 540 kg pallet limit. Put the
@@ -519,8 +542,7 @@ your project ledger and flight saves alone.
 5. Once the catches hold, the **mechanic** torques the lower bolt.
    The **rigger** presses **F** at the fitted unit to check the connection.
    Stay still until the instrument finishes. Moving away interrupts the
-   reading. Both fly back with **V**. Choose **Deploy** in the cabin.
-   Finish any other transfers, undock and return safely to bank the work.
+   reading. The next task depends on what you brought. Stay outside.
 
 Try flying without the approach aid. **WASD** and **Q/E** thrust relative
 to your view. Arrows turn your body. Hold **Shift** for smaller inputs.
@@ -537,6 +559,42 @@ equipment line also catches a runaway part. **B** changes jobs when
 your hands are free. Solo, finish the rigging first and the suit will
 offer the driver next. If the guest disconnects, a carried unit returns
 on its line and the host can continue alone.
+
+### Close the shell or fit the pier
+
+The host works on the left and the guest on the right. Wait for the roof
+to rise. Press **F** to approach your first feed screw. Hold **F** to
+roll the lower panels into place. When the feed stops, keep an eye on
+the rising torque and release inside your green band. Try releasing
+early. The ratchet keeps the panels in place while you take another
+grip. After both halves meet you can fit the windows, then the roof
+collar. Why would you want the lower ring closed before you build up?
+
+On the pier, fit a cold berth and radiator to each side. The two
+elevators can operate independently. Solo, **F** leads you from
+one work point to the next.
+
+### Fly the crossbeam together
+
+Choose **Beam lift** from the title screen to practise the truss
+without flying a shipment. Each suit approaches its end with **F**
+and takes the handle with **G**. Once both grip, try a short upward
+burst on one pack. Watch the far end. Now try the same burst on both.
+The offset between the force and the centre of mass determines how
+much the beam turns.
+
+Both tap **Z** to level. Use **W** to lift and **X** together to brake.
+**Q** closes the gap to the station. Make small corrections with
+**Shift**. Press **F** when your end is level, within 18 cm and below
+0.22 m/s. The first catch becomes a pivot. The second suit can swing
+the free end into its catch. Once both clamps pull home, use **F** to
+approach each bolt. Hold **F** to drive and release in the green band
+at 28 N·m on the left or 36 N·m on the right. Solo, a powered sling
+helps with the far end. Engage both catches and visit both bolts.
+
+After any of these installations, both players board with **V**.
+Choose **Deploy** in the cabin. Finish the other transfers, undock and
+return safely to bank the work.
 
 ### Supply runs in both directions
 

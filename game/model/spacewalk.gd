@@ -349,6 +349,7 @@ func route(who: String, station: Variant=null) -> void:
 
 func advance(dt: float) -> void:
 	for who: String in suits.keys():
+		if suits[who].get("coupled",false): continue # BeamMotion advances both grips together.
 		spin(who,dt)
 		step_suit(who, dt)
 	if suits.size() == 2:

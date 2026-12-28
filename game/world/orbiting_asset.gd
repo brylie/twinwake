@@ -37,14 +37,19 @@ func waystation() -> void:
 	for d: float in [-1,1]:
 		belt(self,d*0.305,0.067,0.245,ALLOY)
 		belt(self,d*0.238,0.029,0.244,CARBON)
-		strut(self,Vector3(0.167*d,-0.24,0),Vector3(0.34*d,-0.24,0),0.041,STEEL)
-		var hinge := pivot(self,Vector3(d*0.34,-0.24,0))
+		strut(self,Vector3(0.167*d,-0.24,0),Vector3(0.537*d,-0.24,0),0.041,STEEL)
+		var hinge := pivot(self,Vector3(d*0.537,-0.24,0))
 		wings.append(hinge)
 		for j in range(3):
 			if j:
-				hinge = pivot(hinge,Vector3(d*0.746,0,-0.027))
+				hinge = pivot(hinge,Vector3(d*0.746,0,0))
 				folds.append(hinge)
 			array_leaf(hinge,Vector3(d*0.373,0,0),0.713,0.483,0.018)
+			if j<2:
+				var p := Vector3(d*0.746,0,0.024 if j==0 else -0.024)
+				strut(hinge,p-Vector3.UP*0.22,p+Vector3.UP*0.22,0.012,BRASS)
+				for k in [-1,1]:
+					strut(hinge,p+Vector3.UP*k*0.209,Vector3(d*0.702,k*0.209,0),0.009,ALLOY)
 			strut(hinge,Vector3(0,-0.247,0),Vector3(0,0.247,0),0.012,INCONEL)
 		var panel := pivot(self,Vector3.ZERO,0 if d>0 else PI)
 		plate(panel,Vector3(0,0,0.228),Vector3(0.352,0.402,0.058),CERAMIC,0.025)
@@ -66,8 +71,8 @@ func satellite(camera: bool) -> void:
 		block(self,Vector3(0,d*0.282,0),Vector3(0.556,0.036,0.421),SILVER)
 		plate(self,Vector3(0,0,d*0.210),Vector3(0.432,0.404,0.035),CERAMIC,0.021)
 		strut(self,Vector3(0.254*d,-0.287,0.197),Vector3(0.254*d,0.287,0.197),0.015,STEEL)
-		strut(self,Vector3(0.254*d,0,0),Vector3(0.359*d,0,0),0.067,STEEL)
-		var node := pivot(self,Vector3(d*0.364,0,0))
+		strut(self,Vector3(0.254*d,0,0),Vector3(0.661*d,0,0),0.067,STEEL)
+		var node := pivot(self,Vector3(d*0.661,0,0))
 		wings.append(node)
 		array_leaf(node,Vector3(d*0.341,0,0),0.674,0.555,0.019)
 		block(node,Vector3(d*0.34,0,0),Vector3(0.013,0.565,0.031),STEEL)
@@ -144,9 +149,12 @@ func extend(value: float) -> void:
 	for i in range(wings.size()):
 		var d := -1.0 if i==0 else 1.0
 		if type=="platform":
-			wings[i].rotation.z = d*lerpf(PI/2,0.0,smoothstep(0.0,0.76,value))
+			wings[i].rotation.z = d*lerpf(PI/2,0.0,smoothstep(0.0,0.46,value))
 			for j in range(2):
-				folds[2*i+j].rotation.z = d*(1-2*j)*lerpf(-3.052,0.0,smoothstep(0.12+0.12*j,1.0,value))
+				var angle := d*(2*j-1)*PI*(1.0-smoothstep(0.32+0.12*j,0.88+0.12*j,value))
+				var axis := Vector3.BACK*(0.024 if j==0 else -0.024)
+				var pose := Basis(Vector3.UP,angle)
+				folds[2*i+j].transform = Transform3D(pose,Vector3.RIGHT*d*0.746+axis-pose*axis)
 		else:
 			wings[i].rotation.z = d*lerpf(1.514,0.0,value)
 

@@ -1,4 +1,4 @@
-# Twinwake 0.8.0
+# Twinwake 0.9.0
 
 A 3D space program for one or two people. Design a rocket, map Ardin,
 service a satellite, dock at Harbor and fly to Oru. Choose a research
@@ -6,11 +6,11 @@ site together, build a lunar outpost and plan the next supply flight.
 Start with a short hop, open the hangar with every part available or
 step straight onto Oru to practise driving, sampling and building.
 
-**New in 0.8.0** · [Build Waystation together](#assemble-waystation).
-Take separate spacewalks from the same hatch. Carry a service unit,
-torque the bolts and bring the new module online. The mission map uses
-names and prerequisites so you can switch between branches whenever
-you return. To jump straight to the tools, choose **EVA lab**.
+**New in 0.9.0** · Try **Beam lift** from the title screen.
+[Fly an 84 kg crossbeam together](#lift-a-crossbeam), one jet pack on each
+end. Or choose **Build on Oru** to [assemble an outpost](#build-a-base-together)
+from delivered kits. Carry the cases, close the shell and test your work.
+Both exercises support solo and two-player sessions.
 
 ## Connect
 
@@ -26,7 +26,7 @@ From a terminal, `./scripts/godot` finds `godot4`,
    You can fly alone.
 2. On the second computer choose **Join** with the host's LAN address.
    Use the Wi-Fi or Ethernet IPv4 address if the hangar suggests a VPN.
-   Both computers need the same build. This version uses protocol 8.
+   Both computers need the same build. This version uses protocol 9.
 3. Keep the host running. Rejoin it after a disconnect for a fresh
    snapshot at 1×. The host keeps the design, program, chart and saves.
 
@@ -84,11 +84,16 @@ Watch the deck drop as the load compresses the suspension.
 
 Practice preserves the original rocket, fuel, records and supplies. To
 keep a site in the program, fly **First tracks** and recover on Ardin.
+For a short jump, try an unloaded Trail. Accelerate straight ahead from
+Lark over the first crater lip. The tyres can only steer and brake while
+they touch the soil. Come at the rim slowly to keep more steering control.
 
 ## Leave the rover
 
-Stop Trail and press **V**. Walk with **WASD** relative to the camera,
-hold **Shift** to bound and press **Space** to jump. Rotate with **Q/E**
+Stop Trail and press **V**. Walk with **WASD** relative to the camera.
+**Shift** lengthens the bound and **Space** jumps from a planted foot.
+Once you push off, momentum carries you through the arc. Steer or brake
+on the next footfall. Hold **Ctrl** for short steps near tools. Rotate with **Q/E**
 or drag the view. Scroll to zoom. **T** looks down, **C** recentres
 and **M** shows both crew and the rover. Pick a destination on the map
 for a personal direction arrow. **0** follows Trail, **1–4** select an
@@ -122,16 +127,38 @@ the base. One player can also complete every step alone.
    Stand clear of the footprint and hold **F** to level the foundation.
    Once laid, it stays put.
 3. At each anchor hold **F** and release **inside the teal band**.
-   If a bolt is loose or overtight, try it again. With both anchors set,
-   hold **F** to weld each seam. Take opposite sides to work in parallel.
-4. Stop Trail within 13 m of the beacon. Stand by the frame or board
+   If a bolt is loose or overtight, try it again. The second anchor
+   releases the hinges. Watch the ribs rise from the foundation.
+4. Visit the **Cargo** pallet. Stand still and hold **F** to lift a case.
+   Take different cases to work in parallel. **5** guides you to your
+   next socket. **G** sets the case down for a partner to pick up.
+   Open **B** for the shared parts list. Squares show cases and circles
+   show work points. **I** switches between the list and the site plan.
+5. Hold **F** to install one set of parts, release, then walk to the
+   next marker. Work from front to back on your half. Each case holds
+   three sets of fittings. The top left shows both counts. If you stop
+   halfway through a fitting, the feed screw holds it for either player.
+6. Finish both sides with the tool for this building. Hold the welder
+   steady on the habitat. For the other tools, release in the marked
+   band. The two sides can have different targets. Read the jaw width
+   in millimetres, seal pressure in kPa or sight error in degrees.
+   If you overshoot a pressure or sight reading, keep **F** held and add
+   **Shift** to back up at half speed. A weld can resume partway along.
+7. Stop Trail within 13 m of the beacon. Stand by the frame or board
    Trail, then press **F** to test. Pilot uses **A/D** and engineer uses
    **Q/E**. Hold **Shift** for fine adjustment. Release both controls
    in their target bands and wait for the test to finish.
-5. Add the other two buildings. Try placing the greenhouse where you
+8. Add the other two buildings. Try placing the greenhouse where you
    can see it from the habitat steps. Leave with **Esc → Campus**.
    **Resume build** restores the plan, completed work and instruments.
    **Start over** asks for confirmation before replacing the lab.
+
+| Project | Fit and finish | Test together |
+| --- | --- | --- |
+| Habitat | Fit the hatch rails, windows and insulation, then weld the seams. | Set cabin pressure and airflow. |
+| Power and ice | Wire the array drive and drill, then crimp the terminals. | Aim the array and set drill depth. |
+| Greenhouse | Clip in the glazing, then check each seal under pressure. | Supply water and light to the nursery beds. |
+| Field laboratory · campaign | Fit the oven and detector kits, then align the optics. | Set oven temperature and the reference wavelength. |
 
 The lab is separate from the flight program. In the program, choose
 your site in **First tracks** and deploy **Waystation core**. Plan from Research
@@ -152,9 +179,18 @@ module**. When the boom stops, both players can press **V**. Press
 - **Mechanic** — Fly to the upper bolt with **F** while the rigger is
   moving. Hold **F** or the driver button and release inside the green
   torque band. Wait for the latch before tightening the lower bolt.
-- The rigger tests the connection with **F**. Both board with **V**.
-  Deploy from inside. Switch jobs with **B** when your hands are free.
-  Solo, each new task selects the tool you need.
+- The rigger tests the connection with **F**. During this service job
+  you can switch roles with **B** when your hands are free.
+- **Habitat and pier** — The host works on the left and the guest on
+  the right. **F** flies to the next feed screw. Hold **F** while it
+  draws the part into place. Keep holding until the driver picks up
+  the load, then release on green. A pawl holds partial travel.
+  Close both halves of each habitat ring before starting the next one.
+  The pier has a separate cold berth and radiator on each side.
+  Solo, your suit guides you between the two banks.
+- **Power truss** — [Bring the crossbeam up together](#lift-a-crossbeam).
+  Once all work is complete, both board with **V**. The engineer can
+  now deploy the module from inside.
 
 **In the campaign**, open **P → Waystation**. Place the core, add the
 habitat, wire the solar truss and fit the refrigerated pier. You can
@@ -164,6 +200,31 @@ explains how to send supplies down to a surveyed site and return
 samples on a later flight without a lander. While docked at the finished
 pier, press **R** to inspect the cold lockers. An amber bar moves as the
 case travels through the tunnel. A steady mint bar marks a stored case.
+
+### Lift a crossbeam
+
+Choose **Beam lift** on the title screen to start at this step. Both
+players press **V** to go outside, **F** to approach and **G** to take
+their grips. The rack opens when both ends are held. Press **P** for
+the lab guide (**H** in flight) and **R** for a view of both ends.
+
+1. Both tap **Z** to level the beam. Call the burn together. Equal
+   thrust translates it. Unequal thrust turns it. The controls refer
+   to the station while you hold on, even if your cameras differ.
+2. Use **W** to lift, **X** on both packs to brake, then **Q** to
+   close the last metre. **S** lowers, **A/D** move sideways and
+   **E** backs out. Releasing thrust leaves you coasting. Use **Shift**
+   for small corrections. Watch your own offsets in centimetres.
+3. Press **F** when your end is level, within 18 cm and moving below
+   0.22 m/s. The first catch becomes a pivot. The other player can
+   swing their end in and press **F** too. The clamps pull both ends
+   home and release your gloves.
+4. Press **F** to reach your bolt. Hold **F** and let go on green.
+   The left bolt takes 28 N·m and the right takes 36 N·m.
+
+**G** lets go. Before either catch seats, both can release and either
+can press **T** to reel the beam back. Solo, a powered sling mirrors
+the other end. Engage both catches with **F** and visit both bolts.
 
 ## Plan a lunar shipment
 
@@ -335,7 +396,7 @@ change the outpost and its stores.
 | Waystation EVA | H for help, F to approach, latch, test or hold the driver. G grab or release, T recall, J/K pulse, Shift trim, Z roll assist, B change job, R joint camera. |
 | Docking at Harbor, Waystation or the orbiter | R port camera. The pilot adjusts closing speed with W/S and holds with Space. The engineer taps arrows to translate and X to brake both axes. |
 | Trail | W/S drive, A/D steer, Space brake. Engineer uses 1–3 for sites and Q/E for the mast. F interacts. M shows survey results or a delivery route. T toggles the overhead camera. |
-| On foot | V step out or board. WASD walk, Shift bound, Space jump, Q/E turn. B site plan, F use tool, M field map. |
+| On foot | V step out or board. WASD lope, Ctrl short steps, Shift bound, Space jump, Q/E turn. B plan, F use tool, G set down case, M map. |
 | Commissioning | A/D and Q/E adjust one system per seat. Shift moves slowly. Release both inside their target bands. |
 | Local settings | F2 clear view, F6 lightning, F7 reentry vibration, F8 sound, F11 fullscreen. |
 
@@ -355,6 +416,8 @@ Opening an older lander design moves Lark to the nose and preserves
 its load. Existing orbital checkpoints start with the fairing gone.
 The separate `building-lab.json` holds the construction lab. Reopening
 it puts both seats back aboard Trail and repeats an unfinished test.
+Completed sections and cases set down on site persist. A case carried
+when the lab closes returns to the pallet with its remaining fittings.
 **Lunar start** keeps its own set of these files under `user://lunar-start/`.
 Earlier records and coasting saves load without overwriting the originals.
 Back up the folder first if you intend to return to an earlier build.
@@ -375,9 +438,11 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   `./scripts/test-visuals --minimize fit campus_views field_views boots outpost_views`.
   Use `./scripts/test-visuals --minimize freight_views waystation_views terminal_views`
   for planning, docking, shipment, orbital storage and return checks.
-- `./scripts/test-visuals --minimize yard_views` plays all three EVA builds
-  with two connected seats. `./scripts/film yard` records a portrait video
-  of orbital construction, cargo storage and sample collection.
+- `./scripts/test-visuals --minimize yard_views beam_views` plays the EVA
+  builds and the two-ended lift with two connected seats. `./scripts/film yard`
+  records a portrait video of orbital construction, cargo storage and
+  sample collection. `./scripts/film outpost` records a portrait tour of
+  the rover jump, low-gravity footwork and all three building exercises.
 - `./scripts/test-visuals --minimize lark_views` checks the fairing,
   launch, relay deployment, separation, landing, port camera and clamps.
   `./scripts/film lark` records this flight with a crew-flown docking.
@@ -406,7 +471,7 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   on Linux for pull requests. To share a build with your crew, use
   **Actions → Desktop builds → Run workflow**, choose the branch and
   download its desktop artifact when the build finishes. A matching
-  version tag such as `v0.8.0` publishes the ZIPs on GitHub Releases in
+  version tag such as `v0.9.0` publishes the ZIPs on GitHub Releases in
   a repository with release permissions. There is no in-game updater.
 
 The Mac build is signed ad hoc and lacks notarization. On the Apple

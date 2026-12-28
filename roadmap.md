@@ -131,6 +131,26 @@
 - Keep existing saves and cargo. Design format 6, flight format 8,
   program format 5 and LAN protocol 8.
 
+## Added in 0.9.0
+
+- Lift the truss crossbeam in orbit. Each player takes an end, flies
+  their own jets, catches a socket and drives a bolt. Try **Beam lift**
+  to practise turning about the first catch. A powered sling assists a
+  lone crew member.
+- Raise the Waystation roof on scissor towers. Fit the lower walls,
+  windows and roof collar in pairs. Connect the pier's two cold berths
+  and their radiators. The cargo and station arms now run on rails with
+  fixed links, elbow stops and folding wrists.
+- Bound across the surface and land on alternate boots. Use short steps
+  around tools. Drive Trail off a crater rim, coast while the wheels are
+  clear and feel the suspension take the load again.
+- Bring cases from the cargo pad. Use the fittings in order, hand off
+  a case or return to an unfinished seam. Weld, crimp, pressure test
+  and align optics. Each system still needs commissioning.
+- Resume earlier building labs. Design format 6, flight format 8,
+  program format 5 and building format 1 continue. Both players need
+  LAN protocol 9.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
@@ -160,7 +180,9 @@ the collar protect against an off-axis or fast contact.
 The three site choices share one local field with a 97 m radio radius.
 Later deliveries return to this field. Tracking shows the installed
 equipment. Each site has a 13 m construction radius and one kit per
-building type. Crews can walk outside. The habitat interior is a scale
+building type. Kits contain a fixed bill of materials. Components are
+fitted at marked sites on the planned footprint. Crews can walk
+outside. The habitat interior is a scale
 cutaway. The game accounts for resident needs only during explicit
 research shifts and supply runs. Crops offset some of the food demand
 and replenishment remains necessary.

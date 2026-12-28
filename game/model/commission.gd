@@ -14,7 +14,7 @@ const TOLERANCE := 0.048
 const HOLD := 1.85
 const BRIEFS := {
 	"grid":["Power and ice","Tilt the array for local sunlight and lower the drill into the ice layer."],
-	"habitat":["Cabin pressure test","Fill the expanded cabin and circulate two cabin volumes per hour."],
+	"habitat":["Cabin pressure test","Pressurise the cabin and circulate two cabin volumes per hour."],
 	"garden":["First planting","Prime the leaf beds. Balance irrigation and lamp energy for one day."],
 	"annex":["Calibrate the lab","Set the sample oven temperature and the spectrometer reference wavelength."],
 }

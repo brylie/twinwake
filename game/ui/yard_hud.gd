@@ -4,6 +4,7 @@ extends RefCounted
 ## come from the simulated hardware. Input only sends intent to the host.
 const UI := preload("res://game/ui/surface.gd")
 const Yard := preload("res://game/model/yard.gd")
+const Team := preload("res://game/ui/team_lift.gd")
 const Walk := Yard.Walk
 const Cargo := Yard.Cargo
 var driving := false
@@ -19,6 +20,8 @@ static func advise(state: Dictionary, seat: int) -> Dictionary:
 	var suit: Dictionary = state.suits.get(str(seat),{})
 	if suit.is_empty():
 		if f.is_empty() or f.verified: return cue("Crew outside","The arm waits for every astronaut to board.")
+		if "beam" in f: return cue("Crew outside","Join the lift and fly your end of the crossbeam.","eva","Join EVA   V")
+		if "install" in f: return cue("Crew outside","Fit the sections on your side of the module.","eva","Join EVA   V")
 		var duty := "Bring the service unit to the station." if seat==state.pilot else "Fly to the upper bolt with the torque driver."
 		return cue("Spacewalk in progress",duty,"eva","Join EVA   V")
 	if suit.mode=="board": return cue("Returning to the hatch","Brake or use your jets to take over.")
@@ -26,6 +29,7 @@ static func advise(state: Dictionary, seat: int) -> Dictionary:
 	if suit.station=="inspect":
 		if f.is_empty(): return cue("Station inspection","Fly with WASD and Q/E. Brake with X and board with V.","board","Board   V")
 		return cue(Yard.TESTED[f.kind]+"   ·   Joint secure","Return to the ship to deploy the module.","board","Board   V")
+	if suit.station in ["beam","beam_bolt","install"]: return Team.advise(f,suit,state.crew.size()==2,s.time)
 	var rig: bool = suit.station=="rig"
 	var part: String = Yard.PART[f.kind]
 	var carrying: bool = f.holder==seat
@@ -66,7 +70,7 @@ static func advise(state: Dictionary, seat: int) -> Dictionary:
 			return cue("Moving away","Brake and make a fresh approach.","brake","Brake   X")
 		return cue("Coasting   ·   %.0f cm" % (100*absf(error.z)),"F seats the unit inside the green zone. X brakes.")
 	if f.bolts>=2:
-		return cue("Frame secure","Your partner can test the joint. You can board now.","board","Board   V")
+		return cue("Frame secure","Stay outside for assembly. Your partner tests the joint.")
 	if f.driver==seat: return cue(bolt+"   ·   Driver engaged","Release in the green band at %.0f N·m." % Yard.requested(f))
 	if f.driver: return cue("Driver in use","Pick up the other job on the opposite side.","switch_job","Swap job   B")
 	if not suit.ready: return cue("Torque driver   ·   "+bolt,"Fly to the fastener on the other side of the frame.","approach","Approach   F")
@@ -91,7 +95,7 @@ func finish(c: UI) -> void:
 	# A quick tap can end before a LAN snapshot arrives. Always send
 	# the release for an active press, even if the pointer left the button.
 	var f: Dictionary = c.link.state.get("vessel",{}).get("ops",{}).get("fit",{})
-	if not f.is_empty() and (c.link.seat==2 or f.driver==c.link.seat):
+	if not f.is_empty() and (c.link.seat==2 or f.driver==c.link.seat or Yard.Beam.active(f) or Yard.Install.active(f)):
 		c.link.send({"op":"release_driver"})
 
 
@@ -149,6 +153,8 @@ static func gauge(c: UI, suit: Dictionary, f: Dictionary) -> void:
 	var maximum: float
 	var text: String
 	var heading: String
+	var driving_now: bool = f.driver!=0
+	var feed := 0.0
 	var indexing: bool = rig and (suit.angle>0.20 or Walk.angular(suit).length()>0.17)
 	if indexing:
 		maximum = 180.0
@@ -166,8 +172,21 @@ static func gauge(c: UI, suit: Dictionary, f: Dictionary) -> void:
 		heading = "Socket    /    ±15 cm"
 		value += target
 	else:
-		value = Yard.torque(f,c.s.time)
-		target = Yard.requested(f)
+		if suit.station=="install":
+			var end: Dictionary = f.install.ends[suit.pad]
+			driving_now = end.driver!=0
+			value = Yard.Install.load_at(f,suit.pad,c.s.time)
+			target = Yard.Install.torque(f,suit.pad)
+			feed = Yard.Install.remaining(f,suit.pad)
+			if driving_now: feed -= maxf(0,c.s.time-end.started)
+		elif suit.station=="beam_bolt":
+			var end: Dictionary = f.beam.ends[suit.pad]
+			driving_now = end.driver!=0
+			value = Yard.Beam.torque(end,c.s.time)
+			target = Yard.Beam.TORQUE[suit.pad]
+		else:
+			value = Yard.torque(f,c.s.time)
+			target = Yard.requested(f)
 		maximum = 44.0
 		band = Yard.BAND
 		text = "%.1f N·m" % value
@@ -186,7 +205,8 @@ static func gauge(c: UI, suit: Dictionary, f: Dictionary) -> void:
 		c.label(x+14,y+77,"Closing %+.2f m/s    ·    Limit 0.24" % (-suit.vz),14,UI.SEA if absf(suit.vz)<=Yard.MAX_RATE else UI.RED)
 	else:
 		var note := "Hold F, then release on green"
-		if f.driver: note = "Release now" if good else "Keep holding"
+		if driving_now: note = "Release now" if good else "Keep holding"
+		if feed>0: note = "Feed   ·   %.1f s left    /    Hold F" % feed
 		c.label(x+14,y+77,note,14,UI.SEA if good else UI.PAPER,true)
 
 
@@ -199,6 +219,10 @@ static func overlay(c: UI) -> void:
 	var carrying: bool = f.get("holder")==c.link.seat
 	if not f.is_empty() and not f.verified:
 		marker(c,suit,f)
+		if suit.station in ["beam","beam_bolt","install"]:
+			Team.overlay(c,suit,f,paired)
+			if suit.station!="beam" and suit.ready: gauge(c,suit,f)
+			return
 		var title: String = "Rigger" if suit.station=="rig" else "Mechanic"
 		var subtitle := "Solo   ·   Both jobs" if not paired else "Partner aboard"
 		var other: Dictionary = state.suits.get(str(3-c.link.seat),{})
@@ -227,6 +251,9 @@ static func guide(c: UI) -> void:
 	var x := roundf((c.size.x-766)*0.5)
 	var y := roundf((c.size.y-382)*0.5)
 	var f: Dictionary = c.s.ops.get("fit",{})
+	if "beam" in f or "install" in f:
+		Team.guide(c,f,x,y)
+		return
 	var kind: String = f.get("kind","")
 	var unit: String = Yard.PART.get(kind,"Service unit")
 	var heading := "Assembly under way" if kind!="" else "Before you step outside"
@@ -258,4 +285,4 @@ static func guide(c: UI) -> void:
 	c.label(x+20,y+329,"Crew",15,UI.SKY,true)
 	c.label(x+102,y+329,"B changes jobs with hands free. R shows the joint. Solo suits switch tools for you.",15)
 	c.label(x+20,y+357,"Finish",15,UI.SKY,true)
-	c.label(x+102,y+357,"Both board with V. Deploy the module from inside to bring it online.",15)
+	c.label(x+102,y+357,"After the test, fit the module together. H explains the next tools.",15)

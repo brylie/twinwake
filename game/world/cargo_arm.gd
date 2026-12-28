@@ -4,6 +4,7 @@ extends "res://game/world/hardware.gd"
 ## spindle and a pair of opposed jaws. Nothing changes the link lengths.
 const Arm := preload("res://game/model/manipulator.gd")
 var links: Array[Node3D] = []
+var carriage: Node3D
 var elbow: Node3D
 var wrist: Node3D
 var slide: Node3D
@@ -12,10 +13,14 @@ var jaws: Array[Node3D] = []
 
 func build() -> void:
 	var p := Arm.ROOT
-	plate(self,p-Vector3(0,0,0.115),Vector3(0.255,0.376,0.185),STEEL,0.06)
-	for side: int in [-1,1]:
-		strut(self,p+Vector3(0,side*0.19,-0.168),p,0.052,SILVER)
-	bearing(self,p,0.111)
+	carriage = pivot(self,p)
+	for d in [-1,1]:
+		var start := p+Vector3(d*0.066,-0.196,-0.127)
+		strut(self,start,start+Vector3.UP*(Arm.RAIL+0.372),0.027,ALLOY)
+		plate(self,start,Vector3(0.048,0.043,0.045),BRASS)
+		strut(carriage,Vector3(0,d*0.11,-0.116),Vector3.ZERO,0.046,SILVER)
+	plate(carriage,Vector3(0,0,-0.11),Vector3(0.211,0.293,0.068),STEEL,0.024)
+	bearing(carriage,Vector3.ZERO,0.111)
 	build_links(Arm.LENGTH)
 	elbow = pivot(self)
 	bearing(elbow,Vector3.RIGHT*(Arm.INNER_X-Arm.ROOT.x)*0.5,0.106,true)
@@ -32,7 +37,7 @@ func build() -> void:
 		plate(jaw,Vector3(0.169,0,0),Vector3(0.082,0.026,0.079),BRASS,0.009)
 		block(jaw,Vector3(0.169,-0.014*d,0),Vector3(0.057,0.01,0.067),SHADOW)
 		block(jaw,Vector3(0.199,-0.015*d,0),Vector3(0.012,0.023,0.079),STEEL)
-	instance_fittings(self,links+[elbow,wrist,slide]+jaws)
+	instance_fittings(self,links+[carriage,elbow,wrist,slide]+jaws)
 	pose(Arm.placement(0,""))
 
 
@@ -40,17 +45,31 @@ func build_links(length: float) -> void:
 	for i in range(2):
 		var n := pivot(self)
 		links.append(n)
-		ring(n,length*0.5,length-0.09,0.053,STEEL)
-		turn(n,[0.052,length-0.156,0.065,length-0.19,0.065,0.19,0.052,0.156],CERAMIC,1,24)
-		for y: float in [0.19,0.255,length-0.255,length-0.19]:
-			ring(n,y,0.037,0.067,OXIDE if y>0.24 and y<length-0.24 else CARBON)
-		for side: int in [-1,1]:
-			var x := 0.044*side
-			for y: float in [0.092,length-0.092]:
-				ring(n,y,0.084,0.061,ALLOY)
-			strut(n,Vector3(x,0.097,0.05),Vector3(x,length-0.097,0.05),0.008,INCONEL,8)
-		var mark := stencil(n,Vector3(0,length*0.4,0.068),"TW   /   R%d" % (i+1),0.041,STEEL)
-		mark.rotation.z = PI*0.5
+		var heavy := length>1.8
+		var size := 1.0 if heavy else 0.64
+		var width := 0.161*size
+		var face := 0.192*size
+		# Box-section forgings with cutaway webs, power looms and
+		# contrasting end yokes make each rigid member easy to follow.
+		plate(n,Vector3.UP*length*0.5,Vector3(width,length-0.108,face),STEEL,0.037)
+		for d: float in [-1,1]:
+			var panel := pivot(n,Vector3(0,0,face*0.47*d),PI if d<0 else 0.0)
+			plate(panel,Vector3(0,length*0.5,0),Vector3(width*1.12,length-0.34*size,0.035*size),CERAMIC,0.016*size)
+			for k in 5:
+				plate(panel,Vector3(0,length*(0.43+0.078*k),0.018*size),Vector3(width*0.63,0.049*size,0.012),CARBON,0.008)
+			for edge: float in [-1,1]:
+				var pin := Vector3(width*0.573*edge,0,0)
+				strut(panel,pin+Vector3.UP*0.138,pin+Vector3.UP*(length-0.138),0.014*size,BRASS if edge<0 else ALLOY)
+			var mark := stencil(panel,Vector3(0,length*0.282,0.023*size),"TW   /   B%d" % (i+1),0.049*size,STEEL)
+			mark.rotation.z = PI*0.5
+		for end in 2:
+			var joint := pivot(n,Vector3.UP*length*end)
+			if end: joint.rotation.x = PI
+			plate(joint,Vector3.UP*0.144*size,Vector3(0.203,0.133,0.236)*size,OXIDE if i==0 else BRASS,0.025*size)
+			plate(joint,Vector3.UP*0.216*size,Vector3(0.213,0.028,0.245)*size,SHADOW,0.01)
+			for side in [-1,1]:
+				var cheek := Vector3(0.083*size*side,0,0)
+				strut(joint,cheek,cheek+Vector3.UP*0.158*size,0.052*size,ALLOY)
 
 
 func bearing(n: Node3D, at: Vector3, r: float, across: bool=false) -> void:
@@ -69,10 +88,11 @@ func bearing(n: Node3D, at: Vector3, r: float, across: bool=false) -> void:
 
 
 func pose(p: Dictionary) -> void:
+	carriage.position = p.root
 	elbow.position = p.elbow
 	wrist.position = p.wrist
 	for i in range(2):
-		var a := Arm.ROOT if i==0 else Vector3(Arm.INNER_X,elbow.position.y,elbow.position.z)
+		var a: Vector3 = p.root if i==0 else Vector3(Arm.INNER_X,elbow.position.y,elbow.position.z)
 		var delta := (elbow.position if i==0 else wrist.position)-a
 		links[i].transform = Transform3D(Basis(Vector3.RIGHT,atan2(delta.z,delta.y)),a)
 	slide.position.x = -Arm.REACH*(1-p.reach)

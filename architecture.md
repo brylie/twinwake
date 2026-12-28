@@ -8,7 +8,7 @@ send intentions through `Session.command`. Only the host advances `Flight`.
 A client renders a snapshot, controls its own camera, and has no separate
 physics simulation to reconcile.
 
-`Link` uses protocol 8 on TCP 42821 for one guest on a trusted LAN. `Channel`
+`Link` uses protocol 9 on TCP 42821 for one guest on a trusted LAN. `Channel`
 frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
 partial reads and writes and times out silent peers after eight seconds.
 Idle seats send a heartbeat every second of wall time. Each poll checks
@@ -242,9 +242,12 @@ lock. Six clamp angles, the seal displays and the actual remaining gap
 use the host's contact clock. Unlocking takes 1.04 s. The optional port
 camera looks down the docking axis and preserves both real offsets.
 
-The arm base sits inside the payload bay. The two 1.47 m rigid links
-rotate about bearings in the bay's longitudinal plane. The elbow is
-on the aft branch of the two-link solution. A 46 mm wrist slide and
+The arm base travels 160 mm along a rail inside the payload bay.
+Two 1.47 m rigid links rotate in the bay's longitudinal plane. The elbow
+stays on the aft branch, with stops at 0.214 and 2.44 rad. Both arms
+use `ArmJoint`. For link length L and internal angle θ the reachable
+distance is 2 L sin(θ/2). The solver limits wrist travel to that range,
+keeps the pin attached and reports clipped targets. A 46 mm wrist slide and
 opposed jaws close on a grapple pin. The 6.8 s motion lifts the pallet
 clear of the door frame before swinging toward Harbor's receiving rail.
 For Kite, the approach accounts for tank width and bay height. The
@@ -274,10 +277,12 @@ velocity match. A residual over 1 m or 0.12 m/s prevents local capture.
 Both ports use the same two-axis docking controls. During proximity
 operations the offsets and velocities are expressed in the moving
 station's radial, along-track and normal frame. Waystation meets the
-forward port of Lark when attached and the orbiter collar otherwise. A station arm with two rigid
-2.56 m links removes each pallet along its rack normal. It clears the
-folded legs before turning, then sets the pallet into storage. Pickups
-reverse the path. A storage operation takes 6.4 s, including gripping and
+forward port of Lark when attached and the orbiter collar otherwise.
+The station boom has two rigid 2.21 m links and a 0.273 to 2.581 rad
+elbow. Its shoulder rides 1.71 m below the collar. An additional 1.90 m
+of rail arrives with the habitat. The wrist pulls a pallet along its
+rack normal, clears the folded legs and turns into storage. Pickups
+reverse the path. A storage operation takes 15.6 s, including gripping and
 retraction. Undocking waits for every scheduled transfer. The
 rack is limited to four berths and the first habitat stays on the relay.
 A serviceable track has periapsis at least 5 km, apoapsis at most 25 km,
@@ -308,9 +313,36 @@ pulse adds 0.18 m/s. Seating checks a 0.15 m capture radius, speed under
 0.24 m/s, attitude error under 0.24 rad and angular speed under 0.17 rad/s.
 The other suit can start the upper bolt immediately. The lower bolt
 waits for the seat. The driver ramps at 16 N·m/s, with a ±4 N·m release
-band. Both bolts and 1.8 s of steady test contact allow deployment after
-boarding. A crew change releases the tool. A lone suit follows the open
-tasks. The EVA lab uses this same path in a temporary docked flight.
+band. Both bolts and 1.8 s of steady contact complete the first test.
+A crew change releases the tool. The EVA lab uses the same path in a
+temporary docked flight.
+
+The 12.48 s lift delivers the kit. Its service connection unlocks the
+rest of the job. The engineer can only deploy after the crew finishes
+the following work and boards.
+
+- `StationBuild` keeps a separate feed position and driver for each
+  side. A pawl retains movement on release or disconnect. A torque
+  check secures the installed section. The habitat requires a closed
+  lower course before either worker advances. Cold berths and radiators
+  can progress independently on the pier.
+- `BeamMotion` uses the mass of the 84 kg, 3.84 m crossbeam and each
+  gripping astronaut. The truss already includes the beam's mass.
+  At each grip 1.48 m from centre, a pack contributes force and moment
+  about the current centre of mass. With one crew member the centre
+  shifts. A scalar moment of inertia models the beam as a slender rod
+  with point loads. A deliberate solo aid supplies the opposite forces
+  with a powered sling. Matched thrust translates the beam. A difference
+  produces torque. A level request needs both seats in a linked session.
+- `Beam` checks each catch at less than 18 cm, 0.22 m/s, 0.22 rad
+  misalignment and 0.18 rad/s. After the first pin, the pivot moves to
+  that socket and the inertia changes by the parallel axis theorem.
+  Closing both catches releases the hands. Each driver must reach
+  its own target, 28 or 36 N·m. A completed bolt survives a disconnect.
+
+The in-game arms take their inspiration from the articulated joints and
+mobile base of [Canadarm2](https://www.asc-csa.gc.ca/eng/iss/canadarm2/data-sheet.asp).
+Link lengths, speed limits and paths are specific to these craft.
 
 `Logistics.exchange` updates the flight copy after deployment. A
 surface shipment with `cache` set requires cold storage and a second
@@ -383,6 +415,11 @@ The delivery chart samples ground height and rover clearance every
 0.5 m or less along a straight line. The first obstruction is marked
 at the edge of the rover's clearance radius. The driver steers around
 it. Level braking tests compare the integrated distance to v²/(2a).
+Four terrain samples drive separate spring and damping forces. Their
+moments change deck pitch and roll. When the tyres unload at a crest,
+vertical velocity carries the vehicle into free fall. Acceleration,
+steering and braking need contact. The eroded rim ahead of Lark gives
+an unloaded crew a short reproducible jump at speed.
 
 With both seats occupied, the pilot drives and parks. The engineer
 selects a site and pans a stabilized scanner. The host expires unattended
@@ -401,8 +438,15 @@ They may rejoin it or the host can explicitly recall it to a stopped
 rover. Unattended tools release without setting a bolt.
 
 The client maps movement onto camera-relative horizontal axes. The
-host integrates acceleration, sliding, terrain height and an unpowered
-hop with a 2.05 m/s vertical push under Oru gravity. Each suit collides
+host alternates support feet, changes horizontal velocity during
+contact and integrates free flight between steps. The normal lope
+pushes off at 0.81 m/s, a fast bound at 1.24 m/s and a deliberate jump
+at 2.05 m/s. At the game's 3.06 m/s² those first two arcs take about
+0.53 and 0.81 s on level ground. The planted sole stays fixed as the
+body passes over it. Short steps provide fine control around tools.
+The motion draws on the alternating lopes described in the
+[Apollo Lunar Surface Journal](https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.gaits.html).
+Each suit collides
 with Trail, the lander, its partner, rocks, deployed instruments and
 building footprints. The renderer solves both legs against terrain and
 both gloves against the hand tool. Footprints, camera motion and the
@@ -424,11 +468,33 @@ joints. Edits cannot move a foundation after it has been levelled.
 `Fieldwork` verifies a stationary suit within 1.87 m of each point.
 Each seat can hold one tool. Independent anchors and seams can progress
 together. The foundation locks after 1.35 s of surveying the ground.
-Anchor drivers need release between 1.06 and 1.96 s. Welding both seams
-enables commissioning. The rover must stop within 13 m of the beacon.
+Anchor drivers need release between 1.06 and 1.96 s. Each kit supplies
+two physical cases with three fitting sets apiece. A case belongs at
+the pallet, at a recorded drop point or in one suit's hands. The next
+socket depends on the side, completed sets, layout and obstacles. The
+host checks the grip, current set, proximity and competing users. A
+3.4 s feed stops on release and resumes at its former position. Welds
+also retain progress. Crimpers use jaw width, valves use a pressure
+curve and optical sights show signed error. The latter two can reverse
+at half speed. Both sides must pass before testing the equipment.
+The rover must stop within 13 m of the beacon.
 Power, habitat and greenhouse commissioning each require two readings
 stationary in tolerance for 1.85 s. Solo players adjust them in turn.
 Hardware follows the accepted readings.
+
+`AssemblySequence` evaluates rigid transforms from the frame, two
+work counts and commissioning time. A late guest sees the same open
+sectors. Nested wall and glazing panels follow curved rails, then move
+inward onto the final seats. At Waystation, four scissor towers raise
+the roof and six sliding trays carry the 24 sectors to their three
+heights. Solar wings rotate about offset pins on alternating faces.
+The deployment tests check support, part dimensions, pivots, final
+poses and clearances at intermediate angles.
+
+The staged frames in the [Space Engineers 2 developer diary](https://blog.marekrosa.org/2026/04/mareks-dev-diary-april-16-2026/)
+and the [Stationeers steel frame update](https://store.steampowered.com/news/posts/?appgroupname=Stationeers&appids=544550&enddate=1771473410&feed=steam_community_announcements)
+informed the decision to make unfinished structures legible. Twinwake
+uses its own parts, instrument rules and two-person handoffs.
 
 `Expedition` keeps work in the flight until recovery. The host commits
 the layout, samples, instruments, orbit, modules and supplies to `Outpost`
@@ -480,7 +546,8 @@ pump draw. Recovery uses the actual space in Lark's tank. The host checks
 the entire candidate and its earned records before replacing the program.
 
 The field laboratory fits to the habitat. Its first part waits in storage
-and the second enables two joints, two welds and calibration at 105 °C and
+and the second enables the oven and optics kits, sight alignment and
+calibration at 105 °C and
 589 nm. Commissioning prepares one case. A successful shift produces one
 more up to a total of six in storage. Carrying supplies on two racks still
 attempts only one shift. The reserve award records reaching 240 kg before
@@ -641,7 +708,10 @@ the affected progress stays in memory with a warning.
 
 
 `building-lab.json` holds one separate lab. `BuildRecord` captures the
-site, plan, installed modules, completed anchors and welds, cores and
-sensors. A restart returns the crew to Trail. Partially completed
+site, plan, installed modules, completed anchors, fitting counts,
+partial feed, dropped cases, completed joints, cores and sensors.
+Older format 1 seams imply all three fittings on the corresponding side.
+A restart returns the crew to Trail and carried cases to the pallet.
+Partially completed
 instrument tests resume at the sealed frame. Changes are written only
 when the captured record differs. An unreadable file stays untouched.

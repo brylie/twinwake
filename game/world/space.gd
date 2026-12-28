@@ -320,9 +320,18 @@ func update_walk(state: Dictionary, seconds: float, dt: float) -> void:
 		if yard:
 			contact = Vector3(suit.tx,suit.ty+craft.height*0.5-Spacewalk.HATCH,suit.tz)
 			task = {}
-			if suit.station=="bolt":
+			if suit.station in ["bolt","beam_bolt","install"]:
 				var done: bool = fit.bolts==2
-				var revs := Yard.torque(fit,state.vessel.time)/Yard.requested(fit)
+				var revs: float
+				if suit.station=="beam_bolt":
+					var end: Dictionary = fit.beam.ends[suit.pad]
+					done = end.done
+					revs = Yard.Beam.torque(end,state.vessel.time)/Yard.Beam.TORQUE[suit.pad]
+				elif suit.station=="install":
+					done = fit.install.ends[suit.pad].step>=Yard.Install.count(fit)
+					revs = Yard.Install.load_at(fit,suit.pad,state.vessel.time)/Yard.Install.torque(fit,suit.pad)
+				else:
+					revs = Yard.torque(fit,state.vessel.time)/Yard.requested(fit)
 				task = {"kind":"driver","packed":done,"fitted":not done,"surveyed":true,"turns":revs}
 				contact.z -= 0.023*revs
 			elif suit.station=="rig" and fit.item=="fitted" and fit.bolts==2:
@@ -346,7 +355,7 @@ func update_walk(state: Dictionary, seconds: float, dt: float) -> void:
 		line.lark = craft.lander and craft.lander.visible
 		line.freight = line.lark and craft.lander.rack!=null
 		line.station_port = craft.docking_height() if yard else INF
-		line.loft = t.get("depot",false)
+		line.loft = t.get("depot",false) or ("install" in fit and fit.kind=="loft")
 		line.truss = t.get("truss",false)
 		line.pier = t.get("pier",false)
 		line.work_y = Yard.LEVEL[fit.kind] if not fit.is_empty() else 0.0
@@ -385,7 +394,7 @@ func boot_camera(e: Dictionary, dt: float) -> void:
 		var point := Operations.Expedition.Tools.point(e,w.tool,w.index)
 		var line := point-Vector2(w.x,w.z)
 		var angle := Operations.Expedition.Ground.bearing(line)
-		var centre := terrain.ground.point(point,0.84 if w.tool=="welder" else 0.42)
+		var centre := terrain.ground.point(point,0.84 if w.tool in ["welder","mount","crimp","pressure","align"] else 0.42)
 		work_eye = eye.lerp(centre,0.47)
 		work_frame = Basis(Vector3.UP,1.04-angle)*Basis(Vector3.RIGHT,-0.24)
 		work_view = move_toward(work_view,1.0,dt*2.7)
@@ -546,10 +555,22 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		span = 2.09*maxf(1.0,1.10/size.aspect())
 		rotation_frame = pod.global_basis*Basis(Vector3.UP,0.24 if locker_pair==1 else -0.24)*Basis(Vector3.RIGHT,-0.13)
 	elif view_mode=="joint":
-		var joint := Yard.frame(s.ops.fit.kind)+Vector3.UP*(craft.height*0.5-Spacewalk.HATCH)
-		target = craft.basis*(joint+Vector3(0,0.06,0.32))
+		var fit: Dictionary = s.ops.fit
+		var joint := Yard.frame(fit.kind)+Vector3(0,0.06,0.32)
 		span = 3.35*maxf(1.0,1.58/size.aspect())
 		rotation_frame = Basis(Vector3.UP,0.24)*Basis(Vector3.RIGHT,-0.4)
+		if "beam" in fit:
+			var body := Spacewalk.position(fit.beam.body)
+			var receivers := Yard.Beam.Motion.GOAL
+			joint = body.lerp(receivers,0.41)+Vector3.BACK*0.31+Vector3.DOWN*0.15
+			span = maxf(5.1+body.distance_to(receivers)*1.32,8.52/size.aspect())
+			rotation_frame = Basis(Vector3.UP,0.12)*Basis(Vector3.RIGHT,-0.16)
+		elif "install" in fit:
+			var point: Dictionary = state.suits[local_seat]
+			joint = Vector3(0,point.ty,point.tz+0.20)
+			span = maxf(6.65,8.8/size.aspect())
+			rotation_frame = Basis(Vector3.UP,0.18)*Basis(Vector3.RIGHT,-0.18)
+		target = craft.basis*(joint+Vector3.UP*(craft.height*0.5-Spacewalk.HATCH))
 	elif view_mode=="work":
 		# Reference the fixed hull and bearing, never the second suit.
 		# The operator sees their input move the load in this frame.
@@ -583,11 +604,16 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 			var rig: bool = suit.station=="rig"
 			angle = -0.97 if rig else -0.62
 			if suit.station=="inspect": angle = -0.33
+			if suit.station=="beam": angle = -0.56 if suit.pad==0 else 0.56
 			span = (3.99+1.28*weight)*maxf(1.0,1.2/size.aspect())
 			var wide := 1.0-smoothstep(0.42,0.84,zoom)
 			if "fit" in s.ops:
 				var work := Yard.frame(s.ops.fit.kind)+Vector3.UP*(craft.height*0.5-Spacewalk.HATCH)
+				if suit.station in ["beam","beam_bolt","install"]: work = point
 				target = target.lerp(craft.basis*work,wide*0.65)
+			if suit.coupled:
+				target = craft.basis*at.lerp(point,0.40)
+				span = maxf(span,4.2+at.distance_to(point)*1.44)
 		elif suit.station=="meet":
 			target = craft.basis*point.lerp(at,0.19+weight*0.81)
 			angle = -0.22

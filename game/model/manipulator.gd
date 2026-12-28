@@ -3,9 +3,13 @@ extends RefCounted
 ## Payload coordinates are metres from the floor of the bay. +Y is the
 ## nose, +Z is out through the two doors. All work stays in one YZ plane.
 ## The two fixed links ride on opposite cheeks of a real elbow bearing.
+const Joint := preload("res://game/model/arm_joint.gd")
 const ROOT := Vector3(-0.765,0.50,0.34)
 const INNER_X := -0.643
 const LENGTH := 1.47
+const FOLD := 0.214
+const OPEN := 2.44
+const RAIL := 0.16
 const GRIP_X := -0.474
 const STOW := Vector3(GRIP_X,0.50,0.68)
 const SUPPLY_PIN := Vector3(GRIP_X,0.50,0.21)
@@ -20,17 +24,17 @@ const REACH := 0.046
 const TIME := 6.8
 
 
-static func shoulder(pin: Vector3) -> Vector3:
-	# Solve the aft-facing branch of the two-link triangle. The inner
-	# elbow has the same Y/Z and is offset in X by the bearing width.
-	var delta := Vector3(0,pin.y-ROOT.y,pin.z-ROOT.z)
-	var bend := sqrt(maxf(0.0,LENGTH*LENGTH-0.25*delta.length_squared()))
-	var aft := Vector3(0,-delta.z,delta.y).normalized()
-	return ROOT+delta*0.5+aft*bend
-
-
-static func wrist(pin: Vector3) -> Vector3:
-	return Vector3(INNER_X,pin.y,pin.z)
+static func solve(point: Vector3) -> Dictionary:
+	# The base can run 16 cm along the inner wall after the elbow
+	# clears the doors. A free target cannot lengthen either member.
+	var slide := smoothstep(STOW.y+0.38,HANDOFF.y,point.y)*RAIL
+	var root := ROOT+Vector3.UP*slide
+	var aim := Vector3(root.x,point.y,point.z)
+	var pose := Joint.solve(root,aim,Vector3.RIGHT,LENGTH,FOLD,OPEN)
+	pose.root = root
+	pose.wrist.x = INNER_X
+	pose.pin = Vector3(GRIP_X,pose.wrist.y,pose.wrist.z)
+	return pose
 
 
 static func pickup_offset() -> Vector3:
@@ -69,5 +73,8 @@ static func placement(t: float, activity: String, trim: Vector2 = Vector2.ZERO) 
 		pin = pin.lerp(rack,smoothstep(0.65,1.0,f))
 		if f>=0.65:
 			kite = pin-KITE_PIN
-	return {"elbow":shoulder(pin),"wrist":wrist(pin),"reach":reach,"grip":grip,
-		"pin":pin,"cargo":ship,"kite":kite,"rail":rail}
+	var pose := solve(pin)
+	if grip>0.999 and activity=="unload": ship = pose.pin-SUPPLY_PIN
+	if grip>0.999 and activity in ["grapple","release_sat","grappled"]: kite = pose.pin-KITE_PIN
+	pose.merge({"reach":reach,"grip":grip,"cargo":ship,"kite":kite,"rail":rail})
+	return pose

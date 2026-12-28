@@ -139,21 +139,20 @@ func update(f: Dictionary, installed: bool, phase: float, time: float) -> void:
 	if not visible: return
 	var receiving := extension(phase) if active else 1.0
 	panel.visible = installed or phase>0.38
-	if job=="loft":
-		# The lower pair of pivots ride the ends of the telescoping
-		# braces. The panel swings upright about them as a rigid unit.
-		var pivot_at := Vector3(0,-0.47,-0.08)
-		var rise := (FOOT-Yard.LEVEL.loft+0.47)*(1.0-receiving)
-		panel.basis = Basis(Vector3.RIGHT,1.48*(1.0-receiving))
-		panel.position = Vector3.UP*rise+pivot_at-panel.basis*pivot_at
-	else:
-		panel.scale.y = receiving
+	# A folded bridge rotates around the collar. The service panel
+	# pivots on the outer pair of bearings, keeping the fasteners round.
+	var pivot_at := Vector3(0,-0.47,-0.08)
+	var lever := Vector3(0,Yard.LEVEL.loft-0.47-FOOT,1.45-0.31)
+	var support := Basis(Vector3.RIGHT,0.84*(1.0-receiving))
+	var shift := support*lever-lever if job=="loft" else Vector3.ZERO
+	panel.basis = Basis(Vector3.RIGHT,1.27*(1.0-receiving))
+	panel.position = shift+pivot_at-panel.basis*pivot_at
 	cradle.visible = active and f.stage!="deploy"
 	line.visible = active and f.item in ["loose","reeling","carried"]
 	var origin := Yard.frame(job)
 	unit.position = (Yard.Walk.position(f.part) if active else Yard.socket(job))-origin
 	unit.basis = Basis(Yard.Walk.attitude(f.part) if active else Yard.keyed(job))
-	var test := 1.0 if installed or (active and f.verified) else 0.0
+	var test := 1.0 if installed or (active and (f.verified or "beam" in f or "install" in f)) else 0.0
 	if active and f.checker: test = clampf((time-f.testing)/Yard.TEST_TIME,0.0,1.0)
 	for i in range(lamps.size()):
 		lamps[i].material_override = material(MINT,true) if test*7.0>=i+1 else material(DARK)

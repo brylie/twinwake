@@ -135,7 +135,8 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, peo
 	var g := Ground.G
 	var prev_speed: float = r.speed
 	var here := contacts(ground,r)
-	r.grade = here.y
+	var contact: bool = r.grounded
+	if contact: r.grade = here.y
 	var normal := g*cos(here.y)*cos(here.z)
 	var old_yaw: float = r.yaw
 	if r.grounded:
@@ -163,7 +164,7 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, peo
 	# Integrate the speed across the step so a constant brake agrees with
 	# the v²/(2a) prediction even when a loaded rover needs a longer run.
 	var ds: float = 0.5*(prev_speed+r.speed)*dt
-	var next := position(r)+Ground.forward(r.yaw)*ds*cos(here.y)
+	var next := position(r)+Ground.forward(r.yaw)*ds*cos(r.grade)
 	r.blocked = obstruction(next,obstacles)
 	for walker: Dictionary in people.values():
 		if not clears_person(next,r.yaw,Vector2(walker.x,walker.z)):
@@ -179,22 +180,81 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, peo
 		r.speed = 0.0
 		r.force = 0.0
 	var floor_pose := contacts(ground,r)
-	# Follow the changing grade until gravity cannot keep up with a crest.
-	# In free fall every load has the same acceleration.
-	var y: float = r.h+r.vertical*dt-0.5*g*dt*dt
-	r.vertical -= g*dt
+	suspension(r,here,floor_pose,kg,dt)
+
+
+static func wheel_heights(p: Vector4) -> Vector4:
+	# Invert the mean, two slopes and diagonal twist measured by contacts.
+	var a := tan(p.y)*Size.WHEELBASE*0.5
+	var b := tan(p.z)*Size.TRACK*0.5
+	return Vector4(p.x+a-b+p.w,p.x+a+b-p.w,p.x-a-b-p.w,p.x-a+b+p.w)
+
+
+static func droop(pitch: float, roll: float) -> Vector4:
+	# The suspension uprights travel vertically, with the same deck
+	# rotation and fixed axle locations as Trail.update.
+	var rise := sin(pitch)*Size.WHEELBASE*0.5
+	var bank := sin(roll)*cos(pitch)*Size.TRACK*0.5
+	return Vector4(rise-bank,rise+bank,-rise-bank,-rise+bank)
+
+
+static func suspension(r: Dictionary, here: Vector4, ahead: Vector4, kg: float, dt: float) -> void:
+	# h is the reference height used by the wheels and camera. Integrate
+	# the sprung deck at h - spring. A wheel can push up, never pull down.
+	# Without contact the four dampers exert no force or steering torque.
+	var height: float = r.h-(r.spring if r.grounded else 0.0)
+	var speed: float = r.vertical
+	var pitch: float = r.pitch
+	var roll: float = r.roll
+	var dp: float = r.get("pitch_rate",0.0)
+	var dr: float = r.get("roll_rate",0.0)
+	var from := wheel_heights(here)
+	var to := wheel_heights(ahead)
+	var road_rate := (to-from)/dt
+	var damping := 1.26*sqrt(0.25*kg*SPRING)
+	var count := maxi(1,ceili(120.0*dt-0.00001))
+	var h := dt/count
+	for j in count:
+		var datum := from.lerp(to,float(j)/count)-droop(pitch,roll)
+		var total := 0.0
+		var nose := 0.0
+		var side := 0.0
+		for i in 4:
+			var travel := datum[i]-height
+			if travel<=0.0: continue
+			var x: float = WHEELS[i].x*Size.TRACK*0.5
+			var z: float = -WHEELS[i].y*Size.WHEELBASE*0.5
+			var rate := road_rate[i]-speed-dp*z-dr*x
+			var force := maxf(0.0,SPRING*travel+damping*rate)
+			total += force
+			nose += force*z
+			side += force*x
+		var accel := total/kg-Ground.G
+		height += (speed+0.5*accel*h)*h
+		speed += accel*h
+		if total>0:
+			nose += 0.28*kg*r.force
+			side += 0.31*kg*r.steer*r.speed
+		dp = clampf(dp+nose*h/(kg*0.89),-1.6,1.6)
+		dr = clampf(dr+side*h/(kg*0.76),-1.6,1.6)
+		pitch = clampf(pitch+dp*h,-0.75,0.75)
+		roll = clampf(roll+dr*h,-0.72,0.72)
+		# A hard bump stop supports the deck on the highest corner even
+		# when diagonal wheels are extended. Never bury a tyre in a lip.
+		var high := from.lerp(to,float(j+1)/count)-droop(pitch,roll)
+		var top := high[high.max_axis_index()]-TRAVEL
+		if height<top:
+			height = top
+			speed = maxf(0.0,speed)
+	var contact := to-droop(pitch,roll)
 	var compression := 0.0
-	if y<=floor_pose.x+0.00015:
-		var vertical: float = (floor_pose.x-here.x)/dt
-		compression = clampf((vertical-r.vertical)*0.038,0,0.079)
-		r.vertical = vertical
-		r.h = floor_pose.x
-		r.grounded = true
-	else:
-		r.h = y
-		r.grounded = false
-	var response := 1.0-exp(-14.0*dt)
-	var target_sag := sag(r)+compression if r.grounded else 0.0
-	r.spring = lerpf(r.spring,target_sag,response)
-	r.roll = lerpf(r.roll,floor_pose.z+0.018*r.steer*r.speed,response)
-	r.pitch = lerpf(r.pitch,floor_pose.y+0.011*r.force,response)
+	for i in 4:
+		compression += clampf(contact[i]-height,0.0,TRAVEL)*0.25
+	r.grounded = compression>0.00001
+	r.spring = compression
+	r.h = height+compression
+	r.vertical = speed
+	r.pitch = pitch
+	r.roll = roll
+	r.pitch_rate = dp
+	r.roll_rate = dr

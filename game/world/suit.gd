@@ -310,7 +310,8 @@ func pose(suit: Dictionary, body_height: float, seconds: float, point: Vector3,
 	readout.text = suit.mode.to_upper()
 	readout.modulate = HONEY if suit.mode == "rescue" else MINT
 	var destination := Walk.position(suit)+Vector3.UP*(body_height*0.5-Walk.HATCH)
-	var blend := 1.0-exp(-dt*22.0)
+	var coupled: bool = suit.get("coupled",false)
+	var blend := 1.0 if coupled else 1.0-exp(-dt*22.0)
 	var first := not initialized or position.distance_to(destination) > 0.8
 	position = destination if first else position.lerp(destination,blend)
 	initialized = true
@@ -320,7 +321,7 @@ func pose(suit: Dictionary, body_height: float, seconds: float, point: Vector3,
 	var facing := side if suit.get("station","meet")=="meet" else (-1.0 if suit.station=="desk" else 1.0)
 	var drift := sin(seconds*1.14+facing)
 	var desk: bool = suit.get("station","meet")=="desk"
-	var bolt: bool = suit.get("station","")=="bolt"
+	var bolt: bool = suit.get("station","") in ["bolt","beam_bolt","install"]
 	var probe: bool = w.get("kind")=="probe"
 	var tech: bool = (suit.get("station","meet")=="site" or bolt or probe) and not w.is_empty()
 	var rear: bool = tech and w.kind=="kite"
@@ -367,7 +368,7 @@ func pose(suit: Dictionary, body_height: float, seconds: float, point: Vector3,
 	var orient := Basis(Walk.attitude(suit))
 	var lean := Vector3(-0.109-v.z*0.07,-facing*0.82*stance,facing*0.063+0.034*drift-v.x*0.074)
 	var target := orient if lifting_now else orient*Basis.from_euler(lean)
-	basis = target if first else basis.slerp(target,1.0-exp(-dt*15.0)).orthonormalized()
+	basis = target if first or coupled else basis.slerp(target,1.0-exp(-dt*15.0)).orthonormalized()
 	var amount := smoothstep(0,1,engaging)
 	# First reach down to the keeper. From pickup until release the
 	# tool and glove share one moving handle, including during stowage.

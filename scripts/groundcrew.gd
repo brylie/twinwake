@@ -32,6 +32,7 @@ func scene(name: String, n: int, controls: Callable=Callable(), record: bool=tru
 func go(desk: Link, goal: Vector2, pace: float=0.93) -> void:
 	var w: Dictionary = desk.state.vessel.expedition.walkers[str(desk.seat)]
 	var delta := goal-Walk.position(w)
+	if delta.length()<1.45: pace = minf(0.43,pace)
 	var cmd := Hiker.stride((delta*2.0).limit_length(pace) if delta.length()>0.083 else Vector2.ZERO)
 	desk.send(cmd)
 
@@ -94,6 +95,32 @@ func start(i: int) -> void:
 		guest.send(Driver.adjust(e,1))
 
 
+func walk_pair(tool: String) -> void:
+	for i in 2:
+		check(Hiker.go(pilot.host,i+1,Tools.point(e,tool,i,true)),"Reach "+tool+" "+str(i))
+	route()
+	soundtrack.cut()
+	for view in views:
+		view.scene.center_camera()
+		view.present(STEP,true)
+
+
+func fittings() -> void:
+	describe("Lift case A","Lift case B","SUPPLIES","SUPPLIES")
+	walk_pair("take")
+	await scene("take",54,func(i):
+		for seat in [1,2]: held(seat,"tool" if i>=6 and i<36 else ""))
+	for step_id in Tools.STOPS:
+		walk_pair("mount")
+		describe(Tools.fitting_name(e,0),Tools.fitting_name(e,1),"CONSTRUCTION","CONSTRUCTION")
+		var press_frames := ceili(Tools.SECONDS.mount*30)+10
+		await scene("mount"+str(step_id),press_frames+14,func(i):
+			for seat in [1,2]: held(seat,"tool" if i>=6 and i<press_frames else ""))
+		check(e.build.courses==[step_id+1,step_id+1],"Shared panel progress")
+		if failed: return
+	walk_pair("welder")
+
+
 func begin() -> void:
 	check(DirAccess.make_dir_recursive_absolute(folder)==OK,"Output folder")
 	pilot.host = Pilot.Session.new(pilot.folder)
@@ -109,7 +136,7 @@ func begin() -> void:
 	press(1,"field:step_out")
 	await scene("stop",9)
 	face(1,0.12,0.195,0.96)
-	await scene("route",137,hike)
+	await scene("route",158,hike)
 	check(e.layout.habitat[0]==7.5,"Guest plan shared")
 	check(Walk.position(e.walkers["1"]).distance_to(Walk.rock(0))<Tools.REACH,"Arrive near the rock")
 	if failed: return
@@ -131,7 +158,7 @@ func begin() -> void:
 	describe("Stand at the instrument mark","Walk to foundation B","SEISMOLOGY","CONSTRUCTION")
 	views[1].key(KEY_5,false)
 	face(2,-1.13,0.21,0.86)
-	await scene("approach",171,approach)
+	await scene("approach",198,approach)
 	check(Tools.issue(e,"2","level",1)=="","Reach the foundation "+Tools.issue(e,"2","level",1))
 	if failed: return
 	views[1].key(KEY_5,false)
@@ -146,7 +173,7 @@ func begin() -> void:
 	await scene("ratchet",112,work)
 	check(e.build.anchors==[1],"Guest driver release")
 	# Skip the last few metres of the cross-site walk.
-	await scene("skip",129,func(i): go(host,base+Vector2(2.84,-5.58) if i<34 else Tools.point(e,"driver",0,true)),false)
+	await scene("skip",174,func(i): go(host,base+Vector2(2.84,-5.58) if i<34 else Tools.point(e,"driver",0,true)),false)
 	check(Tools.issue(e,"1","driver",0)=="","Reach other side "+str(Walk.position(e.walkers["1"]))+" "+Tools.issue(e,"1","driver",0))
 	if failed: return
 	describe("Secure the opposite anchor","Check the other suit on the map","SITE CREW","SITE CREW")
@@ -159,12 +186,15 @@ func begin() -> void:
 	if failed: return
 	views[1].key(KEY_M,false)
 	views[1].key(KEY_6,false)
+	await fittings()
+	if failed: return
 	describe("Seal joint A","Seal joint B","WELDING","WELDING")
-	for seat in [1,2]: held(seat,"tool")
-	await scene("weld",72)
+	await scene("weld",ceili(Tools.SECONDS.welder*30)+10,func(_tick):
+		for seat in [1,2]: held(seat,"tool"))
 	for seat in [1,2]: held(seat)
 	await scene("ready",27)
 	check(e.build.stage=="ready","Welded frame")
+	if failed: return
 	press(2,"field:test_kit")
 	describe("Pressurise the cabin","Set the air circulation","PILOT","ENGINEER")
 	await scene("test",153,start)

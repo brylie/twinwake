@@ -124,6 +124,9 @@ func snapshot() -> Dictionary:
 			"radar": flight.radar, "survey": survey.snapshot(), "survey_error": survey_error})
 	var copy := result.duplicate(true)
 	if flight:
+		var f: Dictionary = copy.vessel.ops.get("fit",{})
+		if "beam" in f:
+			f.beam.assist = crew.size()==1 and f.beam.ends[0].held
 		for who: String in copy.suits:
 			if Flight.Yard.docked(flight.s.ops):
 				copy.suits[who].merge(Flight.Yard.telemetry(flight.s,copy.suits[who],crew.size()==2))
@@ -142,7 +145,11 @@ func join() -> void:
 			if "fit" in flight.s.ops and "1" in flight.eva.suits:
 				var suit: Dictionary = flight.eva.suits["1"]
 				var job := Flight.Yard.task(flight.s.ops.fit,suit,false)
-				if job!="inspect": suit.job = job
+				if job in ["rig","bolt"]: suit.job = job
+				if Flight.Yard.Install.active(flight.s.ops.fit) and flight.s.ops.fit.install.ends[1].driver==1:
+					Flight.Yard.Install.interrupt(flight.s.ops.fit,1,flight.s.time)
+				if Flight.Yard.Beam.active(flight.s.ops.fit):
+					Flight.Yard.Beam.reconnect(flight.s.ops.fit.beam,flight.eva)
 			flight.paired_eva = true
 	if flight:
 		Expedition.stop(flight.s)
@@ -203,9 +210,23 @@ func store_program() -> void:
 		program_error = archive.write(Archive.PROGRAM,{"format":Program.FORMAT,"records":records,"outpost":outpost})
 
 
-func save_building() -> void:
+func save_building(live: bool=false) -> void:
 	if not flight or flight.s.expedition.get("job")!="builder": return
-	var record := BuildRecord.capture(flight.s.expedition)
+	var e: Dictionary = flight.s.expedition
+	var record := BuildRecord.capture(e)
+	# Checkpoint a moving feed at quarter turns, never every physics
+	# tick. Release, interruption and exit retain the exact travel.
+	if live:
+		var saved: Dictionary = building.get("build",{})
+		for w: Dictionary in e.walkers.values():
+			if w.tool in ["mount","welder"]:
+				var i: int = w.index
+				var turn := floorf(record.build.feed[i]*4.0)*0.25
+				# A release by the other seat can save a finer position
+				# between marks. Never wind that pawl back on disk.
+				if building.get("project")==e.project and "feed" in saved and saved.courses[i]==e.build.courses[i]:
+					turn = maxf(turn,saved.feed[i])
+				record.build.feed[i] = turn
 	if record==building: return
 	building = record.duplicate(true)
 	if not damaged_building and archive.root!="":
@@ -239,7 +260,7 @@ func start_simulator(rocket: Dictionary) -> String:
 
 
 func eva_practice(kind: String) -> String:
-	var p := Cargo.plan(kind)
+	var p := Cargo.plan("truss" if kind=="beam" else kind)
 	p.slots[0].route = "store"
 	var issue := start_simulator(Program.freighter(design.next_id,p,"standard"))
 	if issue!="": return issue
@@ -250,6 +271,16 @@ func eva_practice(kind: String) -> String:
 	s.pitch = 0.0
 	s.rcs = Flight.Attitude.initial(s.pitch,s.heading)
 	Objectives.record(flight.events,s,"dock","EVA lab · ship secured at Waystation")
+	if kind=="beam":
+		var f := Flight.Yard.initial("truss")
+		f.stage = "work"
+		f.item = "fitted"
+		f.bolts = 2
+		Flight.Yard.set_part(f,Flight.Yard.socket("truss"),Vector3.ZERO,Flight.Yard.keyed("truss"))
+		f.beam = Flight.Yard.Beam.initial()
+		s.ops.fit = f
+		s.ops.arm_at = s.time-Flight.Yard.LIFT
+		Objectives.record(flight.events,s,"tested_joint","Bus connected · lift the crossbeam")
 	saved_time = -1.0
 	record_status = "EVA lab"
 	phase = "flight"
@@ -418,7 +449,7 @@ func command(player: int, cmd: Dictionary) -> String:
 			return ""
 		if cmd.op=="eva_lab":
 			if player!=1: return "The host starts shared EVA training."
-			if cmd.get("kind","loft") not in Cargo.HARDWARE: return "Choose a Waystation component."
+			if cmd.get("kind","loft") not in Cargo.HARDWARE+["beam"]: return "Choose a Waystation component."
 			return eva_practice(cmd.get("kind","loft"))
 		if cmd.op=="rover_lab":
 			if player!=1: return "The host starts shared rover training."
@@ -496,7 +527,7 @@ func command(player: int, cmd: Dictionary) -> String:
 	if not lab_return.is_empty() and "assembly_lab" in flight.s.expedition:
 		if player==1 and cmd.op in ["hangar","restart_lab"]:
 			var kind: Variant = cmd.get("kind",flight.s.ops.manifest.slots[0].kind)
-			if kind not in Cargo.HARDWARE: return "Choose a Waystation component."
+			if kind not in Cargo.HARDWARE+["beam"]: return "Choose a Waystation component."
 			finish_practice()
 			return eva_practice(kind) if cmd.op=="restart_lab" else ""
 		if cmd.op not in Flight.Yard.OPS+["eva","board","move","spin","approach","brake","transfer_pallet","commission"]:
@@ -575,7 +606,7 @@ func advance(delta: float) -> void:
 	if flight:
 		flight.advance(delta)
 		if not lab_return.is_empty():
-			save_building()
+			save_building(true)
 			return
 		write_delay -= delta
 		if write_delay <= 0.0:

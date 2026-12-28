@@ -5,6 +5,7 @@ extends RefCounted
 const UI := preload("res://game/ui/surface.gd")
 const Expedition := preload("res://game/model/expedition.gd")
 const Rover := Expedition.Rover
+const Tools := Expedition.Tools
 const Ground := Rover.Ground
 const Assembly := Rover.Assembly
 const Commission := Expedition.Commission
@@ -174,6 +175,7 @@ func key(v, code: Key) -> void:
 				KEY_T: press(v,"aerial")
 				KEY_C: v.scene.center_camera()
 				KEY_SPACE: press(v,"hop")
+				KEY_G: v.link.send({"op":"put_down"})
 				KEY_M: press(v,"walk_map")
 				KEY_P:
 					if v.s.training.id!="": v.press("tasks")
@@ -367,6 +369,9 @@ func build_panel(v, e: Dictionary) -> void:
 	var issue := Expedition.check_kit(e,str(v.link.seat)) if ready else ""
 	var text := "Choose a footprint with B, then step out with V."
 	if e.build.stage!="plan": text = "Step out to work on the two marked joints."
+	if e.build.stage=="frame":
+		text = "Take a case to each side. Fit the three sets in order."
+		if e.build.courses.min()==Tools.STOPS: text = MoonHUD.task_text(Tools.FINISH[e.project])
 	if ready: text = issue if issue!="" else "F starts both checks. Hold both readings in the bands."
 	if e.job=="builder" and e.build.stage=="plan": text = "B selects a building. Step out and approach A or B."
 	v.plate(Rect2(16,y,655,89))

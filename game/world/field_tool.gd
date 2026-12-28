@@ -2,10 +2,16 @@
 extends "res://game/world/hardware.gd"
 ## Replaceable heads on a two-handed, insulated crossbar. +Z points from
 ## the centre of the grip to the actual fixture or outcrop.
+const Work := preload("res://game/model/fieldwork.gd")
 var housing: Node3D
 var feed: Node3D
 var chuck: Node3D
 var shoe: Node3D
+var jaws: Array[Node3D] = []
+var valve: Node3D
+var plunger: Node3D
+var sight: Node3D
+var dot: Node3D
 var beam: MeshInstance3D
 var tip: Node3D
 var arc: OmniLight3D
@@ -41,8 +47,22 @@ func build() -> void:
 	strut(shoe,Vector3(-0.079,0,-0.05),Vector3(0.079,0,-0.05),0.021,CARBON)
 	for side: float in [-1,1]:
 		var jaw := pivot(shoe,Vector3(side*0.069,0,-0.031))
+		jaws.append(jaw)
 		plate(jaw,Vector3.ZERO,Vector3(0.032,0.06,0.071),STEEL,0.008)
 		block(jaw,Vector3(0,0.026,0.017),Vector3(0.035,0.011,0.052),HONEY)
+		plate(jaw,Vector3(-side*0.023,0,0.008),Vector3(0.02,0.04,0.036),CARBON,0.006)
+	valve = pivot(tip)
+	strut(valve,Vector3.FORWARD*0.14,Vector3.ZERO,0.036,STEEL,16)
+	strut(valve,Vector3.FORWARD*0.033,Vector3.ZERO,0.064,CARBON,20)
+	strut(valve,Vector3.FORWARD*0.044,Vector3.FORWARD*0.031,0.065,HONEY,20)
+	plunger = pivot(valve)
+	strut(plunger,Vector3.FORWARD*0.025,Vector3.ZERO,0.052,MINT,20)
+	sight = pivot(tip)
+	var ring_mount := pivot(sight,Vector3.FORWARD*0.023)
+	ring_mount.rotation.x = PI/2
+	belt(ring_mount,0,0.007,0.044,MINT,0,0.005)
+	dot = pivot(sight)
+	block(dot,Vector3(0,0,-0.03),Vector3(0.012,0.019,0.013),HONEY,true)
 	tracer = pivot(tip)
 	cylinder(tracer,0,0.073,0.037,0.057,INCONEL,false,8).rotation.x = PI/2
 	arc = OmniLight3D.new()
@@ -57,8 +77,8 @@ func build() -> void:
 	instance_fittings(housing)
 
 
-func operate(id: String, length_m: float, t: float) -> void:
-	var laser := id=="level"
+func operate(id: String, length_m: float, t: float, bank: int) -> void:
+	var laser := id in ["level","align"]
 	var weld := id=="welder"
 	var corer := id=="core"
 	working = id
@@ -71,8 +91,15 @@ func operate(id: String, length_m: float, t: float) -> void:
 	beam.rotation.z = chuck.rotation.z
 	beam.material_override = material(MINT,true) if laser else (material(BRASS) if corer else material(ALLOY))
 	tip.position.z = length_m
-	shoe.visible = id=="sensor"
-	tracer.visible = not laser and not shoe.visible
+	shoe.visible = id in ["sensor","crimp","take","mount"]
+	for i in 2:
+		var gap := Work.reading(id,bank,t)*0.0005+0.033 if id=="crimp" else 0.069
+		jaws[i].position.x = gap*(i*2-1)
+	valve.visible = id=="pressure"
+	if valve.visible: plunger.position.z = -0.115+0.054*Work.reading(id,bank,t)/65.0
+	sight.visible = id=="align"
+	if sight.visible: dot.position.x = Work.reading(id,bank,t)*0.015
+	tracer.visible = not laser and not shoe.visible and not valve.visible
 	arc.visible = weld or laser
 	arc.light_color = Color("82d5ff") if weld else MINT
 	arc.light_energy = (0.32 if laser else 1.2)+0.23*sin(43*t)

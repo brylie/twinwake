@@ -81,6 +81,7 @@ func shot(tag: String, n: int, input: Callable, angle: Vector3, zoom: float, hud
 
 func walk_to(seat: int, point: Vector2, pace: float=0.96) -> void:
 	var d := point-Walk.position(e.walkers[str(seat)])
+	if d.length()<1.45: pace = minf(pace,0.43)
 	order(seat,Hiker.stride(d.limit_length(pace/2.0)*2.0 if d.length()>0.082 else Vector2.ZERO))
 
 
@@ -117,7 +118,7 @@ func install(i: int) -> void:
 func homeward(i: int) -> void:
 	drive(Ground.HOME)
 	order(1,Hiker.stride(Vector2(-0.88,0.21) if i<59 else Vector2.ZERO))
-	if i==14: order(1,{"op":"hop"})
+	if i==6: order(1,{"op":"hop"})
 
 
 func field_science() -> void:
@@ -126,12 +127,12 @@ func field_science() -> void:
 	await shot("trail",79,Callable(),Vector3(2.62,0.147,-0.75),1.3)
 	order(1,{"op":"step_out"})
 	mark("Walk to landing basalt")
-	await shot("depart",78,rock_hike,Vector3(-0.17,0.25,-0.69),7.2,false,Vector2(-2.6,-6.8))
+	await shot("depart",102,rock_hike,Vector3(-0.17,0.25,-0.69),7.2,false,Vector2(-2.6,-6.8))
 	check(Walk.position(e.walkers["1"]).distance_to(Walk.PAD_ROCK)<Tools.REACH,"Arrive near the outcrop")
 	mark("Core the rock while the other seat drives")
 	await shot("core",81,drill,Vector3(-0.7,0.29,-0.34),1.25,true)
 	check(3 in e.cores and e.rover.odometer>2.0,"Drill from a stationary suit as Trail moves")
-	await shot("cross",84,cross,Vector3(0.7,0.32,-0.89),1.0)
+	await shot("cross",116,cross,Vector3(0.7,0.32,-0.89),1.0)
 	check(absf(Walk.position(e.walkers["1"]).distance_to(Walk.sensor(3))-1.3)<0.24,"Arrive by sensor")
 	mark("Install a seismometer")
 	await shot("station",63,install,Vector3(-1.05,0.22,-0.46),1.3)
@@ -167,6 +168,19 @@ func weld(i: int) -> void:
 	if i>=23: use(2,"welder",1,i-23)
 
 
+func walk_pair(tool: String) -> void:
+	for i in 2:
+		check(Hiker.go(host,i+1,Tools.point(e,tool,i,true)),"Reach "+tool+" "+str(i))
+	soundtrack.cut()
+
+
+func fit_parts(tick: int) -> void:
+	var tool := "take" if e.walkers["1"].bundle<0 and tick==0 else "mount"
+	for i in 2:
+		if tick==0 or e.walkers[str(i+1)].tool!="":
+			use(i+1,tool if tick==0 else e.walkers[str(i+1)].tool,i,tick)
+
+
 func regulate(i: int) -> void:
 	if i>29 and e.phase=="commission":
 		order(1,Driver.adjust(e,0))
@@ -184,7 +198,7 @@ func build_habitat() -> void:
 	mark("Meet at opposite sides of the pad")
 	order(1,{"op":"step_out"})
 	order(2,{"op":"step_out"})
-	await shot("approach",208,across,Vector3(0.61,0.48,-1.69),10.85,false,centre+Vector2(3.12,-1))
+	await shot("approach",249,across,Vector3(0.61,0.48,-1.69),10.85,false,centre+Vector2(3.12,-1))
 	for id in ["1","2"]:
 		check(Walk.position(e.walkers[id]).distance_to(Tools.point(e,"level",int(id)-1,true))<0.24,"Reached socket "+id)
 	mark("Set the foundation")
@@ -193,6 +207,15 @@ func build_habitat() -> void:
 	mark("Release each driver in the torque band")
 	await shot("torque",82,bolt,Vector3(-1.41,0.35,0.27),6.9,true,focus,0.8)
 	check(e.build.stage=="frame","Two seated anchors")
+	await shot("skeleton",109,Callable(),Vector3(-1.26,0.26,0.39),8.65,false,focus,1.56)
+	mark("Carry a case to each side")
+	walk_pair("take")
+	await shot("cases",50,fit_parts,Vector3(-0.43,0.32,0.60),6.87,false,centre+Ground.STORES,0.9)
+	for step_id in Tools.STOPS:
+		walk_pair("mount")
+		await shot("walls"+str(step_id),ceili(Tools.SECONDS.mount*30)+11,fit_parts,Vector3(-1.06+1.93*step_id,0.48,0.62),9.38,false,focus,1.79)
+		check(e.build.courses==[step_id+1,step_id+1],"Fittings seated")
+	walk_pair("welder")
 	watch(2)
 	mark("Weld the frame")
 	await shot("seams",100,weld,Vector3.ZERO,1.16,true)

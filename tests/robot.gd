@@ -23,6 +23,11 @@ func check(ok: bool, why: String) -> void:
 func _initialize() -> void:
 	var model := Robot.new()
 	model.build()
+	for target: Vector3 in [Arm.ROOT,Vector3.UP*100,Vector3.DOWN*133,Arm.ROOT+Vector3.BACK*14]:
+		var limited := Arm.solve(target)
+		check(limited.clipped,"reject overextension at "+str(target))
+		check(limited.angle>=Arm.FOLD-0.00001 and limited.angle<=Arm.OPEN+0.00001,"elbow at physical bearing stop")
+		check(absf(limited.pin.y-limited.wrist.y)<0.00001 and absf(limited.pin.z-limited.wrist.z)<0.00001,"grasp point stops with wrist")
 	for job: String in ["unload","grapple","release_sat","grappled"]:
 		for tick in range(681):
 			var t := tick/680.0
@@ -30,6 +35,8 @@ func _initialize() -> void:
 			var p := Arm.placement(t,job,offset)
 			samples += 1
 			model.pose(p)
+			check(not p.clipped and p.angle>=Arm.FOLD-0.00001 and p.angle<=Arm.OPEN+0.00001,"bay swing within bearing stops")
+			check(p.root.y>=Arm.ROOT.y-0.00001 and p.root.y<=Arm.ROOT.y+Arm.RAIL+0.00001 and model.carriage.position.is_equal_approx(p.root),"short rail limits")
 			for i in range(2):
 				var frame := model.links[i].transform
 				var tip := frame*(Vector3.UP*Arm.LENGTH)

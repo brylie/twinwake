@@ -5,6 +5,16 @@ extends "res://tests/partners.gd"
 const Yard := Flight.Yard
 const LocalHost := preload("res://tests/freight_views.gd").LocalHost
 const Frame := preload("res://game/world/service_frame.gd")
+const AssemblyPilot := preload("res://tests/assembly_pilot.gd")
+const HUD := preload("res://game/ui/yard_hud.gd")
+# The harness alternates between two clients in one native viewport.
+# Each client keeps its own key-down state across the other's inputs.
+var drivers := [HUD.new(),HUD.new()]
+
+
+func seat(who: int) -> void:
+	await super(who)
+	if game.page=="flight": game.view.yard = drivers[who-1]
 
 
 func push_key(code: Key, down: bool) -> void:
@@ -85,6 +95,12 @@ func extend_module(kind: String) -> void:
 	await still(1,kind+"-test",1.3,39)
 	check_probe(kind)
 	advance(0.9)
+	if kind=="truss":
+		var crew := AssemblyPilot.new(game.link.authority)
+		crew.beam()
+		check(crew.error=="","Lift after service test "+crew.error)
+		await still(2,"truss-secure")
+	else: await fit_sections(kind)
 	await pilot_key(1,KEY_V)
 	await pilot_key(2,KEY_V)
 	advance(13)
@@ -95,6 +111,45 @@ func extend_module(kind: String) -> void:
 	var terminal = game.view.scene.operations.hub.terminal
 	check(terminal.wings[0].is_visible_in_tree() and terminal.wings[5].is_visible_in_tree(),"solar wings unfolded")
 	check(terminal.modules[0].is_visible_in_tree()==(kind=="pier"),"service berths")
+
+
+func fit_sections(kind: String) -> void:
+	var fit: Dictionary = f.s.ops.fit
+	check("install" in fit and not fit.verified,"the test leaves physical sections to build")
+	if failures: return
+	await pilot_key(1,KEY_H)
+	await still(1,"fit-guide-"+kind)
+	await pilot_key(1,KEY_H)
+	for step in Yard.Install.count(fit):
+		var tag := kind+"-section-"+str(step)
+		await pilot_key(1,KEY_F)
+		await pilot_key(2,KEY_F)
+		if step==0: await still(1,kind+"-skeleton",1.44,25)
+		await still(2,tag+"-start",8.0,22)
+		for who in [1,2]:
+			await seat(who)
+			check("guide:drive" in game.view.regions,"Both banks reachable "+tag+" "+str(who))
+			if failures: return
+			if who==1: push_key(KEY_F,true)
+			else: push_button("guide:drive",true)
+		var time := Yard.Install.travel(fit,0)
+		await still(1,tag+"-feeding",time*0.56,28)
+		check(fit.install.ends[0].driver==1 and fit.install.ends[1].driver==2,"Simultaneous feed screws")
+		var one := Yard.Install.torque(fit,0)
+		var two := Yard.Install.torque(fit,1)
+		await still(1,tag+"-driver",time*0.44+one/Yard.RATE)
+		var terminal = game.view.scene.operations.hub.terminal
+		for i in 2:
+			var screw: Node3D = terminal.screws[kind][i*Yard.Install.count(fit)+step]
+			var tool: Node3D = game.view.scene.walkers[str(i+1)].gear
+			check(tool.global_position.distance_to(screw.global_position)<0.012,tag+" tool seated "+str(i))
+		push_key(KEY_F,false)
+		await still(2,tag+"-closing",(two-one)/Yard.RATE)
+		push_button("",false)
+		check(fit.install.ends[0].step==step+1 and fit.install.ends[1].step==step+1,
+			"Both sides of "+tag+" "+str(fit.install.ends)+" · held "+str([drivers[0].driving,drivers[1].driving]))
+		if failures: return
+	check(fit.verified,"all "+kind+" sections fitted")
 
 
 func check_probe(kind: String) -> void:
@@ -128,8 +183,8 @@ func exercise() -> void:
 	check(game.view.drawer=="yard_help","EVA guide replaces empty training milestones")
 	await press(2,"close")
 	await press(2,"guide:transfer_pallet")
-	await still(1,"lift",3)
-	await still(2,"boom",3)
+	await still(1,"lift",Yard.LIFT*0.60)
+	await still(2,"boom",Yard.LIFT*0.40+0.2)
 	await pilot_key(1,KEY_V)
 	await still(1,"hatch")
 	await press(2,"guide:eva")
@@ -176,13 +231,14 @@ func exercise() -> void:
 	await still(1,"testing",0.9,39)
 	check_probe("loft")
 	await still(1,"tested",1.3)
+	await fit_sections("loft")
 	await pilot_key(2,KEY_V)
 	await pilot_key(1,KEY_V)
 	await still(1,"boarding",2)
 	await still(2,"inside",10)
 	await press(2,"guide:commission")
 	await still(1,"expand",2)
-	await still(1,"installed",2)
+	await still(1,"installed",Yard.UNFOLD-1.6)
 	check(f.s.expedition.trip.depot,"habitat enters service")
 	await press(1,"guide:menu")
 	await capture("choose")
