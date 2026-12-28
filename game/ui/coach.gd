@@ -93,10 +93,22 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 	if id=="":
 		return {}
 	var done := Program.marks(state.events,s)
-	if id=="land" and s.body==Orbit.MOON and "rejoin" not in done:
+	if id in Program.LANDINGS and s.body==Orbit.MOON and "rejoin" not in done:
 		if not s.ops.link:
 			return radio(s)
+		if id in Program.Outpost.SURFACE and id!="scout" and not s.expedition.synced:
+			return cue("Station in range","Get the latest landing fix from Waystation.","sync_base","Sync site")
 		return cue("Oru orbit   ·   Return ship ready","Detach to brake sideways. The orbiter keeps circling.","detach","Fly lander")
+	if id=="platform" and s.body==Orbit.MOON:
+		if not s.ops.link: return radio(s)
+		if s.ops.deployed.is_empty():
+			if not s.ops.open: return cue("Oru orbit   ·   Waystation","Check the orbit is stable. Open the payload doors.","open_bay","Open bay")
+			return cue("Ready for deployment","A sideways spring releases the platform.","deploy_sat","Release")
+		if not s.ops.signal:
+			var range_m := Flight.Rendezvous.distance(s,Payload.satellite(s))
+			if range_m<3.0: return cue("Waystation   ·   %.1f m" % range_m,"Wait for the platform to drift 3 m clear.")
+			return cue("Solar blankets out","Confirm Waystation can relay a message.","signal","Check signal")
+		if s.ops.open: return cue("Relay online","Secure the doors before leaving Oru.","close_bay","Close bay")
 	if id in Program.LUNAR or s.body==Orbit.MOON:
 		return {}
 	if id=="polar":
@@ -245,6 +257,10 @@ static func lunar(state: Dictionary) -> Dictionary:
 				return cue("Sampling Oru","Wait for the drill to retract before lifting off.")
 			if not l.sample:
 				return cue("On Oru   ·   %.2f m/s touchdown" % l.touch,"Collect a rock while the parked ship continues around Oru.","sample_rock","Take sample")
+			if s.get("expedition",{}).get("phase")=="packed":
+				var load: String = Program.Assembly.MANIFEST[s.expedition.cargo]
+				return cue("Lark   ·   "+load,"Move the crew and equipment onto the rover.","deploy_rover","Board Trail")
+			if s.ops.remote: return cue("Researchers inside","Return Lark uncrewed using the relay.","ascend","Remote lift")
 			return cue("Sample aboard   ·   %.0f m/s reserve" % Lander.budget(l),"Launch into a lower orbit to catch up with the ship.","ascend","Lift off")
 		"ascending":
 			return cue("Climbing   ·   %.0f m/s sideways" % a.vt,"Build horizontal speed to stay in a 3.1 km parking orbit.")

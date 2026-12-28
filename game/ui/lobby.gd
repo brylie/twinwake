@@ -56,10 +56,10 @@ func _draw() -> void:
 	label(160, 117, "COOPERATIVE SPACE PROGRAM", 16, SEA, true)
 	label(93, 229, "Twinwake", 84, PAPER, true)
 	label(101, 287, "Build one rocket. Fly it together.", 24, PAPER, true)
-	label(101, 325, "From your first liftoff to a landing on Oru.", 18, MUTED)
+	label(101, 325, "From first liftoff to a research base on Oru.", 18, MUTED)
 	button("host", Rect2(100, 367, 240, 56), "Host a program", GOLD, link.seat == 0, 19)
 	button("free", Rect2(351, 367, 147, 56), "Free flight", FIELD, link.seat == 0, 18)
-	label(101,451,"14 guided missions or a hangar with every part.",16,MUTED)
+	label(101,451,"21 guided missions, rover training and free flight.",16,MUTED)
 	label(100, 494, "JOIN A CREWMATE", 14, MUTED, true)
 	button("join", Rect2(362, 520, 136, 50), "Join" if link.seat == 0 else "Cancel", SEA, true, 18)
 	label(100, 607, "Use the host’s LAN address on the same network.", 16, MUTED)
@@ -72,7 +72,7 @@ func _draw() -> void:
 func press(id: String) -> void:
 	if id in ["host","free"]:
 		if link.host():
-			link.show_program = id=="host"
+			link.show_campus = id=="host"
 	elif link.seat == 0:
 		link.join(ip.text)
 	else:

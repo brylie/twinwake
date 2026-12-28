@@ -23,6 +23,13 @@ const QUESTIONS := {
 	"rescue":["With two more people aboard and the same canopies, how will the capsule descend?","Faster","Slower",0,"More weight needs more drag to balance it. With the same canopy area, that happens at a higher speed."],
 	"oru":["We are flying past Oru. How do we stay in orbit?","Speed up near Oru","Brake near Oru",1,"Remove orbital energy at closest approach. Check that the far point stays inside Oru’s gravity region."],
 	"land":["How do we slow down just above Oru’s surface?","Fire the engine","Open parachutes",0,"A canopy needs moving air. Only thrust can arrest the fall here, so set aside fuel for descent and ascent."],
+	"scout":["The same rover drives over a crest with a heavier load. What changes in free fall?","It falls faster","Same acceleration",1,"Oru pulls harder on more mass, but it takes more force to accelerate that mass. The effects cancel in free fall."],
+	"platform":["Which motion keeps Waystation above Oru after release?","Orbital speed","A constant hover",0,"The platform inherits the carrier’s sideways speed. The separation spring only moves it clear."],
+	"grid":["The motors supply the same torque. What does adding a heavy drill do?","Slower start","Faster start",0,"Torque divided by wheel radius gives a force. The same force accelerates a greater mass more slowly."],
+	"habitat":["Why start the grid before inflating a habitat?","Reduce gravity","Power the air loop",1,"Pumps and air scrubbers need continuous power, including when the solar panels are dark."],
+	"crew":["The researchers stay behind. With the same fuel, what happens to Lark’s return delta-v?","It increases","It decreases",0,"The engine accelerates less dry mass. The same propellant can make a larger change in velocity."],
+	"garden":["Which crop uses more water and electric light for a larger harvest?","Leaf greens","Dwarf beans",1,"A four-day bean crop produces about 5.4 kg. Check how much water and battery charge would remain."],
+	"sustain":["How can a crew avoid running out before harvest?","Eat future crops","Keep a food reserve",1,"The outpost stores enough rations for the full shift. New food enters stores at harvest."],
 }
 var focus := ""
 var quiz := false
@@ -125,7 +132,12 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 		c.metric(x,y+233,354,"Orbiter range","%.2f km" % (Flight.Rendezvous.distance(parked,s)*0.001))
 		c.metric(x,y+263,354,"Surface sample","Secured" if l.sample else "Empty")
 		c.metric(x,y+293,354,"Lunar touchdown","%.2f m/s" % l.touch if l.touch>0 else "Pending")
-		c.paragraph(x,y+348,348,Program.FLIGHTS.land.why,16,UI.PAPER)
+		if s.get("expedition",{}).is_empty():
+			c.paragraph(x,y+348,348,Program.FLIGHTS.land.why,16,UI.PAPER)
+		else:
+			c.metric(x,y+328,354,"Lark payload","%.0f kg" % l.cargo_kg)
+			c.metric(x,y+358,354,"Loaded mass","%.0f kg" % (Flight.Lander.dry(l)+l.fuel))
+			c.metric(x,y+388,354,"Crew","Remote return" if l.remote else "2 researchers" if state.assignment=="crew" else "2 flight seats")
 		c.paragraph(x,y+454,348,"P opens the flight checklist. Follow the controls below for each phase of the landing.",14,UI.MUTED)
 		return
 	var allow: bool = state.suits.is_empty() and not s.impacted and s.recovery.phase=="stowed" and s.mode=="manual" and Orbit.stable(s) and state.rate==1 and s.plan.is_empty() and not Flight.Payload.busy(s)
@@ -133,6 +145,7 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 	c.metric(x,y+109,354,"Passengers","%d / %d" % [o.passengers,2 if "cabin" in o.kits else 0])
 	var cargo: String = Assembly.LOAD_NAMES[o.cargo] if "bay" in o.kits else "No bay"
 	if o.delivered: cargo = "Delivered"
+	if "lander" in o.kits: cargo = Assembly.MANIFEST[o.freight] if not o.lander_gone else "Lark released"
 	if not o.deployed.is_empty(): cargo += "   ·   Deployed"
 	c.metric(x,y+136,354,"Cargo",cargo,UI.SEA)
 	var keys := []
@@ -140,7 +153,7 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 	if "radio" in o.kits: keys.append(["link","Radio linked" if o.link else "Connect radio",o.power and not o.link])
 	if "bay" in o.kits:
 		keys.append(["close_bay" if o.open else "open_bay","Close bay" if o.open else "Open bay",o.state in ["","docked"] or (o.state=="capture" and o.target=="kite")])
-		if o.cargo in ["relay","imager"]:
+		if o.cargo in ["relay","imager","platform"] and (o.cargo=="platform")==(s.body==Orbit.MOON):
 			if o.deployed.is_empty(): keys.append(["deploy_sat","Release satellite",o.open and o.link])
 			else: keys.append(["signal","Signal received" if o.signal else "Check signal",not o.signal])
 	if s.body==Orbit.HOME and o.state=="":
@@ -152,7 +165,10 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 			keys.append(["deorbit","Plan deorbit",planner])
 		keys.append(["plan","Plan alignment" if Orbit.metrics(s).inclination>0.04 else "Plan transfer",planner])
 	elif s.body==Orbit.MOON:
-		if "lander" in o.kits and not o.lander_gone: keys.append(["detach","Separate lander",pilot and o.link])
+		if "lander" in o.kits and not o.lander_gone:
+			if s.training.id in Program.Outpost.SURFACE and s.training.id!="scout" and not s.expedition.synced:
+				keys.append(["sync_base","Sync site",o.link])
+			else: keys.append(["detach","Separate lander",pilot and o.link])
 		keys.append(["plan","Plan return",planner])
 	elif o.state in ["hold","ready","approach","final","capture"]:
 		keys.append(["breakaway","Back away",pilot])
@@ -160,7 +176,7 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 		var row: Array = keys[j]
 		c.button(row[0],Rect2(x+(j%2)*181,y+157+floori(j/2.0)*43,173,36),row[1],UI.FIELD,allow and row[2] and c.allowed_action(row[0]),14)
 	c.line(x,y+337,x+354,y+337)
-	if not o.deployed.is_empty() and s.body==Orbit.HOME:
+	if not o.deployed.is_empty() and s.body==o.deployed.body:
 		var sat := Flight.Payload.satellite(s)
 		c.metric(x,y+368,354,"Distance","%.1f m" % Flight.Rendezvous.distance(s,sat))
 		c.metric(x,y+396,354,"Satellite inclination","%.1f°" % rad_to_deg(Orbit.metrics(sat).inclination))

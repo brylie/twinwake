@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 logs=$(mktemp -d "${TMPDIR:-/tmp}/twinwake-tests.XXXXXX")
 echo "Godot test logs in $logs"
-for test in checks orbit ascent transfer_windows mission recovery design_flights archive survey survey_orbits program teamwork attitude lines robot gloves handling feedback hangar observations; do
+for test in checks orbit ascent transfer_windows mission recovery design_flights archive survey survey_orbits rover lab program teamwork attitude lines robot gloves handling feedback hangar observations; do
     log="$logs/$test.log"
     if ! ./scripts/godot --headless --log-file "$logs/$test-engine.log" -s "tests/$test.gd" >"$log" 2>&1 ||
         grep -q 'ERROR:' "$log" || ! grep -q ': 0 failures' "$log"; then

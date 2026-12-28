@@ -11,6 +11,13 @@ const LOCATIONS := {
 	"imager":Vector2(100,476), "station":Vector2(320,476), "service":Vector2(537,476), "oru":Vector2(750,476),
 	"supply":Vector2(127,629), "rescue":Vector2(321,629), "land":Vector2(686,629),
 }
+const LUNAR := {
+	"land":Vector2(135,184), "scout":Vector2(398,184), "platform":Vector2(135,336),
+	"grid":Vector2(398,336), "habitat":Vector2(684,336), "crew":Vector2(585,487),
+	"garden":Vector2(396,632), "sustain":Vector2(689,632)
+}
+var chapter := false
+var locations := LOCATIONS
 const MUTED_LINE := Color("36506d")
 const MIST := Color("b8cce1")
 const PAD := Color("102038")
@@ -19,7 +26,23 @@ var selected := ""
 
 
 func open(state: Dictionary, next: bool = false) -> void:
-	selected = state.assignment if state.assignment!="" and not next else Program.next_flight(state.records)
+	choose(state.assignment if state.assignment!="" and not next else Program.next_flight(state.records))
+
+
+func choose(id: String) -> void:
+	selected = id
+	if id!="land": chapter = id in LUNAR
+	locations = LUNAR if chapter else LOCATIONS
+
+
+func switch_page(lunar: bool, records: Dictionary) -> void:
+	chapter = lunar
+	locations = LUNAR if chapter else LOCATIONS
+	for id: String in locations:
+		if id!="land" and id not in records:
+			choose(id)
+			return
+	choose("sustain" if lunar else "land")
 
 
 func draw(c: UI) -> void:
@@ -32,22 +55,33 @@ func draw(c: UI) -> void:
 	c.draw_arc(Vector2(683,640),129,-2.96,0.68,100,Color("3752774e"),1.0,true)
 	Art.logo(c,Vector2(51,46),1.1)
 	c.label(91,55,"Flight program",30,UI.PAPER,true)
-	c.label(355,53,"%02d / 14  recovered" % records.size(),16,UI.SEA,true)
-	for j in range(14):
-		c.box(Rect2(528+j*21,42,16,6),UI.SEA if j<records.size() else UI.EDGE,3)
-	c.label(33,102,"Choose a mission to see the route, crew jobs and rewards.",16,MIST)
+	c.label(355,53,"%02d / %d  recovered" % [records.size(),Program.FLIGHTS.size()],16,UI.SEA,true)
+	for j in range(Program.FLIGHTS.size()):
+		c.box(Rect2(532+j*15,42,11,6),UI.SEA if j<records.size() else UI.EDGE,3)
+	c.button("program:flight",Rect2(31,83,203,36),"01–14   ·   Spaceflight",UI.FIELD if chapter else UI.SEA,true,15)
+	c.button("program:oru",Rect2(243,83,213,36),"15–21   ·   Oru outpost",UI.SEA if chapter else UI.FIELD,true,15)
+	c.button("campus",Rect2(708,83,138,36),"Campus    K",UI.FIELD,true,15)
 	c.button("free_flight",Rect2(878,24,179,44),"Free flight",UI.FIELD,c.link.seat==1,16,"Open the unrestricted hangar.")
 	c.button("hangar_view",Rect2(1068,24,184,44),"Back to hangar",UI.FIELD,true,16)
 	c.line(873,87,873,726,Color("2a425baa"))
 	var hover := ""
-	for id: String in LOCATIONS:
-		if c.hot("brief:"+id,Rect2(LOCATIONS[id]-Vector2(87,39),Vector2(174,100)),Program.FLIGHTS[id].goal):
+	for id: String in locations:
+		if c.hot("brief:"+id,Rect2(locations[id]-Vector2(87,39),Vector2(174,100)),Program.FLIGHTS[id].goal):
 			hover = id
-	for id: String in LOCATIONS:
+	for id: String in locations:
 		for before: String in Program.FLIGHTS[id].needs:
-			path(c,before,id,records)
-	for id: String in LOCATIONS:
+			if before in locations: path(c,before,id,records)
+	for id: String in locations:
 		badge(c,id,records,hover==id)
+	if chapter:
+		var o: Dictionary = state.outpost
+		var place: String = Program.Outpost.Ground.SITES[o.site].name if o.site>=0 else "Site not selected"
+		c.box(Rect2(36,465,246,199),Color("0c1c33ec"),12,UI.EDGE)
+		c.label(55,497,"FIELD REPORT",13,UI.SKY,true)
+		c.label(55,530,place,19,UI.PAPER,true)
+		c.label(55,559,"%d sites    ·    %.0f m driven" % [o.samples.size(),o.metres],15,MIST)
+		c.label(55,586,"%d days    ·    %d supply runs" % [o.days,o.runs],15,MIST)
+		c.button("research",Rect2(55,604,208,39),"Research desk",UI.FIELD,true,15)
 	info(c,records)
 	for spec: Array in [[39,UI.SEA,"Recovered"],[210,READY,"Ready"],[339,MUTED_LINE,"Locked"],[469,UI.GOLD,"Selected"]]:
 		c.draw_circle(Vector2(spec[0],721),5,spec[1],true,-1,true)
@@ -58,8 +92,8 @@ func draw(c: UI) -> void:
 
 
 func path(c: UI, before: String, after: String, records: Dictionary) -> void:
-	var a: Vector2 = LOCATIONS[before]
-	var b: Vector2 = LOCATIONS[after]
+	var a: Vector2 = locations[before]
+	var b: Vector2 = locations[after]
 	var horizontal := a.y==b.y
 	var active := after==selected or before==selected
 	var line_color := UI.SEA if after in records else (READY if before in records else MUTED_LINE)
@@ -94,7 +128,7 @@ func path(c: UI, before: String, after: String, records: Dictionary) -> void:
 
 
 func badge(c: UI, id: String, records: Dictionary, hovered: bool) -> void:
-	var p: Vector2 = LOCATIONS[id]
+	var p: Vector2 = locations[id]
 	var earned := id in records
 	var ready := Program.available(id,records)
 	var chosen := selected==id
@@ -175,6 +209,36 @@ func insignia(c: UI, at: Vector2, id: String) -> void:
 			c.line(-9,0,9,0,UI.PAPER,6)
 			c.line(0,-9,0,9,UI.PAPER,6)
 		"land": Art.equipment(c,"lander",center)
+		"platform": Art.equipment(c,"solar",center)
+		"sustain": Art.equipment(c,"bay",center)
+		"grid":
+			c.line(-9,11,9,11,UI.PAPER,2)
+			c.line(0,0,0,11,UI.MUTED,3)
+			c.box(Rect2(-14,-10,28,14),UI.SKY,2)
+			for i in range(4): c.line(-10+i*6,-9,-10+i*6,3,UI.FIELD,1)
+			c.line(-13,-3,13,-3,UI.FIELD,1)
+		"scout":
+			c.box(Rect2(-13,-3,26,8),UI.PAPER,2)
+			for i in [-1,1]:
+				c.draw_circle(Vector2(9*i,6),4.8,UI.BG)
+				c.draw_circle(Vector2(9*i,6),3.7,UI.GOLD,false,1.6,true)
+			c.line(6,-2,6,-11,UI.MUTED,2)
+			c.box(Rect2(1,-13,10,6),UI.SEA,1)
+		"habitat","garden":
+			c.draw_arc(Vector2(0,6),13,PI,TAU,32,UI.PAPER,2.1,true)
+			c.line(-15,8,15,8,UI.GOLD,3)
+			if id=="habitat":
+				c.box(Rect2(-4,-2,8,9),UI.SKY,2)
+				c.line(-6,-6,-6,-14,UI.PAPER,1)
+				c.draw_circle(Vector2(-6,-14),1.9,UI.SEA)
+			else:
+				c.draw_polyline(PackedVector2Array([Vector2(-6,-1),Vector2(0,3),Vector2(6,-3)]),UI.SEA,2.5,true)
+				c.line(0,1,0,8,UI.SEA,2.0)
+		"crew":
+			for i in [-1,1]:
+				c.draw_circle(Vector2(i*7,-3),6.2,UI.PAPER)
+				c.box(Rect2(i*7-5,-6,10,6),UI.GOLD if i<0 else UI.SEA,3)
+				c.box(Rect2(i*7-6,5,12,6),UI.PAPER,3)
 	c.draw_set_transform(Vector2.ZERO)
 
 

@@ -38,8 +38,14 @@ static func orbiter(s: Dictionary, when: float) -> Dictionary:
 	return Orbit.after(base,when-base.time)
 
 
+static func dry(l: Dictionary) -> float:
+	# Crew moves from the capsule to Lark. Two backpack systems travel
+	# in Lark's equipment mass until the residents take them to the base.
+	return DRY+l.get("cargo_kg",0.0)+(-2.0*Assembly.Size.PACK_KG if l.get("remote",false) else Assembly.Size.CREW_PAIR)
+
+
 static func budget(l: Dictionary) -> float:
-	return EXHAUST*log((DRY+l.fuel)/DRY)
+	return EXHAUST*log((dry(l)+l.fuel)/dry(l))
 
 
 static func hold_distance(l: Dictionary) -> float:
@@ -57,6 +63,7 @@ static func command(s: Dictionary, events: Array, op: String, orbiter_port: floa
 		if s.body!=Orbit.MOON or not Orbit.stable(s) or m.pe<PARK+1500 or m.ap>26000.0 or m.e>0.04:
 			return "Start in a circular orbit 5–26 km above Oru."
 		s.lander = {"phase":"descent","parked":Orbit.after(s,0.0),"normal":orbital_normal(s),"fuel":TANK,
+			"cargo_kg":Assembly.CARGO_KG[s.ops.get("freight","empty")],"remote":false,
 			"gear":false,"gear_at":-1.0,"sample":false,"sample_at":-1.0,"touch":0.0,"date":-1.0,"arrival":-1.0,
 			"dv":0.0,"gap":0.0,"closing":0.0,"burn_at":-1.0,"contact":orbiter_port+PORT}
 		s.ops.lander_gone = true
@@ -136,11 +143,11 @@ static func step(s: Dictionary, events: Array, dt: float) -> void:
 		var aim := sqrt(Orbit.LUNAR_MU/(Orbit.LUNAR_R+PARK))*smoothstep(80.0,2600.0,m.alt)
 		along = clampf((aim-vt)*0.75+m.vr*vt/m.r,-6.0,12.0)
 	var total := Orbit.norm(lift,along)
-	var accel := minf(THRUST/(DRY+l.fuel),total)
+	var accel := minf(THRUST/(dry(l)+l.fuel),total)
 	var scale := accel/total if total>1e-10 else 0.0
 	lift *= scale
 	along *= scale
-	s.throttle = accel*(DRY+l.fuel)/THRUST
+	s.throttle = accel*(dry(l)+l.fuel)/THRUST
 	if not consume(l,accel*dt):
 		fail(s,events,"Lander ran out of fuel")
 		return
@@ -186,7 +193,7 @@ static func step(s: Dictionary, events: Array, dt: float) -> void:
 
 
 static func consume(l: Dictionary, dv: float) -> bool:
-	l.fuel = (l.fuel+DRY)*exp(-dv/EXHAUST)-DRY
+	l.fuel = (l.fuel+dry(l))*exp(-dv/EXHAUST)-dry(l)
 	if l.fuel<0:
 		l.fuel = 0.0
 		return false
@@ -283,7 +290,7 @@ static func approach(s: Dictionary, events: Array, dt: float) -> void:
 		s.pitch = PI
 		s.heading = Orbit.attitude(s,t.x,t.y,t.z).heading
 		s.rcs = Attitude.initial(s.pitch,s.heading)
-		Objectives.record(events,s,"rejoin","Docked and transferred crew and sample")
+		Objectives.record(events,s,"rejoin","Remote docking and sample transfer" if s.ops.remote else "Docked and transferred crew and sample")
 
 
 static func valid(l: Variant, s: Dictionary) -> bool:

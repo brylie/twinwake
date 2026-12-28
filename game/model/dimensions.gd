@@ -44,6 +44,22 @@ const FEET := 1.53*DECK
 const LARK_TOP := 1.94
 const PORT := LARK_TOP+0.159
 const LEG_SPAN := (0.884+0.93+0.199)*DECK*2.0
+const CREW_PAIR := 2.0*(CREW_KG+SUIT_KG)
+const ROVER_KG := 226.0
+const TRACK := 1.80
+const WHEELBASE := 2.08
+const TYRE := 0.365
+const TYRE_WIDTH := 0.274
+const ROVER_WIDTH := TRACK+TYRE_WIDTH
+const ROVER_LENGTH := WHEELBASE+2.0*TYRE
+const DECK_HEIGHT := 0.46
+const PALLET := Vector3(1.46,0.70,0.78)
+const HAB_RADIUS := 2.14
+const HAB_CLEAR := 2.53
+const HATCH_WIDTH := 1.07
+const HATCH_HEIGHT := 2.10
+const DOME_RADIUS := 2.09
+const SOLAR_SPAN := 4.28
 
 
 static func seat(index: int, count: int=2) -> Transform3D:

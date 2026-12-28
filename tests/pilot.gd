@@ -423,7 +423,7 @@ func coast_to_guard() -> void:
 func reach_oru(id: String) -> void:
 	launch(id)
 	if f==null or failures: return
-	if id=="land":
+	if id in Program.LANDINGS:
 		power()
 	act("plan")
 	go_plan()
@@ -449,7 +449,10 @@ func come_home(id: String) -> void:
 	recover(id)
 
 
-func landing() -> void:
+func landing(field_job: Callable=Callable()) -> void:
+	if host.assignment in Program.Outpost.SURFACE and host.assignment!="scout":
+		check(host.command(1,{"op":"detach"})!="","No descent before beacon fix")
+		act("sync_base")
 	act("detach")
 	var l: Dictionary = f.s.lander
 	if l.is_empty():
@@ -473,6 +476,10 @@ func landing() -> void:
 	host.advance(1.0)
 	check(host.command(1,{"op":"ascend"})!="" and not l.sample,"cannot lift off with drill extended")
 	host.advance(2.0)
+	if field_job.is_valid():
+		check(host.command(1,{"op":"ascend"})!="","Park Trail before ascending")
+		field_job.call()
+		if failures: return
 	act("ascend")
 	for i in range(240):
 		host.advance(1)

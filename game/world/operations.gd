@@ -10,7 +10,13 @@ const Rendezvous := preload("res://game/model/rendezvous.gd")
 const Payload := preload("res://game/model/payload.gd")
 const Rig := preload("res://game/world/rig.gd")
 const Terrain := preload("res://game/world/moon_surface.gd")
+const Trail := preload("res://game/world/trail.gd")
+const Expedition := preload("res://game/model/expedition.gd")
+const Camp := preload("res://game/world/research_site.gd")
+var camp: Camp
+var rover: Trail
 const RANGE := 1800.0
+var platform: Asset
 var station: Asset
 var visitor: Asset
 var satellite: Asset
@@ -43,14 +49,25 @@ func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float) -> voi
 	if station: station.visible = false
 	if visitor: visitor.visible = false
 	if satellite: satellite.visible = false
+	if platform: platform.visible = false
 	gap = Vector3.ZERO
 	sat_offset = Vector3.ZERO
 	if not s.lander.is_empty():
 		lunar(s,craft,seconds)
 		return
-	if s.body!=Orbit.HOME:
-		return
 	var o: Dictionary = s.ops
+	if not o.deployed.is_empty() and o.deployed.body==s.body:
+		release(s,craft,o)
+	if s.body!=Orbit.HOME:
+		var epoch: Dictionary = s.get("expedition",{}).get("platform",{})
+		if not epoch.is_empty() and o.deployed.is_empty():
+			var offset := relative(s,Orbit.after(epoch,s.time-epoch.time))
+			if offset.length()<RANGE:
+				if not platform: platform = spawn("platform")
+				platform.position = offset
+				platform.extend(1.0)
+				platform.visible = true
+		return
 	var harbor := relative(s,Rendezvous.harbor_port(s.time))
 	if harbor.length()<RANGE:
 		if not station: station = spawn("harbor")
@@ -70,30 +87,32 @@ func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float) -> voi
 			visitor.cable(s.work,s.panel=="fixed" and s.work.kind=="kite")
 			visitor.status_lamp.visible = true
 			visitor.status_lamp.material_override = visitor.material(Asset.MINT if s.panel=="fixed" else Asset.HONEY,true)
-	if not o.deployed.is_empty():
-		sat_offset = relative(s,Payload.satellite(s))
-		if sat_offset.length()>RANGE: return
-		if not satellite or satellite.type!=o.cargo:
-			if satellite: satellite.free()
-			satellite = spawn(o.cargo)
-		var age: float = maxf(s.time-o.deployed.time,0.0)
-		var cradle := craft.equipment.stored if craft.equipment else Vector3.FORWARD*1.3
-		var point := craft.basis*(cradle+Vector3.FORWARD*age*0.64)
-		var drift := smoothstep(0.0,3.8,age)
-		satellite.position = point.lerp(sat_offset,drift)
-		var motion := local*Vector3(s.vx,s.vy,s.vz)
-		var normal := motion.cross(Vector3.UP).normalized()
-		var nadir := Basis(Vector3.UP.cross(normal),Vector3.UP,normal)
-		satellite.basis = (craft.basis*Basis(Vector3.UP,PI)).slerp(nadir*Basis(Vector3.UP,PI),drift)
-		satellite.visible = true
-		satellite.extend(smoothstep(0.75,3.9,age))
+
+
+func release(s: Dictionary, craft: Rig, o: Dictionary) -> void:
+	sat_offset = relative(s,Payload.satellite(s))
+	if sat_offset.length()>RANGE: return
+	if not satellite or satellite.type!=o.cargo:
+		if satellite: satellite.free()
+		satellite = spawn(o.cargo)
+	var age: float = maxf(s.time-o.deployed.time,0.0)
+	var cradle := craft.equipment.stored if craft.equipment else Vector3.FORWARD*1.3
+	var point := craft.basis*(cradle+Vector3.FORWARD*age*0.64)
+	var drift := smoothstep(0.0,3.8,age)
+	satellite.position = point.lerp(sat_offset,drift)
+	var motion := local*Vector3(s.vx,s.vy,s.vz)
+	var normal := motion.cross(Vector3.UP).normalized()
+	var nadir := Basis(Vector3.UP.cross(normal),Vector3.UP,normal)
+	satellite.basis = (craft.basis*Basis(Vector3.UP,PI)).slerp(nadir*Basis(Vector3.UP,PI),drift)
+	satellite.visible = true
+	satellite.extend(smoothstep(0.75,3.9,age))
 
 
 func lunar(s: Dictionary, craft: Rig, seconds: float) -> void:
 	if not module:
 		module = Lark.new()
 		add_child(module)
-		module.build()
+		module.build(s.ops.freight)
 	module.visible = true
 	module.basis = craft.basis
 	module.motion(s,seconds)
@@ -101,6 +120,22 @@ func lunar(s: Dictionary, craft: Rig, seconds: float) -> void:
 		site = Terrain.new()
 		add_child(site)
 	site.update(s,local,maxf(0,Orbit.distance(s)-Orbit.LUNAR_R))
+	var e: Dictionary = s.get("expedition",{})
+	if site.visible and not e.is_empty():
+		if not camp:
+			camp = Camp.new()
+			site.add_child(camp)
+			camp.build(site.ground,site.basalt,site.stone())
+		camp.update(e,s.time)
+		var aboard := Expedition.active(s)
+		if not e.rover.is_empty() or not Expedition.scouting(e):
+			if not rover:
+				rover = Trail.new()
+				site.add_child(rover)
+				rover.build("empty" if Expedition.scouting(e) else e.cargo)
+			var r: Dictionary = e.rover if not e.rover.is_empty() else Expedition.Rover.initial("empty")
+			rover.update(site.ground,r,aboard,e.working>=0)
+			site.terrain.set_shader_parameter("vehicle",Vector3(r.x,r.z,r.h-site.ground.elevation(Expedition.Rover.position(r))))
 	var l: Dictionary = s.lander
 	var age: float = s.time-l.parked.time
 	var parked := Lander.orbiter(s,s.time)

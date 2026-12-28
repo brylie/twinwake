@@ -11,6 +11,7 @@ var plug: Node3D
 var last_lead := Vector3.INF
 var clipped := false
 var wings: Array[Node3D] = []
+var folds: Array[Node3D] = []
 var status_lamp: MeshInstance3D
 var label: Label3D
 var dish: Node3D
@@ -21,9 +22,41 @@ func build(kind: String) -> void:
 	type = kind
 	if kind=="harbor":
 		harbor()
+	elif kind=="platform":
+		waystation()
 	else:
 		satellite(kind=="imager")
-	instance_fittings(self,wings+[status_lamp,dish,plug])
+	instance_fittings(self,wings+folds+[status_lamp,dish,plug])
+
+
+func waystation() -> void:
+	# Two three-leaf solar blankets fold against the 0.47 m avionics drum.
+	# Each leaf has a fixed length and its own hinge.
+	var drum := turn(self,[0,0.453,0.186,0.44,0.235,0.346,0.235,-0.335,0.203,-0.413,0,-0.428],BRASS,0,12)
+	insulate(drum)
+	for d: float in [-1,1]:
+		belt(self,d*0.305,0.067,0.245,ALLOY)
+		belt(self,d*0.238,0.029,0.244,CARBON)
+		strut(self,Vector3(0.167*d,-0.24,0),Vector3(0.34*d,-0.24,0),0.041,STEEL)
+		var hinge := pivot(self,Vector3(d*0.34,-0.24,0))
+		wings.append(hinge)
+		for j in range(3):
+			if j:
+				hinge = pivot(hinge,Vector3(d*0.746,0,-0.027))
+				folds.append(hinge)
+			array_leaf(hinge,Vector3(d*0.373,0,0),0.713,0.483,0.018)
+			strut(hinge,Vector3(0,-0.247,0),Vector3(0,0.247,0),0.012,INCONEL)
+		var panel := pivot(self,Vector3.ZERO,0 if d>0 else PI)
+		plate(panel,Vector3(0,0,0.228),Vector3(0.352,0.402,0.058),CERAMIC,0.025)
+		stencil(panel,Vector3(0,0.08,0.259),"WAY / 1",0.057,CARBON)
+		for j in range(5): block(panel,Vector3(0,-0.011-j*0.027,0.26),Vector3(0.242,0.012,0.01),STEEL)
+		strut(self,Vector3(d*0.116,0.395,0),Vector3(d*0.21,0.733,0),0.009,ALLOY)
+		light_capsule(self,Vector3(d*0.21,0.733,0),0.016,HONEY)
+	ring(self,0.528,0.197,0.077,DARK)
+	belt(self,0.615,0.048,0.108,ALLOY)
+	dish = receive_dish(self,Vector3(0,-0.49,0),0.498,PI)
+	status_lamp = block(self,Vector3(0,0.424,0.188),Vector3(0.154,0.025,0.043),MINT,true)
+	extend(0.0)
 
 
 func satellite(camera: bool) -> void:
@@ -110,7 +143,12 @@ func cable(w: Dictionary, seated: bool) -> void:
 func extend(value: float) -> void:
 	for i in range(wings.size()):
 		var d := -1.0 if i==0 else 1.0
-		wings[i].rotation.z = d*lerpf(1.514,0.0,value)
+		if type=="platform":
+			wings[i].rotation.z = d*lerpf(PI/2,0.0,smoothstep(0.0,0.76,value))
+			for j in range(2):
+				folds[2*i+j].rotation.z = d*(1-2*j)*lerpf(-3.052,0.0,smoothstep(0.12+0.12*j,1.0,value))
+		else:
+			wings[i].rotation.z = d*lerpf(1.514,0.0,value)
 
 
 func section(n: Node3D, y: float, length: float, radius: float, stripe: Color, windows: bool) -> void:

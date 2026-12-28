@@ -17,6 +17,7 @@ const Program := preload("res://game/model/program.gd")
 const Payload := preload("res://game/model/payload.gd")
 const Rendezvous := preload("res://game/model/rendezvous.gd")
 const Lander := preload("res://game/model/lander.gd")
+const Expedition := preload("res://game/model/expedition.gd")
 const STEP := 1.0 / 60.0
 const GUARD := 5.0
 const RATES := [1, 10, 50, 200]
@@ -44,14 +45,16 @@ var last_stop := ""
 var watch := {}
 var radar := false
 var survey := Survey.new()
+var field := Expedition.new()
 
 
-func _init(design: Dictionary, guided: bool = true, assignment: String = "") -> void:
+func _init(design: Dictionary, guided: bool = true, assignment: String = "", outpost: Dictionary = {}) -> void:
 	stages = Assembly.stages(design)
 	eva = Spacewalk.new(design)
 	ports = Assembly.geometry(design).ports
 	s = Vehicle.on_pad(stages, design, guided)
 	s.training = Program.initial(assignment)
+	s.expedition = Expedition.begin(assignment,s.ops.freight,outpost if not outpost.is_empty() else Program.Outpost.initial())
 	if assignment == "hop":
 		s.recovery.auto = false
 	radar = not Assembly.kit(design, "mapper").is_empty()
@@ -191,6 +194,7 @@ func vote(player: int, crew: Array, requested: Variant) -> String:
 
 
 func eva_reason() -> String:
+	if s.ops.remote: return "The researchers are on Oru. This return is remote."
 	if not s.lander.is_empty():
 		return "Return to the orbiter before a spacewalk."
 	if Payload.busy(s) or s.ops.state not in ["","grappled"]:
@@ -349,6 +353,14 @@ func control(cmd: Dictionary) -> String:
 		if Attitude.turning(s):
 			return "Wait for the collars to align."
 		return Rendezvous.command(s,events,cmd.op)
+	if cmd.op in Expedition.ENGINEER+Expedition.PILOT:
+		if rate!=1 or s.mode!="manual" or not s.plan.is_empty() or s.throttle>0 or s.time<s.cool_until:
+			return "Settle at 1× before field operations."
+		return Expedition.command(s,events,cmd)
+	if cmd.op=="detach" and s.expedition.get("job") in Program.Outpost.SURFACE and not Expedition.scouting(s.expedition) and not s.expedition.synced:
+		return "Download the site fix from Waystation first."
+	if cmd.op=="ascend" and not s.expedition.is_empty() and s.expedition.phase!="done":
+		return "Finish the field work and park Trail first."
 	if not s.lander.is_empty() or cmd.op=="detach":
 		if rate!=1 or s.mode!="manual" or not s.plan.is_empty() or (s.lander.is_empty() and (s.throttle>0 or s.time<s.cool_until or s.recovery.phase!="stowed")):
 			return "Finish the maneuver and return to 1×."
@@ -555,6 +567,7 @@ func tick(dt: float) -> void:
 			drift(dt)
 		else:
 			Lander.step(s,events,dt)
+			if Expedition.active(s): field.step(s,events,dt)
 		return
 	if s.ops.state!="":
 		if not eva.suits.is_empty():

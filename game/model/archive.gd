@@ -6,7 +6,7 @@ const Assembly := preload("res://game/model/assembly.gd")
 const Flight := preload("res://game/model/flight.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Objectives := preload("res://game/model/objectives.gd")
-const FORMAT := 3
+const FORMAT := 4
 const DESIGN := "design.json"
 const COAST := "campaign.json"
 const RECORD := "oru.json"
@@ -82,6 +82,16 @@ func restore(name: String) -> Dictionary:
 		s.ops = Flight.Payload.initial(design)
 		s.work = Flight.Maintenance.initial()
 		s.lander = {}
+	if raw.format<4 and s is Dictionary:
+		s.expedition = {}
+		if s.get("ops") is Dictionary:
+			s.ops.freight = "empty"
+			s.ops.remote = false
+		if s.get("lander") is Dictionary and not s.lander.is_empty():
+			if not Assembly.number(s.lander.get("contact"),2,36): return {}
+			s.lander.contact = f.ports[f.stages[-1].part_count]*0.5+0.12+Flight.Lander.PORT
+			s.lander.cargo_kg = 0.0
+			s.lander.remote = false
 	if raw.format == 1 and s is Dictionary:
 		# Preserve the original vessel. Recompute any finite burn below,
 		# once all of the old numeric fields have passed validation.
@@ -97,6 +107,7 @@ func restore(name: String) -> Dictionary:
 	f.s.course = int(s.course)
 	f.s.revision = int(s.revision)
 	f.s.training.trial = int(f.s.training.trial)
+	Flight.Expedition.normalize(f.s.expedition)
 	for key: String in Flight.Maintenance.INTEGER_FIELDS:
 		f.s.work[key] = int(f.s.work[key])
 	f.events = raw.events
@@ -218,6 +229,7 @@ static func valid_systems(s: Dictionary, design: Dictionary, finished: bool) -> 
 		return false
 	if not Flight.Payload.valid(s.get("ops"),s.time,design) or s.ops.state != "" or s.ops.operation != "":
 		return false
+	if not Flight.Expedition.valid(s): return false
 	if not Flight.Maintenance.valid_job(s) or s.work.fitted or s.work.pulse>0.0:
 		return false
 	if not Flight.Lander.valid(s.get("lander"),s) or (not s.lander.is_empty() and s.lander.phase not in Flight.Lander.COAST):

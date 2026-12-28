@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 extends Node3D
-## A curved, non-uniform mesh gives centimetre detail at the footpads and
-## a rocky horizon half a kilometre away. Scatter uses its own fixed seed.
-const Orbit := preload("res://game/model/orbit.gd")
+## The driving area and the suspension use the same metre grid. Coarser
+## outer rings extend the curved, rocky horizon half a kilometre away.
+const Ground := preload("res://game/model/lunar_ground.gd")
 const Lark := preload("res://game/world/lunar_module.gd")
 const ReliefNoise := preload("res://game/world/weather.gd")
 const Soil := preload("res://game/world/regolith.gdshader")
 const Ejecta := preload("res://game/world/ejecta.gdshader")
-const STEPS := 87
+const STEPS := 131
 const WIDTH := STEPS*2+1
 const FACES := 7
 var terrain := ShaderMaterial.new()
@@ -15,8 +15,7 @@ var basalt := ShaderMaterial.new()
 var grains := ShaderMaterial.new()
 var spray := MultiMeshInstance3D.new()
 var rock_seed := RandomNumberGenerator.new()
-var relief := FastNoiseLite.new()
-var craters := PackedVector4Array()
+var ground := Ground.new()
 var rows := 0
 var heights := PackedVector3Array()
 var shades := PackedColorArray()
@@ -25,49 +24,23 @@ var origin := {}
 
 func _init() -> void:
 	rock_seed.seed = 40671
-	relief.seed = 867
-	relief.frequency = 1.0
-	relief.fractal_octaves = 4
 	terrain.shader = Soil
 	terrain.set_shader_parameter("mineral",ReliefNoise.volume())
 	basalt.shader = Soil
 	basalt.set_shader_parameter("mineral",ReliefNoise.volume())
 	basalt.set_shader_parameter("rock",true)
+	for soil: ShaderMaterial in [terrain,basalt]:
+		soil.set_shader_parameter("foot_y",Lark.FEET)
+		soil.set_shader_parameter("foot_r",(0.884+0.93)*Lark.Size.DECK/sqrt(2.0))
 	grains.shader = Ejecta
 	heights.resize(WIDTH*WIDTH)
 	shades.resize(WIDTH*WIDTH)
-	for i in range(32):
-		var a := i*2.39
-		var distance := pow(1.158,i)*5.6
-		var size_m := distance*rock_seed.randf_range(0.13,0.42)
-		craters.append(Vector4(sin(a)*distance,cos(a)*distance,size_m,rock_seed.randf_range(0.22,0.47)))
-
-
-func sample_at(x: float, z: float) -> Vector2:
-	var r := sqrt(x*x+z*z)
-	var mountain := relief.get_noise_2d(x*0.0067,z*0.0067)
-	var broad := relief.get_noise_2d(x*0.024,z*0.024)
-	var ridges := smoothstep(13.0,247.0,r)
-	var surface := relief.get_noise_2d(x*0.19,z*0.19)*0.358+relief.get_noise_2d(x*1.35,z*1.35)*0.091
-	var material := 0.756+broad*0.19
-	surface += ridges*(maxf(0,mountain+0.31)*30.0+broad*7.0)
-	surface += smoothstep(1.0,27.0,r)*broad*1.88
-	for c: Vector4 in craters:
-		var dx := (x-c.x)/c.z
-		var dz := (z-c.y)/c.z
-		var squared := dx*dx+dz*dz
-		if squared>2.65: continue
-		var p := sqrt(squared)+0.085*broad
-		var rim := 1.0-smoothstep(0.0,0.37,absf(p-1.0))
-		var inside := 1.0-smoothstep(0.33,1.0,p)
-		surface += (0.32*rim-0.64*inside)*c.z*c.w
-		material += rim*0.136-inside*0.14
-	surface = (surface-r*r/(2.0*Orbit.LUNAR_R))*smoothstep(2.07,5.25,r)
-	return Vector2(surface,clampf(material,0.42,1.0))
 
 
 func coord(i: int) -> float:
-	return 1.36*sinh(float(i-STEPS)*6.81/STEPS)
+	var n := i-STEPS
+	var outer := maxf(absf(n)-102.0,0.0)
+	return n+signf(n)*outer*outer*0.49
 
 
 func build_rows(n: int) -> void:
@@ -76,7 +49,7 @@ func build_rows(n: int) -> void:
 		var v := coord(z)
 		for x in range(WIDTH):
 			var u := coord(x)
-			var sample := sample_at(u,v)
+			var sample := ground.sample_at(u,v)
 			heights[z*WIDTH+x] = Vector3(u,sample.x,v)
 			shades[z*WIDTH+x] = Color(sample.y,sample.y,sample.y)
 	rows = end
@@ -135,6 +108,13 @@ func stone() -> ArrayMesh:
 
 
 func scatter() -> void:
+	for rock: Vector3 in Ground.ROCKS:
+		var boulder := MeshInstance3D.new()
+		boulder.mesh = stone()
+		boulder.material_override = basalt
+		boulder.position = ground.point(Vector2(rock.x,rock.z))
+		boulder.scale = Vector3(1.0,0.9,1.0)*rock.y
+		add_child(boulder)
 	for batch in range(6):
 		var rubble := MultiMeshInstance3D.new()
 		add_child(rubble)
@@ -150,7 +130,8 @@ func scatter() -> void:
 			var z := r*cos(rad)
 			var big := pow(rock_seed.randf(),4.3)
 			var radius := (0.012+big*(0.074+0.043*r))*rock_seed.randf_range(0.29,1.0)
-			var center := Vector3(x,sample_at(x,z).x,z)
+			if r<102.0: radius = minf(radius,0.025+big*0.088)
+			var center := ground.point(Vector2(x,z)) if r<102.0 else Vector3(x,ground.sample_at(x,z).x,z)
 			var size_m := Vector3(1,rock_seed.randf_range(0.37,1.48),rock_seed.randf_range(0.41,1.12))*radius
 			var twist := Basis(Vector3.UP,j*2.39).scaled_local(size_m)
 			field.set_instance_transform(j,Transform3D(twist,center))
@@ -177,7 +158,7 @@ func dust() -> void:
 
 func update(s: Dictionary, frame: Basis, altitude: float) -> void:
 	if rows<WIDTH:
-		build_rows(WIDTH if altitude<321.0 else 4)
+		build_rows(WIDTH if altitude<321.0 else 5)
 	visible = altitude<315.0
 	if not visible: return
 	if origin.is_empty() or s.lander.phase=="surface" or s.lander.phase=="descent":

@@ -6,7 +6,7 @@ const Skywatch := preload("res://game/model/skywatch.gd")
 const Session := preload("res://game/model/session.gd")
 const Survey := preload("res://game/model/survey.gd")
 const Channel := preload("res://game/net/channel.gd")
-const PROTOCOL := 3
+const PROTOCOL := 4
 const PORT := 42821
 
 var server: TCPServer
@@ -21,6 +21,7 @@ var agreed := false
 var dirty := false
 var snapshot_age := 0.0
 var show_program := false
+var show_campus := false
 
 
 func inform(message: String) -> void:
@@ -66,6 +67,7 @@ func join(ip: String, port: int = PORT, protocol: int = PROTOCOL) -> void:
 
 func stop(message: String = "") -> void:
 	show_program = false
+	show_campus = false
 	if authority:
 		authority.flush_survey()
 	if channel:
@@ -199,11 +201,13 @@ func receive(message: Dictionary) -> void:
 		# Godot decodes JSON numbers as float. Array membership tests, hashes
 		# and part lookups require integer identifiers on both sides.
 		body.design = decoded
+		Session.Outpost.normalize(body.outpost)
 		body.crew = [int(body.crew[0]), int(body.crew[1])]
 		body.pilot = int(body.pilot)
 		for key: String in body.locks:
 			body.locks[key] = int(body.locks[key])
 		if body.phase == "flight":
+			Session.Expedition.normalize(body.vessel.expedition)
 			body.vessel.stage = int(body.vessel.stage)
 			body.vessel.training.trial = int(body.vessel.training.trial)
 			body.vessel.ops.pace = int(body.vessel.ops.pace)
@@ -222,6 +226,7 @@ static func valid_snapshot(body: Dictionary) -> bool:
 		return false
 	if not body.get("assignment") is String or not Session.Program.valid_records(body.get("records")) or not body.get("program_error") is String:
 		return false
+	if not Session.Outpost.valid(body.get("outpost"),body.records): return false
 	if body.assignment != "" and not Session.Program.available(body.assignment,body.records):
 		return false
 	if not body.get("crew") is Array or body.crew.size() != 2 or body.crew[0] != 1 or body.crew[1] != 2:
@@ -240,6 +245,7 @@ static func valid_snapshot(body: Dictionary) -> bool:
 		return false
 	if body.vessel.get("body") not in [Session.Flight.Orbit.HOME,Session.Flight.Orbit.MOON] or not Session.Flight.Lander.valid(body.vessel.get("lander"),body.vessel):
 		return false
+	if not Session.Expedition.valid(body.vessel,true): return false
 	if not body.get("radar") is bool or not body.get("survey_error") is String or Survey.decode(body.get("survey")).is_empty():
 		return false
 	if not Assembly.whole(body.vessel.get("beam"), -1, 1):

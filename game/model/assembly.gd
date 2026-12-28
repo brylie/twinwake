@@ -9,10 +9,18 @@ const KINDS := ["nose", "command", "tank", "engine", "decoupler"]
 const STANDARD := ["radial", "chute", "shield", "gravity", "light", "mapper"]
 const MODULES := ["radio", "solar", "bay", "arm", "port", "cabin", "lander"]
 const KITS := STANDARD + MODULES
-const PAYLOADS := ["empty", "relay", "imager", "food", "medical"]
+const PAYLOADS := ["empty", "relay", "imager", "food", "medical", "platform"]
 const LOAD_NAMES := {"empty":"Empty", "relay":"Kite relay", "imager":"Tern imager",
-	"food":"Food crates", "medical":"Medical kits"}
-const LOAD_MASS := {"empty":0.0, "relay":95.0, "imager":126.0, "food":210.0, "medical":142.0}
+	"food":"Food crates", "medical":"Medical kits", "platform":"Waystation"}
+const LOAD_MASS := {"empty":0.0, "relay":95.0, "imager":126.0, "food":210.0, "medical":142.0, "platform":318.0}
+# Cargo in Lark is separate from the orbiter's bay. The rover stays at
+# the landing field and carries one unfolded pallet on later missions.
+const FREIGHT := ["empty","scout","grid","habitat","garden","mixed","water","food","cells"]
+const MANIFEST := {"empty":"No freight","scout":"Trail rover","grid":"Array + ice drill",
+	"habitat":"Habitat + air loop","garden":"Hydroponics","mixed":"Mixed supplies",
+	"water":"Water tanks","food":"Rations","cells":"Battery packs"}
+const CARGO_KG := {"empty":0.0,"scout":Size.ROVER_KG,"grid":202.0,"habitat":285.0,"garden":168.0,
+	"mixed":108.0,"water":142.0,"food":92.0,"cells":133.0}
 const FINISHES := ["Porcelain", "Titanium", "Graphite", "Oxide"]
 const PAINTABLE := ["nose", "command", "tank", "engine", "decoupler", "radial"]
 const NAMES := {
@@ -27,7 +35,7 @@ const FIXED := {
 	# length (m), diameter (m), dry mass (kg)
 	"nose": [Size.NOSE, Size.NOSE_RADIUS*2.0, 60.0],
 	# Both flight seats travel even in solo play. The second seat is ballasted.
-	"command": [Size.POD, Size.POD_RADIUS*2.0, 188.0+2.0*(Size.CREW_KG+Size.SUIT_KG)],
+	"command": [Size.POD, Size.POD_RADIUS*2.0, 188.0+Size.CREW_PAIR],
 	"engine": [1.15, 1.65, 200.0], "decoupler": [0.35, 1.8, 65.0]
 }
 const KIT_MASS := {"chute": 44.0, "shield": 72.0, "gravity": 12.0, "light": 9.0, "mapper": 18.0,
@@ -94,7 +102,7 @@ static func attach(design: Dictionary, kind: String) -> int:
 	var item := {"id": id, "kind": kind}
 	if kind == "radial":
 		item.merge({"length": 3.2, "diameter": 1.2})
-	elif kind == "bay":
+	elif kind in ["bay","lander"]:
 		item.payload = "empty"
 	design.kits.append(item)
 	design.next_id += 1
@@ -161,6 +169,8 @@ static func dry_kg(part: Dictionary) -> float:
 		return 40.0 + 0.1 * fuel_kg(part)
 	if part.kind == "bay":
 		return KIT_MASS.bay + LOAD_MASS[part.payload]
+	if part.kind == "lander":
+		return KIT_MASS.lander+CARGO_KG[part.get("payload","empty")]
 	if part.kind in KIT_MASS:
 		return KIT_MASS[part.kind]
 	return FIXED[part.kind][2]
@@ -262,6 +272,10 @@ static func decode(raw: Variant) -> Dictionary:
 				if not entry.get("payload") in PAYLOADS:
 					return {}
 				part.payload = entry.payload
+			if part.kind == "lander":
+				if not entry.get("payload","empty") in FREIGHT:
+					return {}
+				part.payload = entry.get("payload","empty")
 			if "finish" in entry:
 				if not part.kind in PAINTABLE or not entry.finish in FINISHES:
 					return {}

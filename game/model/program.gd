@@ -7,16 +7,21 @@ const Orbit := preload("res://game/model/orbit.gd")
 const Payload := preload("res://game/model/payload.gd")
 ## In paired lessons, one seat programs maneuvers and runs equipment.
 ## The other actually flies, including arming or cancelling any plan.
+const Outpost := preload("res://game/model/outpost.gd")
+const Expedition := preload("res://game/model/expedition.gd")
 const SLIDE := preload("res://game/model/rendezvous.gd").SIDE
 const SYSTEMS := ["course","queue","trial","deploy","auto_chutes","plan","deorbit","rendezvous",
-	"meet_harbor","meet_kite","dock","gear","sample_rock","plot_join","beam"]+Payload.ACTIONS+SLIDE
-const FORMAT := 1
+	"meet_harbor","meet_kite","dock","gear","sample_rock","plot_join","beam"]+Expedition.ENGINEER+Payload.ACTIONS+SLIDE
+const FORMAT := 2
 const TRIAL_LIMIT := 60
 const SUBORBITAL := ["hop", "edge", "arc"]
 const STATION := ["station", "supply", "rescue"]
-const LUNAR := ["oru", "land"]
+const LANDINGS := ["land"]+Outpost.SURFACE
+const LUNAR := ["oru","platform"]+LANDINGS
+const FIELD_KIT := ["chute","shield","radio","solar","port","lander"]
+const HAUL := ["lunar_orbit","sync_base","detach","landed","sample_rock","deploy_rover","delivery","park_rover","ascend","rejoin","return_burn","safe"]
 const POLAR := ["polar", "imager"]
-const PAYLOAD := {"relay":"relay", "imager":"imager", "supply":"food"}
+const PAYLOAD := {"relay":"relay", "imager":"imager", "supply":"food","platform":"platform"}
 const FLIGHTS := {
 	"hop":{
 		"name":"First splash", "needs":[], "award":"Longer tanks and heat shield",
@@ -97,11 +102,53 @@ const FLIGHTS := {
 		"crew":"Engineer plots each transfer and capture. Pilot reviews and arms each burn. Both vote on warp.",
 		"parts":["chute","shield","gravity","light"], "steps":["home_orbit","transfer_burn","encounter","capture_burn","lunar_orbit","return_burn","return","safe"]},
 	"land":{
-		"name":"Oru and back", "needs":["oru","station"], "award":"Lunar expedition complete",
+		"name":"Oru and back", "needs":["oru","station"], "award":"Trail rover and Waystation",
 		"goal":"Leave the orbiter above Oru, land, collect a sample and fly back to dock. Return to Ardin.",
 		"why":"Oru has no air. Burn against orbital motion first, then control vertical speed with thrust. Save fuel to reach the waiting orbiter.",
 		"crew":"Engineer deploys legs, takes a sample and plans reunion. Pilot flies both ships and docks.",
 		"parts":["chute","shield","radio","solar","port","lander"], "steps":["lunar_orbit","detach","landed","sample_rock","ascend","rejoin","return_burn","safe"]},
+	"scout":{
+		"name":"First tracks", "needs":["land"], "award":"Construction site",
+		"goal":"Land Trail, survey at least two sites, choose a home for the outpost and drive back.",
+		"why":"Light powers the air loop. Ice supplies water. Measure both before committing to a site.",
+		"crew":"Pilot drives and parks. Engineer aims the scanner, compares results and plants the beacon.",
+		"parts":FIELD_KIT, "steps":["lunar_orbit","detach","landed","sample_rock","deploy_rover","survey_one","survey_two","claim_site","park_rover","ascend","rejoin","return_burn","safe"]},
+	"platform":{
+		"name":"Waystation", "needs":["land","relay"], "award":"Oru relay network",
+		"goal":"Put an orbital platform above Oru, confirm a signal and bring the launch crew home.",
+		"why":"A small sideways push separates the platform into its own orbit. It can relay instructions to the field crew.",
+		"crew":"Pilot stabilises the orbit. Engineer opens the bay, releases Waystation and checks its radio.",
+		"parts":["chute","shield","radio","solar","bay"], "steps":["lunar_orbit","link","bay_open","platform","signal","return_burn","safe"]},
+	"grid":{
+		"name":"Power and ice", "needs":["scout","platform"], "award":"Water and power",
+		"goal":"Use Waystation to find the beacon, then drive a folded array and drill to the site.",
+		"why":"Traction is limited in low gravity. A heavy load takes more time to stop under the same brake force.",
+		"crew":"Pilot brakes inside the delivery circle. Engineer aims at the beacon and unfolds the equipment.",
+		"parts":FIELD_KIT, "steps":HAUL},
+	"habitat":{
+		"name":"Room to breathe", "needs":["grid"], "award":"Pressure habitat",
+		"goal":"Transport a packed habitat, seal the air loop and leave a safe home for two.",
+		"why":"An expanding hull fits through the transport envelope. Life support needs power before anyone moves in.",
+		"crew":"Pilot drives the heaviest load. Engineer brings the air recycler online.",
+		"parts":FIELD_KIT, "steps":HAUL},
+	"crew":{
+		"name":"First residents", "needs":["habitat"], "award":"Research shifts",
+		"goal":"Move two researchers and their stores into the habitat. Bring the empty vehicles back by radio.",
+		"why":"The crew stays on Oru. Less mass changes acceleration, available delta-v and descent under parachutes.",
+		"crew":"Engineer moves the crew inside. Pilot drives the empty rover back and flies the remote return.",
+		"parts":FIELD_KIT, "steps":HAUL},
+	"garden":{
+		"name":"Under glass", "needs":["crew"], "award":"Crop experiments",
+		"goal":"Assemble a hydroponic greenhouse and bring the flight crew home. Try a crop in Research.",
+		"why":"Growing food offsets shipments but draws water and power. Compare harvests for the same four days.",
+		"crew":"Pilot brings the beds to the site. Engineer connects the pumps and lighting.",
+		"parts":FIELD_KIT, "steps":HAUL},
+	"sustain":{
+		"name":"Supply line", "needs":["crew"], "award":"Repeatable supply flights",
+		"goal":"Choose supplies for the next shift. Deliver the load and return safely. Repeat whenever stocks run low.",
+		"why":"Reserves cover scarce light or water. Every delivery attempts four research days after splashdown.",
+		"crew":"Choose a load together. Engineer signs for delivery. Pilot parks Trail for the next launch.",
+		"parts":FIELD_KIT, "steps":HAUL},
 }
 # Each item pairs an observable success condition with the physical reason.
 const STEPS := {
@@ -160,6 +207,14 @@ const STEPS := {
 	"sample_rock":["Collect a surface sample","With the lander still, secure a rock for the return flight."],
 	"ascend":["Lift off to rendezvous","Time launch to meet the orbiting ship. Climb and rebuild sideways speed."],
 	"rejoin":["Dock with the orbiter","Match velocity before docking. Transfer the sample and leave the lander behind."],
+	"platform":["Deploy Waystation","Open the bay in Oru orbit. Release the platform clear of the return ship."],
+	"sync_base":["Sync with Waystation","The relay holds the landing beacon coordinates. Download them before separating."],
+	"deploy_rover":["Board Trail","Open the equipment pallet after taking a sample. Both suits ride on the same chassis."],
+	"survey_one":["Scan one site","Park within 8 m. Aim the mast at the exposed rock and keep it steady during the scan."],
+	"survey_two":["Compare a second site","Check how sunlight and buried ice change the amount of cargo needed from Ardin."],
+	"claim_site":["Mark a surveyed site","Park by the chosen site. The beacon guides later cargo landings. Your choice persists after recovery."],
+	"delivery":["Connect the shipment","Stop near the site centre. Aim the mast at the beacon and hold position to verify the transfer."],
+	"park_rover":["Park at Lark","Brake beside the landing legs. Leave the rover here for the next flight before lifting off."],
 }
 
 
@@ -180,7 +235,7 @@ static func next_flight(records: Dictionary) -> String:
 	for id: String in FLIGHTS:
 		if id not in records and available(id,records):
 			return id
-	return "land"
+	return "sustain"
 
 
 static func allowed(kind: String, records: Dictionary) -> bool:
@@ -230,6 +285,10 @@ static func blueprint(id: String, first_id: int) -> Dictionary:
 	for kind: String in FLIGHTS[id].parts:
 		if kind != omit:
 			Assembly.attach(d,kind)
+	if id in Outpost.SURFACE:
+		Assembly.kit(d,"lander").payload = Outpost.FREIGHT[id]
+	if id=="platform":
+		Assembly.kit(d,"bay").payload = "platform"
 	return d
 
 
@@ -248,6 +307,11 @@ static func preflight(id: String, design: Dictionary, records: Dictionary) -> St
 		if Assembly.kit(design,kind).is_empty():
 			return "Fit " + Assembly.NAMES[kind] + (" in Modules." if kind in Assembly.MODULES else " in Equipment.")
 	var cargo: String = Assembly.kit(design,"bay").get("payload","empty")
+	var freight: String = Assembly.kit(design,"lander").get("payload","empty")
+	if id=="sustain" and freight not in Outpost.SUPPLIES:
+		return "Load mixed supplies, water, rations or batteries in Lark."
+	if id in Outpost.SURFACE and id!="sustain" and freight!=Outpost.FREIGHT[id]:
+		return "Select Oru lander and load "+Assembly.MANIFEST[Outpost.FREIGHT[id]]+"."
 	if id=="service" and cargo!="empty":
 		return "Leave the bay empty so the arm can reach Kite."
 	if id == "supply":

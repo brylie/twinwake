@@ -3,14 +3,16 @@ extends "res://game/world/hardware.gd"
 ## Four folding outriggers, insulated descent deck and a two-seat cabin.
 ## The foot contact plane is FEET metres below the vehicle origin.
 const Exhaust := preload("res://game/world/exhaust.gd")
+const Freight := preload("res://game/world/freight.gd")
 const FEET := Size.FEET
 var legs: Array[Node3D] = []
 var plume: Exhaust
 var sample_drill: Node3D
 var sample_lamp: MeshInstance3D
+var rack: Node3D
 
 
-func build() -> void:
+func build(load: String="empty") -> void:
 	# The descent pallet, crew cabin and docking interface have separate
 	# datums. Only the pressure barrel encloses the measured seats.
 	var pallet := pivot(self)
@@ -94,7 +96,20 @@ func build() -> void:
 	for j in range(5):
 		ring(sample_drill,-0.284+j*0.026,0.009,0.077,INCONEL)
 	sample_lamp = block(pallet,Vector3(0,-0.418,0.867),Vector3(0.062,0.087,0.038),MINT,true)
-	instance_fittings(self,legs+[sample_drill,sample_lamp])
+	if load!="empty":
+		rack = pivot(self)
+		for d: float in [-1,1]:
+			if load!="scout" and d<0: continue
+			var mount := pivot(self,Vector3(0,-0.588,0),d*PI/2)
+			for k: float in [-1,1]:
+				strut(mount,Vector3(k*0.482,-0.294,1.08),Vector3(k*0.482,-0.294,1.56),0.051,ALLOY)
+			var pack := Freight.new()
+			rack.add_child(pack)
+			pack.position = Vector3(d*(1.60 if load=="scout" else 1.729),-0.592,0)
+			pack.rotation.y = d*PI/2
+			if load=="scout": pack.cassette(d)
+			else: pack.build(load)
+	instance_fittings(self,legs+[sample_drill,sample_lamp,rack])
 	gear(0.0)
 
 
@@ -105,6 +120,7 @@ func gear(t: float) -> void:
 
 func motion(s: Dictionary, seconds: float) -> void:
 	var l: Dictionary = s.lander
+	if rack: rack.visible = l.cargo_kg>0
 	var slide := smoothstep(0.0,2.0,s.time-l.gear_at)
 	gear(slide if l.gear else (1.0-slide if l.gear_at>=0.0 else 0.0))
 	if not plume:

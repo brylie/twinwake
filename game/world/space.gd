@@ -27,6 +27,7 @@ var walkers := {}
 const Cable := preload("res://game/world/umbilical.gd")
 var lines := {}
 var walking := false
+var driving := false
 var local_seat := ""
 var pad: LaunchSite
 var debris: Rig
@@ -290,10 +291,55 @@ func update_walk(state: Dictionary, seconds: float, dt: float) -> void:
 		center_camera()
 
 
+func trail_camera(e: Dictionary, dt: float) -> void:
+	var r: Dictionary = e.rover
+	var rover := operations.rover
+	var terrain := operations.site
+	var pos := rover.global_position
+	var eye := pos+Vector3.UP*1.42
+	var offset := 7.07
+	camera.fov = 49
+	if view_mode=="horizon":
+		var direction: float = r.yaw+(PI if r.speed<-0.35 else 0.0)
+		var heading := Basis(Vector3.UP,-direction)
+		var pitch := clampf(0.227-r.pitch*0.53,0.145,0.48)
+		var goal := heading*Basis(Vector3.RIGHT,-pitch)
+		var response := 1.0-exp(-5.0*dt)
+		rotation_frame = goal if last_span<0 else rotation_frame.slerp(goal,response).orthonormalized()
+		eye -= heading.z*0.79
+	elif view_mode=="aerial":
+		rotation_frame = Basis(Vector3.RIGHT,-1.47)
+		offset = 24.0
+	# Rotate and roll independently of the chassis. Keep airborne shots
+	# independent of suspension pitch. Pull in before crossing Lark.
+	var frame := rotation_frame
+	var desired := offset/zoom
+	var candidate := eye+frame.z*desired
+	var pad := Vector2(candidate.x,candidate.z).length()
+	if pad<3.12 and candidate.y<2.8:
+		var clear := 1.0-smoothstep(1.28,3.12,pad)
+		candidate += frame.x*3.37*clear
+		candidate.y += (2.92-candidate.y)*clear*0.68
+	var h := terrain.position.y+terrain.ground.elevation(Vector2(candidate.x,candidate.z))
+	if candidate.y<h+0.32: candidate.y = h+0.32
+	var axis := (eye-candidate).normalized()
+	camera.basis = Basis.looking_at(axis,frame.y if absf(axis.dot(frame.y))<0.999 else frame.x)
+	camera.position = candidate
+	last_span = desired
+	last_target = eye
+
+
 func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 	var s: Dictionary = state.vessel
 	camera.near = 0.033
 	camera.fov = 40
+	var active := Operations.Expedition.active(s)
+	if active!=driving:
+		driving = active
+		center_camera()
+	if driving and operations.rover:
+		trail_camera(s.expedition,dt)
+		return
 	if view_mode=="work" and not can_watch_work(state): center_camera()
 	if view_mode=="port":
 		if s.ops.target=="harbor" and s.ops.state in ["hold","ready","approach","final"]:

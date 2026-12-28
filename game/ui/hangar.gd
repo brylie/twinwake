@@ -3,6 +3,9 @@ extends "res://game/ui/surface.gd"
 
 const Studio := preload("res://game/world/studio.gd")
 const Section := preload("res://game/world/crew_fit.gd")
+const CampusDesk := preload("res://game/ui/campus_desk.gd")
+var desk := CampusDesk.new()
+var on_campus := false
 var section: Section
 const Program := preload("res://game/model/program.gd")
 const MissionMap := preload("res://game/ui/program_map.gd")
@@ -34,9 +37,32 @@ func _ready() -> void:
 		open_program(true)
 	if current!="":
 		prepare_hangar()
+	if link.show_campus:
+		link.show_campus = false
+		open_campus()
+
+
+func open_campus(lab: bool=false) -> void:
+	close_section()
+	if not link.state.locks.is_empty() and link.seat in link.state.locks.values(): link.send({"op":"release"})
+	browsing = false
+	on_campus = true
+	dragging = false
+	panning = false
+	scene.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	desk.open(self,lab)
+
+
+func leave_campus() -> void:
+	if not on_campus: return
+	on_campus = false
+	desk.close()
+	scene.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	focus_id = ""
 
 
 func open_program(next: bool = false) -> void:
+	leave_campus()
 	close_section()
 	browsing = true
 	dragging = false
@@ -45,13 +71,14 @@ func open_program(next: bool = false) -> void:
 
 
 func prepare_hangar() -> void:
+	leave_campus()
 	close_section()
 	choice = ""
 	current = link.state.assignment
 	modules = false
 	if current!="":
 		for kind: String in Program.FLIGHTS[current].parts:
-			if kind in Assembly.MODULES and (Assembly.kit(link.state.design,kind).is_empty() or kind=="bay"):
+			if kind in Assembly.MODULES and (Assembly.kit(link.state.design,kind).is_empty() or kind in ["bay","lander"]):
 				modules = true
 		var rear: bool = "bay" in Program.FLIGHTS[current].parts or "lander" in Program.FLIGHTS[current].parts
 		scene.yaw = PI-0.42 if rear else 0.30
@@ -61,11 +88,16 @@ func prepare_hangar() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if on_campus and desk.tracking and event is InputEventMouse:
+		if CampusDesk.Tracking.FRAME.has_point(event.position) or desk.scope.dragging:
+			desk.scope.pointer(event)
+			accept_event()
+			return
 	if section:
 		if event is InputEventMouse and Section.DISPLAY.has_point(event.position): section.handle(event)
 		super(event)
 		return
-	if browsing:
+	if browsing or on_campus:
 		super(event)
 		return
 	if event is InputEventMouseButton:
@@ -96,6 +128,9 @@ func _draw() -> void:
 	if current!=link.state.assignment:
 		prepare_hangar()
 		browsing = false
+	if on_campus:
+		desk.draw(self)
+		return
 	if browsing:
 		lessons.draw(self)
 		return
@@ -105,7 +140,7 @@ func _draw() -> void:
 	if clock - confirm_at > 4.0:
 		confirm = ""
 	header("")
-	button("program",Rect2(248,19,195,41),"Missions    %d / 14    P" % link.state.records.size(),SEA,true,16)
+	button("program",Rect2(248,19,195,41),"Missions    %d / %d    P" % [link.state.records.size(),Program.FLIGHTS.size()],SEA,true,16)
 	var design: Dictionary = link.state.design
 	var shape := Assembly.geometry(design)
 	selected = {}
@@ -303,6 +338,25 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 				var key_name: String = Assembly.PAYLOADS[j]
 				var fitted: bool = selected.payload==key_name
 				button("cargo:"+key_name,Rect2(930+j%2*157,230+floori(j/2.0)*44,145,37),Assembly.LOAD_NAMES[key_name],SEA if fitted else FIELD,true,14)
+		elif selected.kind=="lander":
+			var cargo: String = selected.payload
+			var idx := Assembly.FREIGHT.find(cargo)
+			label(930,208,"FREIGHT    /    %.0f kg" % Assembly.CARGO_KG[cargo],14,MUTED,true)
+			for j in [-1,1]:
+				var key_name: String = Assembly.FREIGHT[posmod(idx+j,Assembly.FREIGHT.size())]
+				button("freight:"+key_name,Rect2(930 if j<0 else 1191,217,41,38),"‹" if j<0 else "›",FIELD,true,20,Assembly.MANIFEST[key_name])
+			centered(Rect2(975,217,212,38),Assembly.MANIFEST[cargo],16,SEA)
+			label(930,283,"Lark   ·   Ø %.2f m   ·   %d kg loaded" % [Assembly.Size.LARK_RADIUS*2,Assembly.dry_kg(selected)],14,PAPER,true)
+			if cargo in Program.Outpost.SUPPLIES:
+				var pack: Dictionary = Program.Outpost.SUPPLIES[cargo]
+				label(930,313,"Food %.0f kg    ·    Water %.0f L" % [pack.food,pack.water],15,MUTED)
+				label(930,339,"Oxygen %.0f kg    ·    Cells %.0f kWh" % [pack.air,pack.power],15,MUTED)
+			elif cargo=="scout":
+				label(930,313,"Trail    %.2f × %.2f m deployed" % [Assembly.Size.ROVER_LENGTH,Assembly.Size.ROVER_WIDTH],15,MUTED)
+				label(930,339,"2 seats    ·    0.73 m wheels",15,MUTED)
+			else:
+				label(930,313,"Two seats    ·    775 kg propellant",15,MUTED)
+				label(930,339,"Pallet    1.46 × 0.70 × 0.78 m",15,MUTED)
 		elif selected.kind in Assembly.KITS:
 			var notes := description(selected.kind)
 			label(930, 226, notes[0], 16, MUTED)
@@ -390,9 +444,29 @@ func press(id: String) -> void:
 			section.yaw = 0.0
 			section.elevation = 1.535 if section.elevation<1.32 else 0.19
 			section.orbit_camera()
-		"program":
-			open_program()
-		"hangar_view":
+		"campus","campus_home":
+			open_campus()
+		"research":
+			open_campus(true)
+		"network","orbit_feed","site_feed":
+			desk.watch(self,id!="site_feed")
+		"reset_feed":
+			desk.scope.reset()
+		"crop","pack","run_shift":
+			desk.select(self,id)
+		"load_supply":
+			link.send({"op":"assignment","id":"sustain","payload":desk.load_choice})
+			if link.state.assignment=="sustain" and not 2 in link.state.locks.values():
+				prepare_hangar()
+		"rover_lab":
+			link.send({"op":"rover_lab"})
+		"program","missions_now":
+			if id.begins_with("program:"):
+				if not browsing: open_program()
+				lessons.switch_page(param=="oru",link.state.records)
+			else: open_program()
+		"hangar_view","assembly_now":
+			leave_campus()
 			browsing = false
 		"prepare","free_flight":
 			var intended := lessons.selected if id=="prepare" else ""
@@ -401,9 +475,12 @@ func press(id: String) -> void:
 				prepare_hangar()
 				browsing = false
 		"brief","need":
-			lessons.selected = param
+			if not browsing: open_program()
+			lessons.choose(param)
 		"equipment","modules":
 			modules = id=="modules"
+		"freight":
+			link.send({"op":"load_lander","payload":param,"id":selected.id})
 		"cargo":
 			link.send({"op":"load_bay","payload":param,"id":selected.id})
 		"fit":
@@ -461,12 +538,26 @@ func key(code: Key, echo: bool) -> void:
 		if code in [KEY_ESCAPE,KEY_U]: close_section()
 		elif code==KEY_T: press("fit_top")
 		return
+	if code==KEY_K:
+		open_campus()
+		return
+	if on_campus:
+		match code:
+			KEY_P: open_program()
+			KEY_V: press("hangar_view")
+			KEY_C:
+				if desk.tracking: desk.scope.reset()
+			KEY_R: press("rover_lab")
+			KEY_ESCAPE:
+				if desk.research or desk.tracking: open_campus()
+				else: leave_campus()
+		return
 	if browsing:
 		if code in [KEY_P,KEY_ESCAPE]:
 			browsing = false
 		elif code in [KEY_LEFT,KEY_RIGHT]:
 			var ids := Program.FLIGHTS.keys()
-			lessons.selected = ids[posmod(ids.find(lessons.selected)+(1 if code==KEY_RIGHT else -1),ids.size())]
+			lessons.choose(ids[posmod(ids.find(lessons.selected)+(1 if code==KEY_RIGHT else -1),ids.size())])
 		return
 	if code==KEY_P:
 		open_program()

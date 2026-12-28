@@ -6,6 +6,9 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // sparkling at grazing angles by removing them beyond the pixel footprint.
 uniform sampler3D mineral : filter_linear, repeat_enable;
 uniform float height;
+uniform float foot_y;
+uniform float foot_r;
+uniform vec3 vehicle = vec3(500.0,500.0,0.0);
 uniform bool rock = false;
 varying vec3 rest;
 varying vec3 axis;
@@ -13,7 +16,7 @@ varying vec3 cross_axis;
 
 void vertex() {
 	rest = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	rest.y += height + 1.53;
+	rest.y += height + foot_y;
 	axis = VIEW_MATRIX[0].xyz;
 	cross_axis = VIEW_MATRIX[2].xyz;
 }
@@ -55,10 +58,12 @@ void fragment() {
 		float sweep = (1.0-smoothstep(0.75,3.8,r))*(1.0-smoothstep(0.0,4.0,height));
 		float fan = field(vec3(radial*0.93,r*0.016)).x;
 		stone *= 1.0+sweep*(0.21*fan-0.09);
-		float foot = length(abs(p.xz)-vec2(1.283));
+		float foot = length(abs(p.xz)-vec2(foot_r));
 		float contact = (1.0-smoothstep(0.0,0.42,foot))*(1.0-smoothstep(0.0,0.16,height));
 		float occlusion = 1.0-(0.26+0.36*contact)*exp(-r*r*0.51-height*1.45);
 		stone *= occlusion*(1.0-contact*0.60);
+		vec2 trail = p.xz - vehicle.xy;
+		stone *= 1.0 - 0.44 * exp(-dot(trail,trail)*0.84 - max(0.0,vehicle.z)*2.1);
 	}
 	ALBEDO = stone;
 	ROUGHNESS = 0.978;

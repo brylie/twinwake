@@ -1,0 +1,283 @@
+# SPDX-License-Identifier: Apache-2.0
+extends "res://game/world/hardware.gd"
+## Physical layout for the landing field and the research desk model.
+## The clear inner circle is for handoff. The drill and habitat sit beyond
+## the working radius and leave a path open to the south.
+const Ground := preload("res://game/model/lunar_ground.gd")
+const Rover := preload("res://game/model/rover.gd")
+const Freight := preload("res://game/world/freight.gd")
+const WARM := Color("ffc779")
+const SEA := Color("35a6a4")
+const SEAMS := Color("99a7a4")
+const GREEN := Color("70a95c")
+const SEED := Color("a6bc5b")
+var camp: Node3D
+var beacon: Node3D
+var energy: Node3D
+var panels: Array[Node3D] = []
+var habitat: Node3D
+var greenhouse: Node3D
+var occupants: Node3D
+var stores: Freight
+var glass: StandardMaterial3D
+var last_site := -1
+var crops: Node3D
+var bit: Node3D
+
+
+func build(ground: Ground, basalt: ShaderMaterial, sample: ArrayMesh) -> void:
+	# The survey instrument points at a real outcrop. No equipment is
+	# installed here until the expedition marks the site.
+	for index in range(Ground.SITES.size()):
+		var stone := pivot(self,ground.point(Ground.site_at(index)+Ground.PROBE))
+		var rng := RandomNumberGenerator.new()
+		rng.seed = index+7143
+		var mineral: Color = [Color("ad8561"),Color("adc3d0"),Color("a4563c")][index]
+		for j in range(13):
+			var a := j*2.39
+			var radius := 0.134*sqrt(j)
+			var body := MeshInstance3D.new()
+			body.mesh = sample
+			stone.add_child(body)
+			body.position = Vector3(sin(a)*radius,0.038,cos(a)*radius)
+			body.rotation.y = rng.randf()*TAU
+			var span := 0.89*exp(-j*0.233)
+			body.scale = Vector3(span,span*rng.randf_range(0.65,1.27),span*0.71)
+			body.material_override = basalt if j%3!=1 else finish(mineral)
+		for j in range(8):
+			var flake := pivot(stone,Vector3(0.45*sin(j*2.39),0.05,0.39*cos(j*2.39)),j*1.7)
+			flake.rotation.z = rng.randf_range(-0.49,0.49)
+			cylinder(flake,0.19,rng.randf_range(0.22,0.61),0.029,0.09,mineral,false,5)
+	camp = pivot(self)
+
+
+func marker(parent: Node3D) -> Node3D:
+	var base := pivot(parent,Vector3(Ground.PROBE.x,0,Ground.PROBE.y+0.74))
+	for i in range(3):
+		var leg := pivot(base,Vector3.ZERO,TAU*i/3.0)
+		strut(leg,Vector3(0,0.029,0.324),Vector3(0,0.45,0),0.021,ALLOY)
+		block(leg,Vector3(0,0.019,0.324),Vector3(0.084,0.041,0.123),STEEL)
+	ring(base,1.021,1.857,0.039,ALLOY)
+	for i in range(5): belt(base,0.534+i*0.182,0.091,0.04,OXIDE)
+	plate(base,Vector3(0,1.229,0.049),Vector3(0.333,0.219,0.127),CERAMIC,0.024)
+	stencil(base,Vector3(0,1.229,0.115),"ORU  /  1",0.041,CARBON)
+	ring(base,1.871,0.192,0.083,STEEL)
+	ring(base,2.012,0.16,0.067,MINT,true)
+	receive_dish(base,Vector3(0,1.579,0.048),0.32,0.835)
+	instance_fittings(base)
+	return base
+
+
+func foundation(parent: Node3D, r: float, n: int) -> void:
+	for i in range(n):
+		var mount := pivot(parent,Vector3.ZERO,TAU*i/n)
+		var shoe := pivot(mount,Vector3(0,0.06,r))
+		turn(shoe,[0,0.194,0.091,0.137,0.269,0.032,0.269,-0.063,0,-0.067],STEEL,0,12)
+		strut(mount,Vector3(0,0.117,r),Vector3(0,0.616,r-0.18),0.084,ALLOY)
+		strut(mount,Vector3(0,0.141,r),Vector3(0,0.479,r-0.88),0.052,HONEY)
+		strut(mount,Vector3(0,0.121,r),Vector3(0.405,0.511,r-0.334),0.029,INCONEL)
+
+
+func utilities(parent: Node3D) -> Node3D:
+	var plant := pivot(parent,Vector3(Ground.SUN_BANK.x,0,Ground.SUN_BANK.y))
+	foundation(plant,1.203,5)
+	var skid := turn(plant,[0,0.56,0.946,0.558,1.089,0.445,1.045,0.332,0,0.339],BRASS,0,10)
+	insulate(skid)
+	var tower := pivot(plant,Vector3(0,0,-0.427))
+	ring(tower,1.547,2.41,0.115,ALLOY)
+	plate(tower,Vector3(0,2.436,0),Vector3(0.476,0.334,0.484),DARK,0.093)
+	for d: float in [-1,1]:
+		var root := pivot(tower,Vector3(0.19*d,2.684,0))
+		panels.append(root)
+		for j in range(2):
+			var leaf := pivot(root,Vector3(d*(0.517+j*0.976),0,0))
+			leaf.rotation.x = -0.84
+			array_leaf(leaf,Vector3.ZERO,0.945,1.652,0.049)
+			strut(leaf,Vector3(-0.49,0,-0.057),Vector3(0.492,0,-0.057),0.042,ALLOY)
+		var cylinder_head := pivot(plant,Vector3(d*0.785,0,0.26))
+		turn(cylinder_head,[0,1.729,0.133,1.70,0.239,1.608,0.286,1.51,0.288,0.599,0.191,0.529,0,0.509],CERAMIC)
+		for y: float in [0.754,1.389]:
+			belt(cylinder_head,y,0.059,0.3,STEEL)
+		belt(cylinder_head,1.21,0.129,0.29,SEA)
+		stencil(cylinder_head,Vector3(0,1.039,0.293),"H₂O",0.082,CARBON)
+		strut(plant,Vector3(d*0.407,0.082,1.123),Vector3(d*0.185,1.956,1.123),0.044,ALLOY)
+		for j in range(5):
+			strut(plant,Vector3(d*0.37,0.33+j*0.309,1.123),Vector3(-d*0.27,0.588+j*0.303,1.123),0.018,STEEL)
+	bit = pivot(plant,Vector3(0,0,1.123))
+	ring(bit,0.822,1.718,0.067,INCONEL)
+	for j in range(28):
+		radial(bit,j*0.697,0.025+j*0.051,0.09,Vector3(0.11,0.041,0.075),STEEL).rotate_z(0.335)
+	plate(plant,Vector3(0,1.714,1.115),Vector3(0.562,0.474,0.434),HONEY,0.062)
+	stencil(plant,Vector3(0,1.731,1.335),"ICE  1",0.074,SHADOW)
+	light_capsule(plant,Vector3(0.203,1.91,1.338),0.037,MINT)
+	instance_fittings(plant,panels+[bit])
+	return plant
+
+
+func quarters(parent: Node3D) -> Node3D:
+	var base := pivot(parent,Vector3(Ground.HAB.x,0,Ground.HAB.y),-0.657)
+	var r := Size.HAB_RADIUS
+	foundation(base,r-0.103,8)
+	var skirt := turn(base,[0,0.598,2.039,0.595,2.088,0.524,1.927,0.274,0,0.272],BRASS,0,32)
+	insulate(skirt)
+	# Ribbed expanding pressure shell. The 2.10 m door clears a suited head.
+	var top := 0.579+Size.HAB_CLEAR
+	turn(base,[0,top+0.58,0.879,top+0.57,1.368,top+0.47,1.804,top+0.291,2.035,top+0.096,r,top-0.22,
+		r,0.863,2.076,0.609,1.86,0.497,0,0.484],CERAMIC,1,48)
+	belt(base,0.749,0.129,r+0.014,STEEL)
+	belt(base,2.865,0.081,r+0.009,ALLOY)
+	belt(base,2.748,0.116,r+0.009,OXIDE)
+	for i in range(16):
+		var a := i*TAU/16.0
+		var rib := pivot(base,Vector3.ZERO,a)
+		if i!=0: strut(rib,Vector3(0,0.723,r-0.014),Vector3(0,2.895,r-0.014),0.048,SEAMS)
+		strut(rib,Vector3(0,2.893,r-0.014),Vector3(0,3.376,1.861),0.038,SEAMS)
+		strut(rib,Vector3(0,3.376,1.861),Vector3(0,3.707,0.898),0.032,SEAMS)
+	for i in range(16):
+		if i in [0,15,4,11]: continue
+		var bay := pivot(base,Vector3.ZERO,(i+0.5)*TAU/16)
+		plate(bay,Vector3(0,2.124,r),Vector3(0.693,0.623,0.164),STEEL,0.129)
+		plate(bay,Vector3(0,2.124,r+0.088),Vector3(0.577,0.51,0.051),ALLOY,0.096)
+		plate(bay,Vector3(0,2.124,r+0.126),Vector3(0.492,0.427,0.049),Color("153041"),0.084)
+		var pane := plate(bay,Vector3(0,2.124,r+0.152),Vector3(0.444,0.374,0.022),WARM,0.062)
+		pane.material_override = material(WARM,true)
+		strut(bay,Vector3(0,1.924,r+0.165),Vector3(0,2.327,r+0.165),0.019,STEEL)
+		for j in range(3):
+			block(bay,Vector3(0,1.822-j*0.044,r+0.048),Vector3(0.429,0.016,0.078),CARBON)
+	var door := pivot(base,Vector3(0,0,r))
+	plate(door,Vector3(0,1.635,0.046),Vector3(1.405,2.391,0.619),STEEL,0.276)
+	plate(door,Vector3(0,1.635,0.362),Vector3(1.207,2.245,0.102),ALLOY,0.201)
+	plate(door,Vector3(0,1.635,0.417),Vector3(Size.HATCH_WIDTH,Size.HATCH_HEIGHT,0.08),CERAMIC,0.182)
+	plate(door,Vector3(0,2.058,0.459),Vector3(0.676,0.387,0.034),CARBON,0.087)
+	plate(door,Vector3(0,2.058,0.489),Vector3(0.547,0.29,0.041),Color("274960"),0.068)
+	stencil(door,Vector3(0,1.447,0.465),"HAB    /    01",0.099,CARBON)
+	block(door,Vector3(0,2.802,0.361),Vector3(0.467,0.055,0.055),MINT,true)
+	for j in range(4):
+		var pos := Vector3(0,0.128+j*0.142,1.226-j*0.229)
+		block(door,pos,Vector3(1.192,0.076,0.269),STEEL)
+		block(door,pos+Vector3(0,0,0.131),Vector3(1.196,0.041,0.015),HONEY)
+	for d: float in [-1,1]:
+		strut(door,Vector3(d*0.559,0.093,1.246),Vector3(d*0.559,0.989,1.246),0.031,ALLOY)
+		strut(door,Vector3(d*0.559,0.989,1.246),Vector3(d*0.559,1.567,0.284),0.031,HONEY)
+		var bottle := pivot(base,Vector3(1.746*d,0,1.501))
+		turn(bottle,[0,1.684,0.167,1.659,0.236,1.462,0.236,0.596,0,0.483],ALLOY,0,24)
+		belt(bottle,0.78,0.073,0.242,SEA)
+		belt(bottle,1.36,0.073,0.242,STEEL)
+	ring(base,3.708,0.141,0.976,STEEL)
+	belt(base,3.78,0.052,0.981,ALLOY)
+	receive_dish(base,Vector3(-0.289,4.017,0),1.196,0.75)
+	strut(base,Vector3(0.529,3.781,0),Vector3(0.529,5.115,0),0.023,INCONEL)
+	light_capsule(base,Vector3(0.529,5.119,0),0.055,HONEY)
+	instance_fittings(base)
+	return base
+
+
+func dome(parent: Node3D) -> Node3D:
+	var base := pivot(parent,Vector3(Ground.FARM.x,0,Ground.FARM.y))
+	var r := Size.DOME_RADIUS
+	foundation(base,r-0.108,8)
+	turn(base,[0,0.764,r,0.76,r,0.45,r-0.27,0.274,0,0.274],CERAMIC,1,32)
+	belt(base,0.594,0.108,r+0.016,SEA)
+	belt(base,0.779,0.127,r+0.025,STEEL)
+	var cap := SphereMesh.new()
+	cap.radius = r
+	cap.height = r
+	cap.is_hemisphere = true
+	cap.radial_segments = 24
+	cap.rings = 12
+	glass = StandardMaterial3D.new()
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color = Color(0.157,0.363,0.45,0.24)
+	glass.metallic = 0.31
+	glass.roughness = 0.16
+	var skin := place(base,cap,Vector3(0,0.8,0),SEA)
+	skin.scale.y = 1.24
+	skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	skin.material_override = glass
+	for j in range(12):
+		var rib := pivot(base,Vector3(0,0.80,0),j*TAU/12)
+		for k in range(5):
+			var a := k*PI/10.0
+			var b := (k+1)*PI/10.0
+			strut(rib,Vector3(0,r*1.24*sin(a),r*cos(a)),Vector3(0,r*1.24*sin(b),r*cos(b)),0.028,ALLOY)
+		if j%2==0:
+			strut(rib,Vector3(0,0.15,1.869),Vector3(0,1.53,1.361),0.032,STEEL)
+			strut(rib,Vector3(0,1.53,1.361),Vector3(0,1.64,0.52),0.047,Color("d4a875"))
+	for j in range(1,5):
+		var a := j*PI/10.0
+		belt(base,0.8+r*1.24*sin(a),0.048,r*cos(a)+0.014,ALLOY)
+	ring(base,3.349,0.148,0.441,CERAMIC)
+	ring(base,3.428,0.071,0.314,STEEL)
+	crops = pivot(base)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8272
+	# Leaf pairs share one rigid mesh batch per colour. Grow beds are
+	# lit from overhead rails so plants remain visible on a night landing.
+	for i in range(3):
+		var x := (i-1)*0.921
+		var length_m := 3.25 if i==1 else 2.436
+		var bed := pivot(base,Vector3(x,0,0))
+		plate(bed,Vector3(0,1.148,0),Vector3(0.745,0.305,length_m),ALLOY)
+		block(bed,Vector3(0,1.318,0),Vector3(0.67,0.052,length_m-0.095),CARBON)
+		for d: float in [-1,1]:
+			strut(bed,Vector3(d*0.302,0.76,0),Vector3(d*0.302,1.08,0),0.055,STEEL)
+			block(bed,Vector3(0,1.251,d*length_m*0.506),Vector3(0.581,0.058,0.054),MINT,true)
+		var bar := block(bed,Vector3(0,2.218,0),Vector3(0.13,0.05,length_m*0.52),WARM,true)
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for j in range(14):
+			var plant := pivot(crops,Vector3(x+0.158*(-1 if j%2 else 1),1.346,(j-6.5)*length_m*0.064),j*2.39)
+			var h := rng.randf_range(0.128,0.462)
+			strut(plant,Vector3.ZERO,Vector3.UP*h,0.017,GREEN,6)
+			for k in range(5):
+				var leaves := pivot(plant,Vector3(0,h*(0.39+0.154*k),0),k*2.37)
+				var leaf := block(leaves,Vector3(0,0.061,0.092),Vector3(0.084,0.021,0.211),GREEN if k%2 else SEED)
+				leaf.rotation.x = rng.randf_range(-0.88,-0.23)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("ffe6a1")
+	lamp.position.y = 2.7
+	lamp.omni_range = 3.061
+	lamp.light_energy = 1.48
+	base.add_child(lamp)
+	ring(base,3.474,0.031,0.307,MINT,true)
+	instance_fittings(base,[crops])
+	return base
+
+
+func update(e: Dictionary, time: float) -> void:
+	var index: int = e.site if e.site>=0 else e.chosen
+	if index<0: return
+	if not camp: camp = pivot(self)
+	if last_site!=index:
+		last_site = index
+		var site: Dictionary = Ground.SITES[index]
+		camp.position = Vector3(site.at.x,site.height,site.at.y)
+		beacon = marker(camp)
+	var since: float = time-e.placed if e.placed>=0 else 10.0
+	if "grid" in e.modules:
+		if not energy: energy = utilities(camp)
+		var opening := smoothstep(0.0,2.5,since) if e.job=="grid" else 1.0
+		for i in range(2):
+			panels[i].rotation.z = (1-2*i)*1.47*(1.0-opening)
+		bit.rotation.y = fmod(time*0.954,TAU)
+	if "habitat" in e.modules:
+		if not habitat: habitat = quarters(camp)
+		if e.job=="habitat": habitat.scale.y = lerpf(0.14,1.0,smoothstep(0.0,2.71,since))
+	if "garden" in e.modules:
+		if not greenhouse: greenhouse = dome(camp)
+		if e.job=="garden": greenhouse.scale.y = lerpf(0.23,1.0,smoothstep(0.0,2.51,since))
+	if "crew" in e.modules and not occupants:
+		occupants = pivot(camp,Vector3(Ground.HAB.x,0,Ground.HAB.y),-0.657)
+		# Two occupied bunks turn on the pair of EVA porch lamps.
+		for d: float in [-1,1]:
+			light_capsule(occupants,Vector3(d*0.715,2.483,2.386),0.073,MINT)
+		var light := OmniLight3D.new()
+		light.light_energy = 0.75
+		light.light_color = WARM
+		light.omni_range = 3.0
+		light.position = Vector3(0,2.796,2.68)
+		occupants.add_child(light)
+	if e.placed>=0 and e.job in ["sustain","crew"] and not stores:
+		stores = Freight.new()
+		camp.add_child(stores)
+		stores.build(e.cargo)
+		stores.position = Vector3(5.77,0.352,0.49)

@@ -51,7 +51,7 @@ func mount(d: Dictionary, tank_center: float, nose_top: float, r: float, h: floa
 		cradle.add_child(lander)
 		lander.position = Vector3(0,0,-2.16)
 		lander.rotation.y = PI
-		lander.build()
+		lander.build(o.freight)
 	instance_fittings(self,wings+doors+[cargo,antenna,lander,arm,relay,rail,pallet,drive_pin])
 	unfold(0.0)
 
@@ -129,7 +129,7 @@ func bay(item: String, has_arm: bool) -> void:
 		block(flap,Vector3(-0.84*w*d,-0.68*h,0.073),Vector3(0.028,0.111,0.018),HONEY)
 	var storage := Arm.STOW-Arm.SUPPLY_PIN
 	stored = box.transform*storage
-	if item in ["relay","imager"]:
+	if item in ["relay","imager","platform"]:
 		var vehicle := Asset.new()
 		box.add_child(vehicle)
 		vehicle.build(item)

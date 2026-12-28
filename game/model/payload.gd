@@ -23,6 +23,7 @@ static func initial(d: Dictionary) -> Dictionary:
 		if part.kind in Assembly.MODULES:
 			kits.append(part.kind)
 	return {"kits":kits,"cargo":Assembly.kit(d,"bay").get("payload","empty"),
+		"freight":Assembly.kit(d,"lander").get("payload","empty"),"remote":false,
 		"power":false,"link":false,"open":false,"deployed":{},"signal":false,"packet":{},
 		"wing_at":-1.0,"door_at":-1.0,"arm_at":-1.0,"operation":"","delivered":false,
 		"passengers":0,"target":"","state":"","gap":0.0,"closing":0.0,"lander_gone":false,
@@ -36,7 +37,8 @@ static func mass_change(o: Dictionary) -> float:
 	if o.delivered or not o.deployed.is_empty():
 		difference -= Assembly.LOAD_MASS[o.cargo]
 	if o.lander_gone:
-		difference -= Assembly.KIT_MASS.lander
+		difference -= Assembly.KIT_MASS.lander+Assembly.CARGO_KG[o.get("freight","empty")]
+	if o.get("remote",false): difference -= Assembly.Size.CREW_PAIR
 	return difference
 
 
@@ -80,10 +82,11 @@ static func command(s: Dictionary, events: Array, op: String) -> String:
 			if opening:
 				Objectives.record(events,s,"bay_open","Cargo bay open")
 		"deploy_sat":
-			if not o.open or not o.link or o.cargo not in ["relay","imager"] or not o.deployed.is_empty():
+			if not o.open or not o.link or o.cargo not in ["relay","imager","platform"] or not o.deployed.is_empty():
 				return "Power the link and open a loaded satellite bay."
-			if o.state!="" or s.body != Orbit.HOME:
-				return "Deploy clear of other craft in Ardin orbit."
+			var world := Orbit.MOON if o.cargo=="platform" else Orbit.HOME
+			if o.state!="" or s.body!=world:
+				return "Deploy Waystation above Oru." if world==Orbit.MOON else "Deploy clear of other craft in Ardin orbit."
 			if o.cargo=="imager" and absf(Orbit.metrics(s).inclination-PI/2.0)>0.02:
 				return "Tern needs a polar orbit."
 			var sat := Orbit.after(s,0)
@@ -99,15 +102,16 @@ static func command(s: Dictionary, events: Array, op: String) -> String:
 			o.deployed = sat
 			Objectives.record(events,s,o.cargo,Assembly.LOAD_NAMES[o.cargo]+" deployed")
 		"signal":
-			if not o.link or o.deployed.is_empty() or o.signal or s.body!=Orbit.HOME:
-				return "Deploy a satellite above Ardin before requesting a downlink."
+			if not o.link or o.deployed.is_empty() or o.signal or s.body!=o.deployed.body:
+				return "Request the downlink in the same orbit as your satellite."
 			var sat := satellite(s)
 			var range_m := Orbit.norm(sat.x-s.x,sat.y-s.y,sat.z-s.z)
 			if range_m<3.0:
 				return "Let the satellite drift at least 3 m clear."
-			var horizon := acos(Orbit.R/Orbit.distance(s))+acos(Orbit.R/Orbit.distance(sat))
+			var radius := Orbit.radius(s.body)
+			var horizon := acos(radius/Orbit.distance(s))+acos(radius/Orbit.distance(sat))
 			if (s.x*sat.x+s.y*sat.y+s.z*sat.z)/(Orbit.distance(s)*Orbit.distance(sat)) < cos(horizon):
-				return "Ardin blocks the link. Wait for another pass."
+				return "The horizon blocks the link. Wait for another pass."
 			o.signal = true
 			o.packet = {"time":s.time,"range":range_m,"lat":rad_to_deg(asin(sat.z/Orbit.distance(sat))),
 				"lon":rad_to_deg(atan2(sat.y,sat.x)),"flux":Solar.star(sat).flux}
@@ -164,6 +168,7 @@ static func valid(o: Variant, time: float, d: Dictionary) -> bool:
 	if not o is Dictionary or not o.get("kits") is Array:
 		return false
 	var fitted := initial(d)
+	if o.get("freight")!=fitted.freight or not o.get("remote") is bool: return false
 	if o.kits!=fitted.kits or o.get("cargo")!=fitted.cargo:
 		return false
 	if o.get("state") not in STATES or o.get("target") not in ["","harbor","kite"] or o.get("operation") not in ["","unload","grapple","release_sat"]:
@@ -221,14 +226,14 @@ static func valid(o: Variant, time: float, d: Dictionary) -> bool:
 	if not sat is Dictionary or not o.get("packet") is Dictionary:
 		return false
 	if not sat.is_empty():
-		if sat.get("body")!=Orbit.HOME or o.cargo not in ["relay","imager"] or not o.link:
+		if sat.get("body")!=(Orbit.MOON if o.cargo=="platform" else Orbit.HOME) or o.cargo not in ["relay","imager","platform"] or not o.link:
 			return false
 		if not Assembly.number(sat.get("time"),0,time):
 			return false
 		for k: String in ["x","y","z","vx","vy","vz"]:
 			if not Assembly.number(sat.get(k),-1e7,1e7):
 				return false
-		if Orbit.distance(sat)<Orbit.R or not Orbit.stable(sat):
+		if Orbit.distance(sat)<Orbit.radius(sat.body) or not Orbit.stable(sat):
 			return false
 	if o.signal:
 		if sat.is_empty() or not Assembly.number(o.packet.get("time"),sat.time,time):

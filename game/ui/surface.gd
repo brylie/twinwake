@@ -181,7 +181,7 @@ func header(page: String) -> void:
 	label(78, 48, "Twinwake", 26, PAPER, true)
 	line(232, 24, 232, 55)
 	label(256, 46, page, 19, MUTED, true)
-	label(462, 45, link.address, 15, MUTED, false, 183)
+	button("campus",Rect2(461,19,161,41),"Campus    K",FIELD,true,15,"Mission control, rover lab, research and the host LAN address.")
 	for i in range(2):
 		var x := 660.0 + 157.0 * i
 		var active: bool = i + 1 in s.crew

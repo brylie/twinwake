@@ -1,0 +1,301 @@
+# SPDX-License-Identifier: Apache-2.0
+extends RefCounted
+## Both seats see one route and instrument fix. The pilot controls wheel
+## torque and brakes. Only the engineer can task or turn the scanner.
+const UI := preload("res://game/ui/surface.gd")
+const Expedition := preload("res://game/model/expedition.gd")
+const Rover := Expedition.Rover
+const Ground := Rover.Ground
+const Assembly := Rover.Assembly
+const PITCH := ["A","B","C"]
+const COLORS := [Color("ffcb66"),Color("94d9ff"),Color("6fe0cc")]
+const PANEL := Color("061225ed")
+var previous := {}
+var last_pan := 0.0
+var next_drive := 0.0
+var next_pan := 0.0
+var chart := false
+var expanded := false
+
+
+static func visible(s: Dictionary) -> bool:
+	return Expedition.active(s) or Expedition.practice(s)
+
+
+static func systems(v) -> bool:
+	return v.link.state.crew.size()==1 or not v.pilot
+
+
+static func down(v, key: Key, control: String) -> bool:
+	return Input.is_key_pressed(key) or v.pressed_id=="field:"+control
+
+
+func read_controls(v) -> void:
+	var enabled: bool = v.drawer=="" and Expedition.active(v.s) and v.get_window().has_focus()
+	if v.pilot:
+		var gas := int(down(v,KEY_W,"go"))-int(down(v,KEY_S,"reverse")) if enabled else 0
+		var steer := int(down(v,KEY_D,"right"))-int(down(v,KEY_A,"left")) if enabled else 0
+		var brake := not enabled or down(v,KEY_SPACE,"brake") or (gas==0 and steer==0 and absf(v.s.expedition.rover.speed)<0.35)
+		var cmd := {"op":"drive_rover","gas":gas,"turn":steer,"brake":brake}
+		var held: bool = gas!=0 or steer!=0 or not brake or absf(v.s.expedition.rover.speed)>0.01
+		if Expedition.active(v.s) and (cmd!=previous or (held and v.clock>=next_drive)):
+			v.link.send(cmd)
+			previous = cmd
+			next_drive = v.clock+0.075
+	else:
+		previous = {}
+	if systems(v) and Expedition.active(v.s):
+		var pan := int(down(v,KEY_E,"cw"))-int(down(v,KEY_Q,"ccw")) if enabled else 0
+		var speed := pan*(0.25 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
+		if speed!=last_pan or (pan!=0 and v.clock>=next_pan):
+			v.link.send({"op":"pan","value":speed})
+			last_pan = speed
+			next_pan = v.clock+0.065
+	else:
+		last_pan = 0
+
+
+static func action(e: Dictionary) -> String:
+	if e.phase=="return": return "park_rover"
+	if e.phase=="survey" and e.samples.size()>=2 and Expedition.nearest(Rover.position(e.rover)) in e.samples:
+		return "claim_site"
+	return "field_work"
+
+
+func press(v, op: String) -> void:
+	match op:
+		"chart": chart = not chart
+		"controls": expanded = not expanded
+		"aerial":
+			if v.scene.view_mode=="aerial": v.scene.center_camera()
+			else:
+				v.scene.center_camera()
+				v.scene.view_mode = "aerial"
+		"restart_lab","exit":
+			v.link.show_campus = op=="exit"
+			v.link.send({"op":"hangar" if op=="exit" else "restart_lab"})
+			v.toggle_drawer("")
+			v.scene.center_camera()
+		"park_rover","field_work","claim_site","tow":
+			v.link.send({"op":op})
+			if op=="tow": v.toggle_drawer("")
+		_:
+			if op.begins_with("site_") and systems(v):
+				var i := int(op.trim_prefix("site_"))
+				v.link.send({"op":"waypoint","index":i})
+				chart = false
+
+
+func key(v, code: Key) -> void:
+	if v.drawer!="": return
+	match code:
+		KEY_M: chart = not chart
+		KEY_C: v.scene.center_camera()
+		KEY_T: press(v,"aerial")
+		KEY_H: expanded = not expanded
+		KEY_P:
+			if v.s.training.id!="": v.press("tasks")
+		KEY_F:
+			var op := action(v.s.expedition)
+			if ("field:"+op) in v.regions: v.activate("field:"+op)
+		KEY_1,KEY_2,KEY_3:
+			if v.s.expedition.phase=="survey": press(v,"site_"+str(code-KEY_1))
+
+
+func draw(v) -> void:
+	var e: Dictionary = v.s.expedition
+	var r: Dictionary = e.rover
+	var lab := Expedition.practice(v.s)
+	var pilot: bool = v.pilot
+	var engineer := systems(v)
+	var job := "Solo" if pilot and engineer else ("Drive" if pilot else "Survey")
+	if r.remote: job = "Remote"
+	var h: float = v.size.y
+	var w: float = v.size.x
+	v.plate(Rect2(16,16,329,72))
+	v.label(31,43,"TRAIL   /   "+("ROVER LAB" if lab else "ORU"),14,UI.SEA,true)
+	v.label(31,70,"%+.1f m/s" % r.speed,19,UI.PAPER,true)
+	v.label(151,70,"%s   ·   %d kg" % [job,Rover.mass(r)],14,UI.MUTED,true)
+	v.label(199,43,"%.0f m   ·   %d%%" % [r.odometer,r.charge*100],14,UI.PAPER,true,130,HORIZONTAL_ALIGNMENT_RIGHT)
+	if not r.grounded or absf(r.speed)>0.25:
+		v.plate(Rect2(16,93,329,32))
+		var motion := "Airborne" if not r.grounded else "Stop in %.1f m" % Rover.braking_distance(r)
+		v.label(31,115,motion,14,UI.GOLD,true)
+		v.label(167,115,"Slope  %+.1f°" % rad_to_deg(r.grade),14,UI.PAPER,true,161,HORIZONTAL_ALIGNMENT_RIGHT)
+	v.plate(Rect2(w-339,16,323,42))
+	v.button("field:aerial",Rect2(w-335,20,105,34),"Chase   T" if v.scene.view_mode=="aerial" else "Above   T",UI.FIELD,true,14)
+	v.button("field:chart",Rect2(w-225,20,99,34),"Sites   M",UI.SEA if chart else UI.FIELD,true,14)
+	v.button("menu",Rect2(w-121,20,101,34),"Menu  Esc",UI.FIELD,true,14)
+	if e.phase=="done":
+		v.plate(Rect2(16,h-100,564,84))
+		v.label(33,h-68,"Exercise complete   ·   %.0f m travelled" % r.odometer,17,UI.SEA,true)
+		v.label(33,h-42,"Practice keeps the flight program unchanged.",14,UI.PAPER)
+		if v.link.seat==1: v.button("field:exit",Rect2(417,h-81,144,46),"Campus",UI.GOLD)
+		return
+	if v.drawer!="": return
+	var target := Expedition.target(e)
+	var p := Rover.position(r)
+	var destination := Ground.site_at(target)
+	var dist := p.distance_to(destination)
+	var title: String = Ground.SITES[target].name if target>=0 else "Lark"
+	var radius := Expedition.PARK_M if target<0 else (Expedition.SURVEY_M if e.phase=="survey" else Expedition.WORK_M)
+	var near := dist<=radius
+	var here := Expedition.nearest(p)
+	var aligned := near and absf(Expedition.error_angle(r,target))<=Expedition.ALIGN
+	var relative := angle_difference(r.yaw,Ground.bearing(destination-p))
+	var bearing := "%d° %s" % [roundi(absf(rad_to_deg(relative))),"right" if relative>0 else "left"]
+	if absf(relative)<0.055: bearing = "Ahead"
+	var hint := "W/S  drive   ·   A/D  steer   ·   Space  brake"
+	var op := action(e)
+	var caption := "Scan   F" if e.phase=="survey" else "Unload   F"
+	var available := false
+	if r.blocked!="":
+		hint = r.blocked+" ahead. Reverse, then steer clear."
+	elif not near:
+		if e.phase=="survey" and not pilot: hint = "Pick a site with 1–3. Q/E turns the scanner."
+		if e.phase=="haul": hint = Assembly.MANIFEST[e.cargo]+"   ·   Brake inside %.1f m" % radius
+		if e.phase=="return": hint = "Leave Trail at the landing pad for the next flight."
+		if e.phase=="survey" and e.samples.size()==1 and here in e.samples:
+			hint = "One scan saved. Drive to a second site."
+	elif not Expedition.stopped(r): hint = "Hold Space to stop and steady the instrument."
+	elif e.phase=="return":
+		hint = "Ready to park. The rover stays on Oru."
+		caption = "Park   F"
+		available = pilot
+	elif e.working>=0:
+		hint = "Keep the mast steady   ·   %d%%" % (100*e.work/Expedition.WORK_TIME)
+		caption = "Scanning"
+	elif op=="claim_site":
+		hint = "M compares sites. Mark this one or drive to another."
+		caption = "Mark site   F"
+		available = engineer and (e.site<0 or here==e.site)
+		if e.site>=0 and here!=e.site: hint = "Return to the first beacon at "+Ground.SITES[e.site].name+"."
+	elif here in e.samples:
+		hint = "This site is charted. Select another with 1–3."
+	elif not aligned:
+		var error := Expedition.error_angle(r,target)
+		hint = "Turn mast %d° %s   ·   Shift for fine aim" % [roundi(absf(rad_to_deg(error))),"right  E" if error>0 else "left  Q"]
+	else:
+		available = engineer
+		hint = "In range. Keep the vehicle and mast steady."
+		if e.phase=="haul" and e.job=="crew": caption = "Move in   F"
+	if not pilot and op=="park_rover": caption = "Pilot parks"
+	if not engineer and op!="park_rover": caption = "Engineer"
+	var y := h-96.0
+	v.plate(Rect2(16,y,567,80))
+	v.label(32,y+30,"%s   ·   %.1f m   ·   %s" % [title,dist,("At site" if near else bearing)],17,UI.GOLD,true,395)
+	v.label(32,y+58,hint,14,UI.PAPER,false,400)
+	v.button("field:"+op,Rect2(437,y+16,131,48),caption,UI.GOLD,available,15)
+	if e.working>=0: v.box(Rect2(32,y+69,378*e.work/Expedition.WORK_TIME,3),UI.SEA,1)
+	if chart:
+		report(v,e,w-402,68,engineer)
+	else:
+		inset(v,e,target,Vector2(w-125,h-125))
+		marker(v,target,align_target(e,near,aligned),dist)
+	if target>=0 and e.phase!="return" and dist<16 and op=="field_work" and here not in e.samples:
+		meter(v,e,target,engineer,y-64)
+	if e.phase=="survey" and e.samples.size()>0 and not chart:
+		var recent: int = e.samples[-1]
+		var item: Dictionary = Ground.SITES[recent]
+		v.plate(Rect2(w-339,65,323,59))
+		v.label(w-324,89,"Last scan    "+item.name,14,UI.SEA,true)
+		v.label(w-324,111,"Sun %d%%    ·    Ice %d%%    ·    %d of 3" % [item.sun,item.ice,e.samples.size()],14,UI.PAPER)
+	if expanded: manual(v,pilot,engineer)
+	else:
+		v.plate(Rect2(16,134,126,37))
+		v.button("field:controls",Rect2(19,137,120,31),"Controls   H",UI.FIELD,true,13)
+
+
+func align_target(e: Dictionary, near: bool, aligned: bool) -> int:
+	if e.phase=="return" or not near: return 0
+	return 2 if aligned else 1
+
+
+func marker(v, target: int, state: int, distance: float) -> void:
+	var scene = v.scene
+	if not scene.operations.site: return
+	var spot := Ground.site_at(target)+(Ground.PROBE if state>0 else Vector2.ZERO)
+	var site = scene.operations.site
+	var world: Vector3 = site.to_global(site.ground.point(spot,1.66 if state else 2.71))
+	if scene.camera.is_position_behind(world): return
+	var pt: Vector2 = scene.camera.unproject_position(world)*v.size/Vector2(scene.size)
+	if not Rect2(36,126,v.size.x-72,v.size.y-276).has_point(pt): return
+	var color: Color = UI.SEA if state==2 else UI.GOLD
+	var text: String = ("Lark" if target<0 else PITCH[target])+"   %.0f m" % distance
+	v.box(Rect2(pt-Vector2(45,34),Vector2(90,25)),PANEL,8)
+	v.centered(Rect2(pt-Vector2(45,34),Vector2(90,25)),text,13,color)
+	v.draw_polyline(PackedVector2Array([pt+Vector2(-7,-3),pt+Vector2(0,3),pt+Vector2(7,-3)]),color,2.4,true)
+
+
+func meter(v, e: Dictionary, i: int, engineer: bool, y: float) -> void:
+	var error := Expedition.error_angle(e.rover,i)
+	v.plate(Rect2(16,y,415,56))
+	v.button("field:ccw",Rect2(24,y+9,57,38),"‹   Q",UI.FIELD,engineer,16)
+	v.button("field:cw",Rect2(364,y+9,58,38),"E   ›",UI.FIELD,engineer,16)
+	v.label(91,y+20,"Mast   ·   %+.0f°" % rad_to_deg(error),13,UI.PAPER,true)
+	v.label(219,y+20,"Centre the dot",13,UI.MUTED,false,133,HORIZONTAL_ALIGNMENT_RIGHT)
+	v.line(95,y+36,353,y+36,UI.EDGE,4)
+	v.box(Rect2(207,y+30,34,12),Color("217065"),4)
+	var x := 224.0+clampf(error*96.0,-126,126)
+	v.draw_circle(Vector2(x,y+36),5,UI.SEA if absf(error)<=Expedition.ALIGN else UI.GOLD,true,-1,true)
+
+
+func report(v, e: Dictionary, x: float, y: float, engineer: bool) -> void:
+	v.panel(x,y,386,355,"Survey sites")
+	for i in range(3):
+		var a: Dictionary = Ground.SITES[i]
+		var top := y+61+i*84
+		var known: bool = i in e.samples or i in v.link.state.outpost.samples
+		v.label(x+17,top+18,PITCH[i]+"   "+a.name,15,COLORS[i],true)
+		v.label(x+17,top+42,"Sun %d%%    ·    Ice %d%%" % [a.sun,a.ice] if known else "No sample",14,UI.PAPER)
+		v.label(x+17,top+64,a.note if known else "Stop inside 8 m and aim at the rock.",13,UI.MUTED)
+		if e.phase=="survey":
+			v.button("field:site_"+str(i),Rect2(x+268,top,100,34),"Route   "+str(i+1),UI.FIELD,engineer,14)
+		v.line(x+17,top+75,x+369,top+75)
+	v.label(x+17,y+337,"Sun powers the base. Ice feeds the water loop.",14,UI.PAPER)
+
+
+func manual(v, pilot: bool, engineer: bool) -> void:
+	v.plate(Rect2(16,134,288,208))
+	v.button("field:controls",Rect2(24,141,272,31),"Hide controls   H",UI.FIELD,true,13)
+	for i in range(5):
+		var name: String = ["go","reverse","left","right","brake"][i]
+		var label: String = ["W","S","A","D","Brake"][i]
+		v.button("field:"+name,Rect2(25+i*54,179,51,36),label,UI.FIELD,pilot,13)
+	v.label(30,239,"Drive, reverse, steer and brake",14,UI.MUTED)
+	v.label(30,265,"Q / E   aim mast     ·     F   use tool",14,UI.PAPER)
+	v.label(30,290,"Drag   orbit     ·     Scroll   zoom",14,UI.PAPER)
+	v.label(30,315,"C   chase camera     ·     M   results",14,UI.PAPER)
+	if not engineer: v.label(30,335,"Your partner controls the scanner.",12,UI.SEA)
+
+
+func inset(v, e: Dictionary, target: int, center: Vector2) -> void:
+	var r: Dictionary = e.rover
+	var p := Rover.position(r)
+	var span := 2.0*Ground.LIMIT
+	var ratio := 176.0/span
+	v.plate(Rect2(center-Vector2(103,103),Vector2(212,212)))
+	v.draw_circle(center,88,Color("19374c"),true,-1,true)
+	v.draw_arc(center,88,0,TAU,92,UI.EDGE,1.4,true)
+	v.draw_arc(center,44,0,TAU,62,UI.EDGE,1.0,true)
+	for axis: Vector2 in [Vector2.RIGHT,Vector2.DOWN]:
+		v.draw_line(center-88*axis,center+88*axis,UI.EDGE,1,true)
+	v.label(center.x-5,center.y-89,"N",12,UI.MUTED,true)
+	for rock: Vector3 in Ground.ROCKS: v.draw_circle(center+Vector2(rock.x,rock.z)*ratio,1.8,UI.MUTED)
+	var eye := center+p*ratio
+	v.draw_dashed_line(eye,center+Ground.site_at(target)*ratio,UI.GOLD,1.3,4)
+	for i in range(-1,3):
+		var spot := center+Ground.site_at(i)*ratio
+		var tint: Color = UI.PAPER if i<0 else COLORS[i]
+		var known: bool = i in e.samples or i in v.link.state.outpost.samples
+		if i==target: v.draw_arc(spot,11,0,TAU,40,UI.GOLD,1.8,true)
+		if i<0: v.box(Rect2(spot-Vector2(4,4),Vector2(8,8)),tint,2)
+		else: v.draw_circle(spot,5,tint,known,1.8,true)
+		v.label(spot.x-4 if i>=0 else spot.x+8,spot.y-13 if i>=0 else spot.y+10,PITCH[i] if i>=0 else "Lark",12,tint,true)
+	var nose := Ground.forward(r.yaw)
+	var right := nose.orthogonal()
+	v.draw_line(eye,eye+Ground.forward(r.angle)*18.0,UI.SEA,2,true)
+	v.draw_colored_polygon(PackedVector2Array([eye+nose*9,eye-nose*6+right*5,eye-nose*3,eye-nose*6-right*5]),UI.GOLD)
+	v.label(center.x-83,center.y+93,"50 m",12,UI.MUTED)
+	v.line(center.x-45,center.y+89,center.x-45+50*ratio,center.y+89,UI.MUTED,1.5)
+	v.label(center.x+11,center.y+93,"M   sites",12,UI.PAPER,true)
