@@ -3,6 +3,7 @@ extends Node3D
 ## Visitors and separated modules share the pilot's near-field frame.
 ## Subtract double-precision coordinates before converting to Vector3.
 const Asset := preload("res://game/world/orbiting_asset.gd")
+const Waystation := preload("res://game/world/waystation.gd")
 const Lark := preload("res://game/world/lunar_module.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Lander := preload("res://game/model/lander.gd")
@@ -21,6 +22,7 @@ var rover: Trail
 var tracks: Tracks
 const RANGE := 1800.0
 var platform: Asset
+var hub: Waystation
 var station: Asset
 var visitor: Asset
 var satellite: Asset
@@ -54,6 +56,7 @@ func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float, pilot:
 	if visitor: visitor.visible = false
 	if satellite: satellite.visible = false
 	if platform: platform.visible = false
+	if hub: hub.visible = false
 	gap = Vector3.ZERO
 	sat_offset = Vector3.ZERO
 	if not s.lander.is_empty():
@@ -67,6 +70,22 @@ func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float, pilot:
 		if not epoch.is_empty() and o.deployed.is_empty():
 			var offset := relative(s,Orbit.after(epoch,s.time-epoch.time))
 			if offset.length()<RANGE:
+				if "trip" in s.expedition or s.expedition.get("stock",{}).get("depot",false):
+					if not hub:
+						hub = Waystation.new()
+						add_child(hub)
+						hub.construct()
+					var a := Rendezvous.Lunar.point(s,s.time,0,0,0,0,-Rendezvous.PORT_SIDE)
+					var radial := (local*Rendezvous.Lunar.position(a)).normalized()
+					var normal := radial.cross(local*Rendezvous.Lunar.velocity(a)).normalized()
+					var axis := Basis(-radial,normal.cross(radial),-normal)
+					hub.transform = Transform3D(axis,relative(s,a))
+					hub.visible = true
+					if o.target=="waystation":
+						gap = hub.position
+						if o.state!="" and not Rendezvous.Attitude.turning(s): craft.basis = axis
+					hub.present(s,craft.equipment.lander if craft.equipment else null)
+					return
 				if not platform: platform = spawn("platform")
 				platform.position = offset
 				platform.extend(1.0)
@@ -116,7 +135,7 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
 	if not module:
 		module = Lark.new()
 		add_child(module)
-		module.build(s.ops.freight)
+		module.build(s.ops.freight,s.ops.get("manifest",{}))
 	module.visible = true
 	module.basis = craft.basis
 	module.motion(s,seconds)

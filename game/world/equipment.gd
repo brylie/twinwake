@@ -51,7 +51,7 @@ func mount(d: Dictionary, tank_center: float, nose_top: float, r: float, h: floa
 		cradle.add_child(lander)
 		lander.position = Vector3(0,0,-2.16)
 		lander.rotation.y = PI
-		lander.build(o.freight)
+		lander.build(o.freight,o.get("manifest",{}))
 	instance_fittings(self,wings+doors+[cargo,antenna,lander,arm,relay,rail,pallet,drive_pin])
 	unfold(0.0)
 
@@ -200,6 +200,8 @@ func animate(s: Dictionary) -> void:
 		antenna.rotation.y = 0.39*sin(s.time*0.069) if o.link else 0.0
 	if lander:
 		lander.visible = not o.lander_gone
+		if lander.visible and "manifest" in o and "expedition" in s:
+			lander.stow(Payload.Cargo.aboard(s))
 	if not doors.is_empty():
 		var opened := smoothstep(0,Payload.DOOR_TIME,s.time-o.door_at) if o.door_at>=0 else 1.0
 		if not o.open: opened = 1.0-opened

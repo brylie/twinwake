@@ -5,7 +5,7 @@ extends RefCounted
 const Ground := preload("res://game/model/lunar_ground.gd")
 const Assembly := preload("res://game/model/assembly.gd")
 const KINDS := ["grid","habitat","garden"]
-const NAMES := {"grid":"Power and ice","habitat":"Habitat","garden":"Greenhouse"}
+const NAMES := {"grid":"Power and ice","habitat":"Habitat","garden":"Greenhouse","annex":"Field laboratory"}
 const RADIUS := {"grid":2.17,"habitat":2.41,"garden":2.26}
 const RING := {"grid":1.94,"habitat":2.25,"garden":2.18}
 const ZONE := 13.0
@@ -23,16 +23,19 @@ static func default_layout(legacy: bool=false) -> Dictionary:
 
 
 static func offset(layout: Dictionary, kind: String) -> Vector2:
+	if kind=="annex": kind = "habitat"
 	var spec: Array = layout[kind]
 	return Vector2(spec[0],spec[1])
 
 
 static func axis(layout: Dictionary, kind: String, delta: float=0.0) -> Vector2:
+	if kind=="annex": kind = "habitat"
 	var angle: float = layout[kind][2]+delta
 	return Vector2(sin(angle),cos(angle))
 
 
 static func socket(layout: Dictionary, kind: String, i: int, stand: bool=false) -> Vector2:
+	if kind=="annex": kind = "habitat"
 	var direction := axis(layout,kind,(-5 if i==0 else 5)*TURN)
 	return offset(layout,kind)+direction*(RING[kind]+(1.05 if stand else 0.0))
 
@@ -42,6 +45,7 @@ static func steps(layout: Dictionary) -> Vector2:
 
 
 static func bodies(layout: Dictionary, kind: String) -> Array:
+	if kind=="annex": kind = "habitat"
 	var p := offset(layout,kind)
 	var result := [Vector3(p.x,RADIUS[kind],p.y)]
 	if kind=="habitat":

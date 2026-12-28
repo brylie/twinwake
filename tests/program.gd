@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 extends SceneTree
 const Pilot := preload("res://tests/expeditions.gd")
+const FreightPilot := preload("res://tests/freight_pilot.gd")
 
 
 class SurveyPilot extends Pilot:
 	func prepare(id: String) -> void:
 		if id=="grid":
 			var desk := Session.new(folder)
+			# Branch at the actual Waystation recovery. Fly the first two
+			# construction jobs separately here and together on the copy.
+			var branch := Archive.new(folder+"-heavy")
+			check(branch.write(Archive.PROGRAM,desk.archive.read(Archive.PROGRAM))=="","Save pre-construction fork")
 			desk.join()
 			check(desk.outpost.cores==[0,2] and desk.outpost.sensors==[2],"Samples and station survive two recoveries")
 			var cmd := {"op":"plan_site","kind":"habitat","spec":[8.5,-2.5,-PI/4],"revision":desk.outpost.revision}
@@ -51,10 +56,44 @@ class SurveyPilot extends Pilot:
 func _initialize() -> void:
 	var pilot := SurveyPilot.new()
 	pilot.certify()
+	if not pilot.failures:
+		# The relay and orbital habitat can come before the first rover.
+		var before := Pilot.new()
+		var branch := Pilot.Archive.new(before.folder)
+		pilot.check(branch.write(Pilot.Archive.PROGRAM,pilot.host.archive.read(Pilot.Archive.PROGRAM))=="","Fork after first Oru landing")
+		before.reach_oru("platform")
+		if not before.failures:
+			before.satellite_flight("platform")
+			before.come_home("platform")
+		pilot.count += before.count
+		pilot.failures += before.failures
+		if not pilot.failures:
+			var supply := FreightPilot.new()
+			supply.folder = before.folder
+			var p := FreightPilot.Cargo.plan("loft")
+			p.slots[0].route = "store"
+			supply.fly("depot",p)
+			if not supply.failures:
+				var live := Pilot.Session.new(before.folder)
+				supply.check(live.outpost.site<0 and live.outpost.freight.depot,"Install loft before site survey")
+				supply.check(not Pilot.Program.available("heavy",live.records),"XL still needs the site survey")
+			pilot.count += supply.count
+			pilot.failures += supply.failures
 	if not pilot.failures: pilot.build_outpost()
 	if not pilot.failures:
 		var done := Pilot.Session.new(pilot.folder)
 		pilot.check(done.outpost.layout.grid[0]==-7.5 and done.outpost.layout.habitat[0]==8.5 and done.outpost.sensors==[2],"All launches preserve custom foundations")
 		pilot.check(done.command(1,{"op":"plan_site","kind":"grid","spec":[-6.5,-1.5,0.0],"revision":done.outpost.revision})!="","A finished station no longer moves")
+	if not pilot.failures:
+		var freight := FreightPilot.new()
+		freight.folder = pilot.folder+"-heavy"
+		freight.fly("heavy",FreightPilot.Cargo.plan("grid","habitat"))
+		if not freight.failures:
+			var loaded := Pilot.Session.new(freight.folder)
+			freight.check(loaded.outpost.grid and loaded.outpost.habitat and loaded.outpost.freight.flights==1,"Power and habitat in one return")
+			freight.check("heavy" in loaded.records and "habitat" in loaded.records and "grid" in loaded.records,"Earn all three milestones")
+			freight.check(Pilot.Program.available("crew",loaded.records) and Pilot.Program.available("fuel",loaded.records),"Residents and fuel available")
+		pilot.count += freight.count
+		pilot.failures += freight.failures
 	print(pilot.count," mission series checks: ",pilot.failures," failures")
 	quit(1 if pilot.failures else 0)

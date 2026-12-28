@@ -2,6 +2,7 @@ extends SceneTree
 ## Connect to a local, newly launched release host and exercise the real wire
 ## format. The test never saves a design or changes a campaign slot.
 const Link := preload("res://game/net/link.gd")
+const Assembly := Link.Assembly
 const STARTUP_MS := 4000
 var guest := Link.new()
 
@@ -18,6 +19,26 @@ func connect_guest() -> bool:
 		guest.tick(0.01)
 		if not guest.state.is_empty():
 			return true
+		OS.delay_msec(10)
+	return false
+
+
+func fitted() -> bool:
+	# All edits are temporary. Assemble a real two-bay Free flight on
+	# the exported host, then verify its authoritative manifest.
+	var revision: int = guest.state.design.revision
+	for kit: String in ["port","radio","solar","lander"]:
+		guest.send({"op":"attach","kind":kit,"revision":revision})
+		revision += 1
+	var plan := Assembly.Cargo.plan("loft","fuel")
+	plan.slots[0].route = "store"
+	guest.send({"op":"dispatch","id":"","stack":"keep","plan":plan,"revision":revision,"base":guest.state.outpost.revision})
+	var start := Time.get_ticks_msec()
+	while guest.agreed and Time.get_ticks_msec()-start<STARTUP_MS:
+		guest.tick(0.01)
+		if guest.state.get("design",{}).get("revision")==revision+1:
+			var design: Dictionary = guest.state.design
+			return Assembly.check(design)=="" and Assembly.kit(design,"lander").get("manifest")==plan
 		OS.delay_msec(10)
 	return false
 
@@ -49,6 +70,11 @@ func exercise() -> void:
 		printerr("Release host did not restore fresh state")
 		quit(1)
 		return
+	if not fitted():
+		printerr("Exported host did not load both bays. ",guest.notice)
+		quit(1)
+		return
+	print("Release guest two-bay assembly PASS")
 	guest.stop()
 	print("Release TCP edit and reconnect PASS")
 	quit()

@@ -183,7 +183,7 @@ func observe(state: Dictionary, seat: int=0) -> void:
 		elif previous.recovery.phase!=vessel.recovery.phase and vessel.recovery.phase in ["drogue","mains"]:
 			transient.stream = catch
 			strike(transient)
-		elif vessel.ops.state!=previous.ops.state and vessel.ops.target=="harbor" and vessel.ops.state in ["capture","locking","docked","releasing"]:
+		elif vessel.ops.state!=previous.ops.state and vessel.ops.target in ["harbor","waystation"] and vessel.ops.state in ["capture","locking","docked","releasing"]:
 			transient.stream = lock if vessel.ops.state=="docked" else (catch if vessel.ops.state=="capture" else latch)
 			strike(transient)
 		elif vessel.work.routed and not previous.work.routed:

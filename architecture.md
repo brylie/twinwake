@@ -8,7 +8,7 @@ send intentions through `Session.command`. Only the host advances `Flight`.
 A client renders a snapshot, controls its own camera, and has no separate
 physics simulation to reconcile.
 
-`Link` uses protocol 5 on TCP 42821 for one guest on a trusted LAN. `Channel`
+`Link` uses protocol 6 on TCP 42821 for one guest on a trusted LAN. `Channel`
 frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
 partial reads and writes and times out silent peers after eight seconds.
 Idle seats send a heartbeat every second of wall time. Each poll checks
@@ -30,13 +30,15 @@ clear votes and reset the clock to 1×. Rejoining gets a complete snapshot.
 
 ## Program and seats
 
-`Program.FLIGHTS` defines 21 assignments, each with prerequisites,
+`Program.FLIGHTS` defines 26 milestones, each with prerequisites,
 equipment, steps, a science question in `MissionPanel` and a reward.
 `Session` selects a blueprint and keeps the previous free-flight design
 while the group is in the program. It checks unlocks on edit and preflight.
 `Flight.measure` and the command handlers record real thresholds and
 operations. `Program.remaining` checks this attempt's events and recovery.
-Only `Session.award` after a safe splash can add a result to the ledger.
+After splashdown, `Session.award` binds any completed milestones to that
+flight. A later electrolysis run can complete the propellant reserve,
+using the qualifying sample return as its source flight.
 The map, checklists and predictions are local presentations of that model.
 Answers have no effect on access to later assignments.
 
@@ -74,7 +76,7 @@ The camera scale is independent of part length.
 
 ## Rocket and flight model
 
-`Assembly` format 3 stores a revision, increasing part IDs, the next ID, up
+`Assembly` format 4 stores a revision, increasing part IDs, the next ID, up
 to twelve inline parts, six equipment types, seven module types, finishes,
 cargo and explicit port connections. A lander without a freight field
 loads with its original empty manifest.
@@ -90,7 +92,7 @@ camera keeps a fixed world scale across edits.
 | Pod | 2.30 × 2.76 | 188 + two suited crew at 106 each |
 | Engine | 1.15 × 1.65 | 200 |
 | Decoupler | 0.35 × 1.8 | 65 |
-| Tank | 1–5 × 1.2–2.6 in 0.1 m steps | 40 + 10% of capacity |
+| Tank | 1–5.8 × 1.2–3.0 in 0.1 m steps | 40 + 10% of capacity |
 | Side pair | Two matched tanks, noses, engines and separators | 730 + 10% of combined capacity |
 | Shield | Includes 36 kg of ablator | 72 |
 | Parachutes | Drogue and three mains | 44 |
@@ -103,9 +105,14 @@ camera keeps a fixed world scale across edits.
 | Lark | 2.42 m cabin diameter | 445 plus 775 propellant |
 | Surface hardware | Rover, grid, habitat or greenhouse | 226, 202, 285 or 168 |
 | Resupply | Mixed, water, food or cells | 108, 142, 92 or 133 |
+| Lark XL | Extra cargo cradle and tank | 142 plus 280 propellant |
+| Waystation habitat | Expansion hull, rack and rail | 298 |
+| Field laboratory | Pressure hull and bench | 252 and 184 |
+| Surface propellant | One canister | 36 plus 120 propellant |
+| Sample return | One or two sealed cases | 32 each |
 
 Two 82 kg occupants each wear a 24 kg suit. Their mass transfers from
-the orbiter to Lark for the descent. Freight leaves Lark at deployment.
+the orbiter to Lark for the descent. A single pallet leaves Lark each time Trail loads.
 The residency mission leaves both astronauts and their packs on Oru.
 The return lander loses 270 kg and the remote pod comes home 212 kg
 lighter. Additional rescue passengers count from the time they board.
@@ -223,6 +230,34 @@ free and captured relay use the same pickup transform. The operator
 can trim the held relay by up to 145 mm on each axis. Release reverses
 the path. Supply and rescue operations update the mass carried home.
 
+### Meeting the deployed Waystation
+
+`Outpost.at_launch` advances the saved deployment state by committed
+expedition time and research shifts. The next flight starts at its own
+zero. Replanning and failed attempts leave this epoch alone. The target
+includes the small inclination caused by spring ejection.
+
+`LunarMeet` targets the moving 68 m approach corridor. Equal orbital
+periods can make waiting for a conventional transfer window ineffective.
+The solver picks a meeting direction a quarter turn ahead, then finds a
+passage of the station around four revolutions later. It solves the two
+endpoint radius equations for the eccentricity components and adjusts
+the semilatus rectum until the transit time fits. The initial estimate uses the mean of the parking and target radii. If
+the first path is unsafe, a second attempt uses the next passage.
+A numerical correction
+using the real finite burn and Kepler coast reduces predicted miss to
+under 35 mm. The pilot has to approve the intercept and the separate
+velocity match. A residual over 1 m or 0.12 m/s prevents local capture.
+
+Both ports use the same two-axis docking controls. During proximity
+operations the offsets and velocities are expressed in the moving
+station's radial, along-track and normal frame. A locked transfer takes
+3.2 s per pallet. Undocking waits for every scheduled transfer. The
+rack is limited to four berths and the first habitat stays on the relay.
+A serviceable track has periapsis at least 5 km, apoapsis at most 25 km,
+eccentricity at most 0.03 and inclination at most 0.12 radians. Mission
+16 can replace an older relay outside this range.
+
 ## Lunar excursion
 
 At detachment `Lander` keeps the return ship on its original conic
@@ -322,6 +357,46 @@ drill output. Lamps and irrigation add to base demand. Leaves and beans
 yield 0.82 and 1.34 kg/day respectively, credited at harvest. The crew
 must have rations through the entire shift. Forecasts enforce storage
 limits and pause before a shortage. Closing the game uses no resources.
+
+### Persistent freight and research
+
+`Cargo` describes a single bay or an XL pair. Each slot contains a
+pallet kind and one route. `direct` stays aboard until landing, `store`
+leaves at the dock and `fetch` starts empty. Checks cover every intermediate
+load, including the instant between transfers. Carrier stages treat
+the wet lander as payload. `Payload.mass_change` accounts for each orbital
+exchange, removes Lark on separation and adds sealed cases on reunion.
+The return capsule keeps that case mass through entry. Only the pallet
+on Trail leaves Lark's mass budget during a surface traverse.
+
+`FreightPlan` belongs to a seat. The host checks both the rocket revision
+and the outpost revision at dispatch. A guest can replace an unlocked
+manifest on the current assignment. The host can reuse a saved vehicle,
+change projects or prepare a different stack. Career equipment and tank
+limits apply again when importing a design from Free flight.
+When both bays are in use, the desk also constructs two one-bay designs
+to compare aggregate liftoff mass and the lower of their two Δv budgets.
+Orbital pickups contribute to the descent mass. The ledger counts each
+pallet only once, at launch from Ardin.
+
+`Logistics.issue` checks ordered dependencies and availability against
+the committed outpost. `Expedition.trip` holds private copies of the
+orbital rack, tank and lab components, an ordered surface queue, completed
+loads and the return request. After each delivery Trail goes back for
+the next pallet. The final trip can collect cases and draw up to 120 kg
+for ascent. Only a safe return reconciles this receipt with the original
+inventory. The same calculation in `Outpost.settle` supplies the forecast
+and the candidate ledger. The forecast assumes the largest possible
+pump draw. Recovery uses the actual space in Lark's tank. The host checks
+the entire candidate and its earned records before replacing the program.
+
+The field laboratory fits to the habitat. Its first part waits in storage
+and the second enables two joints, two welds and calibration at 105 °C and
+589 nm. Commissioning prepares one case. A successful shift produces one
+more up to a total of six in storage. Carrying supplies in two bays still
+attempts only one shift. The reserve award records reaching 240 kg before
+refuelling. Power generation and electrolysis use deliberately simplified
+game recipes. Converting in both directions costs resources overall.
 
 ## EVA, science and recovery
 
@@ -439,19 +514,21 @@ and event history. Only clear 1× coasts qualify. The lunar and splashdown
 records are automatic. Restores start at 1× with the host piloting and no
 locks, votes, observation stops or suits outside. Version 1 upgrades add
 equipment and recompute burn duration for changed dry mass. Unsafe old plans
-are cleared with an event asking for a new plan. Format 5 imports versions
+are cleared with an event asking for a new plan. Format 6 imports versions
 1 and 2 as free flight with default program, work and payload state. It
 updates the collar clearance of version 3 landers. A rescue with two
 passengers already aboard keeps its earlier 160 kg allowance through
 recovery, including after saving again. Version 4 expeditions retain the
 original building coordinates, with both crew seats accounted for and
-no hand samples or field instruments added by migration.
+no hand samples or field instruments added by migration. Format 5
+keeps its existing surface work and single-pallet state.
 
 New saves retain the assignment, repair progress, expedition, lander
 epoch and rendezvous when present. `ardin.json` and `program.json`
-are separate host files. Program format 3 imports version 1 records
+are separate host files. Program format 4 imports version 1 records
 with a fresh outpost and version 2 with the prior site, buildings,
-harvests and stores. Rewinding a flight preserves coverage, qualifications
+harvests and stores. Version 3 keeps the custom layout and science. All
+earlier programs start with empty freight inventories. Rewinding a flight preserves coverage, qualifications
 and committed deliveries. Invalid charts or ledgers are left on disk and
 the affected progress stays in memory with a warning.
 

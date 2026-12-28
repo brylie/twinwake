@@ -4,6 +4,18 @@ extends "res://tests/field_views.gd"
 const Hiker := Driver.Hiker
 const Walk := Hiker.Walk
 const Tools := Hiker.Tools
+var holding_tool := false
+
+
+func hold(code: Key, pressed: bool) -> void:
+	if code==KEY_F: holding_tool = pressed
+	super(code,pressed)
+
+
+func keep_trigger() -> void:
+	# Opening another game window can clear Godot's synthetic key state
+	# between screenshots. This seat is simulating an uninterrupted hold.
+	if holding_tool and not Input.is_key_pressed(KEY_F): hold(KEY_F,true)
 
 
 # Simulate a foreground seat even if the build machine is running another
@@ -14,9 +26,11 @@ func draw_frames(count: int=2) -> void:
 		return
 	game.view.set_process(false)
 	for i in range(count):
+		keep_trigger()
 		game.view.present(1.0/30.0,true)
 		await process_frame
 	await RenderingServer.frame_post_draw
+	keep_trigger()
 
 
 func key_steps(code: Key, ticks: int, release: bool=true) -> void:
@@ -161,6 +175,7 @@ func exercise() -> void:
 	other_board.open(game.view,true)
 	await manual_work("level",0,10)
 	await capture("pad")
+	check(e.build.stage=="anchor","Finished levelling before testing the partner's drawing")
 	check(other_board.revision!=other_board.rev(game.view),"Partner drawing becomes stale after levelling")
 	other_board.select(game.view,"grid")
 	other_board.select(game.view,"habitat")

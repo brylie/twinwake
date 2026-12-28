@@ -6,7 +6,7 @@ const Outpost := preload("res://game/model/outpost.gd")
 const Ground := Outpost.Ground
 const Assembly := Outpost.Assembly
 const Size := Assembly.Size
-const JOBS := ["grid","habitat","garden"]
+const JOBS := ["grid","habitat","garden","annex"]
 const CONTROLS := ["set_primary","set_secondary"]
 const SLEW := 0.335
 const TIMEOUT := 0.31
@@ -16,6 +16,7 @@ const BRIEFS := {
 	"grid":["Power and ice","Tilt the array for local sunlight and lower the drill into the ice layer."],
 	"habitat":["Cabin pressure test","Fill the expanded cabin and circulate two cabin volumes per hour."],
 	"garden":["First planting","Prime the leaf beds. Balance irrigation and lamp energy for one day."],
+	"annex":["Calibrate the lab","Set the sample oven temperature and the spectrometer reference wavelength."],
 }
 
 
@@ -32,6 +33,8 @@ static func dials(e: Dictionary) -> Array:
 			return [instrument("Cabin"," kPa",100.0,72.0),instrument("Airflow"," m³/h",110.0,2.0*Size.HAB_VOLUME)]
 		"garden":
 			return [instrument("Water"," L",1.20,Outpost.CROPS.greens.water),instrument("Lights"," kWh",2.50,Outpost.CROPS.greens.power)]
+		"annex":
+			return [instrument("Oven"," °C",300.0,105.0),instrument("Reference"," nm",900.0,589.0)]
 	return []
 
 

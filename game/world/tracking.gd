@@ -8,6 +8,7 @@ const Terrain := Operations.Terrain
 const Base := Operations.Camp
 const FRAME := Rect2(31,114,835,595)
 var platform := Asset.new()
+var station: Operations.Waystation
 var soil: Terrain
 var base: Base
 var observation := {}
@@ -30,14 +31,24 @@ func open(o: Dictionary, in_orbit: bool, clock: float) -> void:
 		weather = false
 	camera.fov = 39.0
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	platform.visible = orbital
+	platform.visible = orbital and not o.freight.depot
+	if station: station.visible = false
 	if soil: soil.visible = not orbital
 	if orbital:
 		var r := Orbit.LUNAR_R+15000.0
 		# Before launch, show the proposed hardware at a nominal altitude.
-		stage = o.platform if not o.platform.is_empty() else {"x":0.0,"y":r,"z":0.0,
+		stage = Operations.Expedition.Outpost.at_launch(o) if not o.platform.is_empty() else {"x":0.0,"y":r,"z":0.0,
 			"vx":-sqrt(Orbit.LUNAR_MU/r),"vy":0.0,"vz":0.0,"body":Orbit.MOON,"time":1800.0}
 		focus_point = Vector3.ZERO
+		if o.freight.depot:
+			if not station:
+				station = Operations.Waystation.new()
+				add_child(station)
+				station.construct()
+			station.visible = true
+			station.stocking(1.0,o.freight.rack)
+			station.rotation = Vector3(0.28,PI-0.09,0.12)
+			focus_point = station.basis.y*2.7
 	else:
 		if not soil:
 			soil = Terrain.new()
@@ -52,10 +63,11 @@ func open(o: Dictionary, in_orbit: bool, clock: float) -> void:
 		var modules := []
 		for key: String in ["grid","habitat","crew","garden"]:
 			if o[key]: modules.append(key)
+		if o.freight.parts.size()==2: modules.append("annex")
 		var known := site_index>=0
 		var point := Ground.site_at(site_index if known else 0)
 		stage = {"site":site_index,"chosen":-1,"modules":modules,"placed":-1.0,"job":"view",
-			"cores":o.cores,"sensors":o.sensors,"layout":o.layout,"project":""}
+			"cores":o.cores,"sensors":o.sensors,"layout":o.layout,"project":"","stock":o.freight}
 		focus_point = soil.ground.point(point+Vector2(0,-3.9 if "grid" in o and o.grid else -4.5),1.25 if known else 0.64)
 	reset()
 
@@ -89,7 +101,7 @@ func monitor(clock: float, o: Dictionary) -> void:
 	key_light.light_energy = 1.29*sunlit
 	fill.light_energy = 0.581
 	camera.basis = rotation_frame
-	var span := 6.29 if orbital else (21.05 if "grid" in stage.modules else 4.77)
+	var span := (16.9 if o.freight.depot else 6.29) if orbital else (21.05 if "grid" in stage.modules else 4.77)
 	camera.position = focus_point+rotation_frame.z*span/zoom
 	if not orbital:
 		var low := soil.ground.elevation(Vector2(camera.position.x,camera.position.z))+0.21

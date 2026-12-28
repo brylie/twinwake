@@ -4,15 +4,18 @@ extends "res://game/world/hardware.gd"
 ## The foot contact plane is FEET metres below the vehicle origin.
 const Exhaust := preload("res://game/world/exhaust.gd")
 const Freight := preload("res://game/world/freight.gd")
+const Cargo := preload("res://game/model/cargo.gd")
 const FEET := Size.FEET
 var legs: Array[Node3D] = []
 var plume: Exhaust
 var sample_drill: Node3D
 var sample_lamp: MeshInstance3D
 var rack: Node3D
+var berths: Array[Node3D] = []
+var inventory := []
 
 
-func build(load: String="empty") -> void:
+func build(load: String="empty", manifest: Dictionary={}) -> void:
 	# The descent pallet, crew cabin and docking interface have separate
 	# datums. Only the pressure barrel encloses the measured seats.
 	var pallet := pivot(self)
@@ -102,7 +105,9 @@ func build(load: String="empty") -> void:
 	for j in range(5):
 		ring(sample_drill,-0.284+j*0.026,0.009,0.077,INCONEL)
 	sample_lamp = block(pallet,Vector3(0,-0.418,0.867),Vector3(0.062,0.087,0.038),MINT,true)
-	if load!="empty":
+	if not manifest.is_empty():
+		build_racks(manifest)
+	elif load!="empty":
 		rack = pivot(self)
 		for d: float in [-1,1]:
 			if load!="scout" and d<0: continue
@@ -119,6 +124,48 @@ func build(load: String="empty") -> void:
 	gear(0.0)
 
 
+func build_racks(manifest: Dictionary) -> void:
+	rack = pivot(self)
+	for i in range(manifest.slots.size()):
+		var d := 1.0 if i==0 else -1.0
+		var bay := pivot(rack,Vector3(d*1.729,-0.592,0),d*PI/2)
+		berths.append(bay)
+		for k: float in [-1,1]:
+			strut(bay,Vector3(k*0.484,-0.314,-0.675),Vector3(k*0.484,-0.322,0.368),0.033,STEEL)
+			block(bay,Vector3(k*0.634,-0.36,0),Vector3(0.089,0.06,0.834),ALLOY)
+			strut(bay,Vector3(k*0.63,-0.345,-0.375),Vector3(k*0.376,0.272,-0.542),0.032,STEEL)
+			strut(bay,Vector3(k*0.635,-0.357,0.394),Vector3(k*0.635,-0.263,0.394),0.037,HONEY)
+		block(bay,Vector3(0,-0.352,0.38),Vector3(1.43,0.091,0.076),STEEL)
+		stencil(bay,Vector3(0,-0.353,0.42),"LARK    /    "+("A" if i==0 else "B"),0.056,WHITE)
+		instance_fittings(bay)
+	if Cargo.wide(manifest):
+		# Two external feed tanks and their bands on the open quadrants.
+		for d: float in [-1,1]:
+			var bottle := pivot(self,Vector3(d*0.543,-0.522,-1.203))
+			bottle.rotation.z = PI*0.5
+			var pod := turn(bottle,[0,0.51,0.143,0.45,0.244,0.322,0.249,-0.324,0.143,-0.457,0,-0.517],BRASS,0,24)
+			insulate(pod)
+			for j: float in [-1,1]:
+				belt(bottle,0.252*j,0.058,0.257,STEEL)
+				strut(bottle,Vector3(0,0.252*j,0.221),Vector3(0,0.252*j,0.45),0.028,ALLOY)
+			belt(bottle,0,0.04,0.258,CARBON)
+	stow(Cargo.loaded(manifest))
+
+
+func stow(loads: Array) -> void:
+	if inventory==loads: return
+	for i in range(loads.size()):
+		if inventory.size()>i and inventory[i]==loads[i]: continue
+		var old := berths[i].get_node_or_null("Pallet")
+		if old: old.free()
+		if loads[i]=="empty": continue
+		var pack := Freight.new()
+		pack.name = "Pallet"
+		berths[i].add_child(pack)
+		pack.build(loads[i])
+	inventory = loads
+
+
 func gear(t: float) -> void:
 	for joint: Node3D in legs:
 		joint.rotation.x = 0.592*(1.0-t)
@@ -126,7 +173,8 @@ func gear(t: float) -> void:
 
 func motion(s: Dictionary, seconds: float) -> void:
 	var l: Dictionary = s.lander
-	if rack: rack.visible = l.cargo_kg>0
+	if not berths.is_empty(): stow(Cargo.aboard(s))
+	elif rack: rack.visible = l.cargo_kg>0
 	var slide := smoothstep(0.0,2.0,s.time-l.gear_at)
 	gear(slide if l.gear else (1.0-slide if l.gear_at>=0.0 else 0.0))
 	if not plume:

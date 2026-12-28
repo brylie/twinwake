@@ -39,7 +39,7 @@ func build() -> void:
 
 func update(s: Dictionary) -> void:
 	var o: Dictionary = s.ops
-	var same: bool = o.target=="harbor"
+	var same: bool = o.target in R.PORTS
 	face.position.y = -R.capture_extension(o,s.time) if same else -R.TRAVEL
 	var amount := R.lock_fraction(s) if same else 0.0
 	for i in range(6):

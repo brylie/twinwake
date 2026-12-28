@@ -197,6 +197,12 @@ func update(ground: Ground, r: Dictionary, aboard: bool, working: bool, pilot: i
 	eye.material_override = material(MINT if working else HONEY,true)
 	for lamp: MeshInstance3D in lights:
 		lamp.material_override = material(Color("ed4527") if r.brake else Color("632b20"),r.brake)
+	if r.cargo!="empty" and (not cargo or cargo.load_kind!=r.cargo):
+		if cargo: cargo.free()
+		cargo = Freight.new()
+		deck.add_child(cargo)
+		cargo.build(r.cargo)
+		cargo.position = Vector3(0,0.411,0.841)
 	if cargo: cargo.visible = r.cargo!="empty"
 	for i in range(riders.size()): riders[i].visible = aboard and Rover.aboard(r,i+1)
 	var gaze := clampf(angle_difference(r.angle,r.yaw),-0.64,0.64)

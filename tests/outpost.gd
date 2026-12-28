@@ -84,7 +84,7 @@ func invalid_records() -> void:
 
 func _initialize() -> void:
 	for id: String in Session.Program.FLIGHTS:
-		if id!="sustain": awards[id] = {"revision":1,"time":100,"peak":5000,"speed":7,"range":5000}
+		if id not in ["sustain"]+Outpost.Cargo.PROJECTS: awards[id] = {"revision":1,"time":100,"peak":5000,"speed":7,"range":5000}
 	check(Session.Program.valid_records(awards),"Fixture meets flight prerequisites")
 	for i in range(Ground.SITES.size()):
 		var o := established(i)

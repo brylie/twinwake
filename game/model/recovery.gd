@@ -24,6 +24,7 @@ static func capsule(s: Dictionary) -> bool:
 static func mass(s: Dictionary) -> float:
 	var rec: Dictionary = s.recovery
 	var kg: float = Assembly.FIXED.command[2]
+	if "ops" in s: kg += s.ops.get("cases",0)*Assembly.Cargo.CASE_KG
 	if "ops" in s and s.ops.get("remote",false): kg -= Assembly.Size.CREW_PAIR
 	if "ops" in s and "cabin" in s.ops.kits:
 		kg += Assembly.KIT_MASS.cabin + Payload.passenger_mass(s.ops)

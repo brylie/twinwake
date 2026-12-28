@@ -88,6 +88,7 @@ static func assemble(host: Session, seat: int=1, return_to_seat: bool=true) -> b
 	if e.phase!="build": return false
 	if str(seat) not in e.walkers and host.command(seat,{"op":"step_out"})!="": return false
 	for job: Array in [["level",0],["driver",0],["driver",1],["welder",1],["welder",0]]:
+		if job[0]=="level" and e.project=="annex": continue
 		var target := Tools.point(e,job[0],job[1],true)
 		if not go(host,seat,target) or not work(host,seat,job[0],job[1]): return false
 	if e.build.stage!="ready": return false

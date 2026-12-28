@@ -6,6 +6,9 @@ const Rover := preload("res://game/model/rover.gd")
 const Ground := Rover.Ground
 const Assembly := Rover.Assembly
 const Outpost := preload("res://game/model/outpost.gd")
+const Cargo := Assembly.Cargo
+const Logistics := Outpost.Logistics
+const Lander := preload("res://game/model/lander.gd")
 const Commission := preload("res://game/model/commission.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Objectives := preload("res://game/model/objectives.gd")
@@ -15,7 +18,7 @@ const Walk := Tools.Walk
 const ENGINEER := ["waypoint","pan","field_work","claim_site","sync_base","deploy_rover","set_secondary"]
 const PILOT := ["drive_rover","park_rover","tow","set_primary"]
 const PERSONAL := ["step_out","step_in","stride","hop","use_tool","release_tool","plan_site","test_kit"]
-const ACTIVE := ["survey","haul","build","commission","return"]
+const ACTIVE := ["survey","haul","build","commission","return","collect"]
 const EXERCISES := ["practice","grid","habitat","garden","builder"]
 const WORK_TIME := 2.4
 const ALIGN := 0.175
@@ -30,11 +33,50 @@ static func begin(job: String, freight: String, base: Dictionary) -> Dictionary:
 	var modules := []
 	for id: String in ["grid","habitat","crew","garden"]:
 		if base[id]: modules.append(id)
-	return {"job":job,"cargo":freight,"base":base.revision,"phase":"packed","site":base.site,
+	if base.freight.parts.size()==2: modules.append("annex")
+	var result := {"job":job,"cargo":freight,"base":base.revision,"phase":"packed","site":base.site,
 		"waypoint":-1,"chosen":-1,"samples":[],"modules":modules,"synced":false,"work":0.0,"working":-1,
 		"walkers":{},"build":{},"layout":base.layout.duplicate(true),"plan_revision":0,
 		"project":job if job in Plan.KINDS else "","cores":base.cores.duplicate(),"sensors":base.sensors.duplicate(),
-		"rover":{},"setup":{},"crop":base.crop,"platform":base.platform.duplicate(true),"placed":-1.0,"started":-1.0}
+		"rover":{},"setup":{},"crop":base.crop,"platform":Outpost.at_launch(base),"placed":-1.0,"started":-1.0}
+	if base.freight.flights:
+		result.stock = {}
+		for k: String in ["rack","depot","fuel","parts"]: result.stock[k] = base.freight[k]
+		result.stock = result.stock.duplicate(true)
+	return result
+
+
+static func shipment(job: String, p: Dictionary, base: Dictionary) -> Dictionary:
+	var e := begin("heavy" if job=="" else job,"empty",base)
+	e.erase("stock")
+	e.trip = Logistics.begin(p,base)
+	if not e.trip.queue.is_empty(): e.cargo = e.trip.queue.front()
+	e.project = Logistics.project(e)
+	return e
+
+
+static func more(e: Dictionary) -> bool:
+	return "trip" in e and e.phase=="return" and e.trip.done.size()<e.trip.queue.size()
+
+
+static func service_lark(s: Dictionary, events: Array) -> void:
+	var e: Dictionary = s.expedition
+	var t: Dictionary = e.trip
+	if more(e):
+		e.cargo = t.queue[t.done.size()]
+		e.phase = "haul"
+		e.project = Logistics.project(e)
+		e.rover.cargo = e.cargo
+		e.placed = -1.0
+		s.lander.cargo_kg = Logistics.expected_cargo(e)
+		Objectives.record(events,s,"reload","Trail loaded with "+Cargo.NAMES[e.cargo])
+		return
+	e.rover.cargo = "empty"
+	s.lander.cargo_kg = t.back*Cargo.CASE_KG
+	if t.top_up:
+		t.taken = minf(minf(t.fuel,Cargo.CAN_KG),maxf(0,Lander.capacity(s.lander)-s.lander.fuel))
+		s.lander.fuel += t.taken
+		Objectives.record(events,s,"refuel","Pumped %.0f kg from the surface tank" % t.taken)
 
 
 static func upgrade(e: Dictionary) -> void:
@@ -144,11 +186,12 @@ static func check_kit(e: Dictionary, who: String) -> String:
 
 
 static func check_work(e: Dictionary, site: int) -> String:
-	if e.phase not in ["survey","haul"] or site<0: return "Choose a field site first."
+	if e.phase not in ["survey","haul","collect"] or site<0: return "Choose a field site first."
 	var r: Dictionary = e.rover
 	var distance := Rover.position(r).distance_to(Ground.site_at(site))
 	if distance>(SURVEY_M if e.phase=="survey" else WORK_M): return "Move inside the work circle."
 	if not stopped(r): return "Brake and hold position."
+	if e.phase=="collect": return ""
 	if e.phase=="survey" and site in e.samples: return "This site is already surveyed."
 	if e.job=="crew" and not e.walkers.is_empty(): return "Both researchers must board Trail before moving in."
 	if e.phase=="haul" and not clear_drop(e): return "Move closer to the site centre to clear the equipment."
@@ -160,6 +203,9 @@ static func command(s: Dictionary, events: Array, cmd: Dictionary) -> String:
 	var e: Dictionary = s.expedition
 	if e.is_empty() or s.impacted: return "Select a field mission first."
 	if cmd.op=="sync_base":
+		if "trip" in e:
+			if not Cargo.landing(s.ops.manifest): return "This flight has no landing."
+			if s.ops.exchanged<Cargo.transfers(s.ops.manifest).size(): return "Complete the transfer at Waystation first."
 		if s.body!=Orbit.MOON or not Orbit.stable(s) or not s.ops.link or e.platform.is_empty() or e.site<0 or e.synced or not s.lander.is_empty():
 			return "Connect the radio in Oru orbit to download a site fix."
 		e.synced = true
@@ -173,6 +219,9 @@ static func command(s: Dictionary, events: Array, cmd: Dictionary) -> String:
 		e.phase = "survey" if scouting(e) else "haul"
 		e.started = s.time
 		e.rover = Rover.initial("empty" if scouting(e) or e.job=="builder" else e.cargo)
+		if "trip" in e and e.cargo=="empty":
+			e.trip.done.append("empty")
+			e.phase = "collect"
 		if e.job=="builder":
 			e.phase = "build"
 			e.build = Tools.fresh()
@@ -181,7 +230,7 @@ static func command(s: Dictionary, events: Array, cmd: Dictionary) -> String:
 			e.rover.z = yard_at.y
 			e.rover.h = Ground.SITES[e.site].height
 		Rover.settle(e.rover)
-		s.lander.cargo_kg = 0.0
+		s.lander.cargo_kg = Logistics.expected_cargo(e) if "trip" in e else 0.0
 		Objectives.record(events,s,"deploy_rover","Boarded Trail beside Lark")
 		return ""
 	if not active(s): return "Board Trail first."
@@ -222,8 +271,11 @@ static func command(s: Dictionary, events: Array, cmd: Dictionary) -> String:
 			if e.phase!="return" or p.distance_to(Ground.HOME)>PARK_M or not stopped(r):
 				return "Finish the site work and stop beside Lark."
 			stop(s)
-			e.phase = "done"
 			r.speed = 0.0
+			if "trip" in e:
+				service_lark(s,events)
+				if e.phase=="haul": return ""
+			e.phase = "done"
 			Objectives.record(events,s,"park_rover","Trail secured for the next expedition")
 		"tow":
 			if not e.walkers.is_empty(): return "Bring both astronauts aboard before towing."
@@ -307,8 +359,12 @@ static func obstacles(e: Dictionary, unloading: bool=false) -> Array:
 		for item: Vector3 in Plan.bodies(e.layout,kind):
 			blocks.append(item+Vector3(centre.x,0,centre.y))
 	var pallet: bool = e.job in ["sustain","crew"] and (unloading or e.placed>=0)
+	if "trip" in e:
+		pallet = (unloading or e.placed>=0 or e.trip.fuel>0 or e.trip.parts.size()==1)
 	if e.phase=="build": pallet = e.build.stage=="plan" or e.job=="builder"
-	if unloading and e.job in Plan.KINDS and e.job not in e.modules: pallet = true
+	var depot: Dictionary = e.get("trip",e.get("stock",{}))
+	if depot.get("fuel",0)>0 or depot.get("parts",[]).size()==1: pallet = true
+	if unloading and e.project in Plan.KINDS and e.project not in e.modules: pallet = true
 	if pallet:
 		var crates := centre+Ground.STORES
 		blocks.append(Vector3(crates.x,0.87,crates.y))
@@ -357,6 +413,15 @@ static func finish_delivery(s: Dictionary, events: Array) -> void:
 				return
 		e.project = ""
 		return
+	if "trip" in e:
+		var t: Dictionary = e.trip
+		t.done.append(e.cargo)
+		if e.cargo=="fuel": t.fuel += Cargo.CAN_KG
+		if e.cargo in Cargo.ANNEX: t.parts.append(e.cargo)
+		if more(e):
+			Objectives.record(events,s,"pallet","Delivered "+Cargo.NAMES[e.cargo]+". Return to Lark for the next load.")
+			return
+		if t.back>0: e.phase = "collect"
 	Objectives.record(events,s,"delivery","Transferred "+Assembly.MANIFEST[e.cargo]+" to the outpost")
 
 
@@ -382,25 +447,32 @@ func step(s: Dictionary, events: Array, dt: float) -> void:
 	if e.phase=="survey":
 		Tools.survey(s,events,e.working)
 		e.waypoint = -1
+	elif e.phase=="collect":
+		r.cargo = Cargo.case_name(e.trip.back)
+		e.trip.loaded = true
+		e.phase = "return"
+		e.placed = s.time
+		Objectives.record(events,s,"load_cases","Loaded %.0f kg for Ardin" % (Cargo.CASE_KG*e.trip.back))
 	else:
 		r.cargo = "empty"
 		Rover.interrupt(r)
 		r.speed = 0.0
-		if e.job in Commission.JOBS and e.job not in e.modules:
+		if e.project in Commission.JOBS and e.project not in e.modules:
 			e.phase = "build"
 			e.build = Tools.fresh()
+			if e.project=="annex": e.build.stage = "anchor"
 			e.work = 0.0
 			e.working = -1
 			Objectives.record(events,s,"kit","Unloaded "+Plan.NAMES[e.project]+" kit")
 			return
 		e.placed = s.time
-		if e.job!="sustain" and e.job not in e.modules: e.modules.append(e.job)
+		if "trip" not in e and e.job!="sustain" and e.job not in e.modules: e.modules.append(e.job)
 		if e.job=="crew":
 			r.remote = true
 			s.lander.remote = true
 			s.ops.remote = true
-		if e.job in Commission.JOBS:
-			if e.job=="garden": e.crop = "greens"
+		if e.project in Commission.JOBS:
+			if e.project=="garden": e.crop = "greens"
 			e.phase = "commission"
 			e.setup = Commission.initial()
 		else: finish_delivery(s,events)
@@ -410,6 +482,7 @@ func step(s: Dictionary, events: Array, dt: float) -> void:
 
 static func normalize(e: Dictionary) -> void:
 	if e.is_empty(): return
+	if "trip" in e: e.trip.back = int(e.trip.back)
 	for k: String in ["base","site","chosen","working","waypoint","plan_revision"]: e[k] = int(e[k])
 	if not e.rover.is_empty(): e.rover.away = int(e.rover.away)
 	for w: Dictionary in e.walkers.values(): w.index = int(w.index)
@@ -421,47 +494,63 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 	var e: Variant = s.get("expedition")
 	if not e is Dictionary: return false
 	var job: String = s.training.id
+	var shipping: bool = "manifest" in s.ops
+	if shipping!=("trip" in e): return false
+	if "stock" in e:
+		var stock: Variant = e.stock
+		if shipping or not stock is Dictionary or not stock.get("depot") is bool: return false
+		if not Logistics.stock_ok(stock.get("rack")) or not Logistics.parts_ok(stock.get("parts")): return false
+		if not Assembly.number(stock.get("fuel"),0,Cargo.CAPACITY): return false
 	if e.is_empty(): return job not in Outpost.JOBS and not s.ops.remote
-	if practice(s):
+	if shipping:
+		if job=="": job = "heavy"
+		if job not in Cargo.DISPATCH or practice(s) or s.ops.remote or not Logistics.valid_trip(e,s): return false
+		if s.ops.lander_gone and s.lander.is_empty() and (e.phase!="done" or s.ops.cases!=e.trip.back): return false
+	elif practice(s):
 		if not allow_lab or job!="" or e.get("job") not in EXERCISES: return false
 		if not Assembly.whole(e.exercise,1,2147483647): return false
 		job = e.job
 	elif job=="":
 		job = task_for(s.ops.freight)
-	if job not in Outpost.JOBS+["practice","builder"] or e.get("job")!=job or e.get("cargo")!=s.ops.freight: return false
+	if job not in Outpost.JOBS+["practice","builder"] or e.get("job")!=job: return false
+	if not shipping and (e.get("cargo")!=s.ops.freight or job in Cargo.PROJECTS or e.get("phase")=="collect"): return false
 	if job=="builder" and (not practice(s) or e.cargo!="scout"): return false
-	if job in Outpost.SURFACE and (e.cargo not in Outpost.SUPPLIES if job=="sustain" else e.cargo!=Outpost.FREIGHT[job]): return false
+	if not shipping and job in Outpost.SURFACE and (e.cargo not in Outpost.SUPPLIES if job=="sustain" else e.cargo!=Outpost.FREIGHT[job]): return false
 	if not Assembly.whole(e.get("base"),0,2147483647) or not e.get("synced") is bool: return false
 	for k: String in ["chosen","site","working","waypoint"]:
 		if not Assembly.whole(e.get(k),-1,Ground.SITES.size()-1): return false
-	if not Outpost.valid_samples(e.get("samples")) or not e.get("modules") is Array or e.modules.size()>4: return false
+	if not Outpost.valid_samples(e.get("samples")) or not e.get("modules") is Array or e.modules.size()>5: return false
 	for name: Variant in e.modules:
-		if name not in ["grid","habitat","crew","garden"] or e.modules.count(name)!=1: return false
+		if name not in ["grid","habitat","crew","garden","annex"] or e.modules.count(name)!=1: return false
 	if not e.get("platform") is Dictionary or (not e.platform.is_empty() and not Outpost.platform_valid(e.platform)): return false
-	if s.training.id=="" and (e.base!=0 or not e.platform.is_empty() or job=="crew"): return false
-	if job in Outpost.SURFACE and not scouting(e) and (e.site<0 or (s.training.id!="" and e.platform.is_empty())): return false
+	if shipping:
+		if e.platform.is_empty() or (Cargo.landing(s.ops.manifest) and e.site<0): return false
+	elif s.training.id=="" and (e.base!=0 or not e.platform.is_empty() or job=="crew"): return false
+	elif job in Outpost.SURFACE and not scouting(e) and (e.site<0 or (s.training.id!="" and e.platform.is_empty())): return false
 	if not Assembly.number(e.get("work"),0,WORK_TIME): return false
 	for k: String in ["placed","started"]:
 		if not Assembly.number(e.get(k),-1,s.time): return false
 	if e.get("phase") not in ACTIVE+["packed","done"] or not e.get("rover") is Dictionary: return false
 	if not Tools.valid(e) or not Commission.valid(e) or e.get("crop") not in Outpost.CROPS: return false
-	if job!="builder" and e.project!=(job if job in Plan.KINDS else ""): return false
+	if not shipping and job!="builder" and e.project!=(job if job in Plan.KINDS else ""): return false
 	if e.phase=="build" and not e.synced: return false
 	if not scouting(e) and (not e.samples.is_empty() or e.chosen!=-1): return false
 	if e.phase=="packed":
 		return e.rover.is_empty() and not s.ops.remote and e.started<0 and e.work==0 and e.working<0 and e.samples.is_empty() and e.placed<0 and e.chosen<0
 	if job=="platform" or e.started<0 or (active(s) and s.lander.get("phase")!="surface"): return false
-	if (e.work>0 and e.working<0) or (e.working>=0 and e.phase not in ["survey","haul"]): return false
+	if (e.work>0 and e.working<0) or (e.working>=0 and e.phase not in ["survey","haul","collect"]): return false
 	if not scouting(e) and not e.synced: return false
-	if e.phase in ["commission","return","done"]:
-		if e.placed<e.started or (scouting(e) and (e.samples.size()<2 or e.chosen not in e.samples)): return false
+	if e.phase in ["commission","return","done","collect"]:
+		if (e.placed<e.started and e.phase!="collect") or (scouting(e) and (e.samples.size()<2 or e.chosen not in e.samples)): return false
 		if scouting(e) and e.site>=0 and e.site!=e.chosen: return false
 		if s.ops.remote!=(job=="crew"): return false
 	elif e.phase=="build":
 		if s.ops.remote or e.chosen>=0 or (e.placed>=0 and job!="builder"): return false
 	elif e.phase!=("survey" if scouting(e) else "haul") or s.ops.remote or e.placed>=0 or e.chosen>=0: return false
 	var r: Dictionary = e.rover
-	if r.get("cargo")!=(e.cargo if e.phase=="haul" else "empty") or r.get("remote")!=s.ops.remote: return false
+	var load: String = e.cargo if e.phase=="haul" else "empty"
+	if shipping and e.phase=="return" and e.trip.loaded: load = Cargo.case_name(e.trip.back)
+	if r.get("cargo")!=load or r.get("remote")!=s.ops.remote: return false
 	if not r.get("grounded") is bool or not r.get("brake") is bool or r.get("blocked") not in ["","Station","Boulder","Radio limit","Lark","Astronaut"]: return false
 	for k: String in Rover.initial("empty"):
 		if k in ["remote","cargo","brake","grounded","blocked"]: continue

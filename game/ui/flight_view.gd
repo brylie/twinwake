@@ -379,7 +379,7 @@ func status() -> void:
 			label(29,109,current.kind.capitalize() if s.lander.is_empty() else "Lander",13,MUTED,true)
 			label(109, 109, thrust, 13, GOLD, true, 111, HORIZONTAL_ALIGNMENT_RIGHT)
 	if link.state.assignment!="":
-		var count: int = Program.FLIGHTS[link.state.assignment].steps.size()
+		var count: int = Program.steps(s).size()
 		var done := count-Program.remaining(s,link.state.events).size()
 		button("tasks",Rect2(350,16,146,34),"Tasks   %d / %d    P" % [done,count],SEA if drawer=="tasks" else TILE,true,14,"Checklist, explanations and a prediction. L opens the event log.")
 	else:
@@ -792,7 +792,7 @@ func press(id: String) -> void:
 		return
 	if id=="port_lens":
 		if scene.view_mode=="port": scene.center_camera()
-		elif s.ops.target=="harbor" and s.ops.state in Coach.Docking.LOCAL:
+		elif s.ops.target in Flight.Rendezvous.PORTS and s.ops.state in Coach.Docking.LOCAL:
 			scene.center_camera()
 			scene.view_mode = "port"
 		return
@@ -929,7 +929,7 @@ func press(id: String) -> void:
 
 func fly(id: String) -> void:
 	match id:
-		"plan","deorbit","meet_harbor","meet_kite":
+		"plan","deorbit","meet_harbor","meet_waystation","meet_kite":
 			if id.begins_with("meet_"):
 				link.send({"op":"rendezvous","target":id.trim_prefix("meet_")})
 			else:

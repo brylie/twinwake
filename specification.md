@@ -1,4 +1,4 @@
-# Twinwake 0.5.0
+# Twinwake 0.6.0
 
 ## Scope and assumptions
 
@@ -15,7 +15,9 @@ separate checkpoint. Free flight makes every component available. The
 [flight program](mission-series.md) awards capabilities for successful
 missions. After landing and returning a sample, the players choose a
 research site, establish a two-person outpost and plan repeat supplies.
-The host can also launch a practice drive directly from the campus.
+The flight crew operates one rocket at a time. Several projects may earn
+credit on one recovery, and a multi-part project retains work across
+returns. Practice drives and freight rehearsals leave the campaign alone.
 
 ## Acceptance checks
 
@@ -27,7 +29,7 @@ The host can also launch a practice drive directly from the campus.
 | Launch | The vehicle waits for ignition. Assisted ascent explains the turn, booster release, coast and insertion. Manual controls take over. Lateral and inline separations drop hardware. | `tests/ascent.gd`, `tests/views.gd` |
 | Flight | Engines consume fuel, steering has acceleration and braking, both seats see the same orbit and the pilot can hand over. The map previews actual conics. | `tests/orbit.gd`, `tests/mission.gd`, `scripts/smoke` |
 | Time | All connected seats must agree to a faster coast. Either can stop it. Burns, air, turning, staging, EVA and approaching events protect the clock. | `tests/checks.gd`, `tests/mission.gd` |
-| Flight program | The first four missions teach recovery, Δv, downrange flight and circularization. Ten branch into observation, operations and lunar flight. Seven more establish a research station. Only a safe return with the current goals earns credit. | `tests/program.gd`, `tests/pilot.gd`, `tests/school.gd`, `tests/expeditions.gd` |
+| Flight program | The first four missions teach recovery, Δv, downrange flight and circularization. Ten branch into observation, operations and lunar flight. Seven more establish a research station. Five freight projects can progress together. Only a safe return with the current goals earns credit. | `tests/program.gd`, `tests/pilot.gd`, `tests/school.gd`, `tests/expeditions.gd` |
 | Crew jobs | Pilot and engineer have complementary permissions. A player can review a burn set by the other. The signed entry exercise changes the actual finite burn. | `tests/operations.gd`, `tests/pilot.gd`, `tests/teamwork.gd` |
 | Spacewalk | Independent translation, pitch, yaw, roll, cameras, safety lines and boarding. Either player can drift away without steering the other. | `tests/attitude.gd`, `tests/lines.gd`, `tests/crew.gd`, `scripts/smoke` |
 | Repair | Balance the spring as the technician fits, turns and removes a portable crank. On Kite, position the arm, guide a cable through its clip with pliers, connect it, stow the tool and aim the dish. Solo works sequentially. | `tests/teamwork.gd`, `tests/views.gd`, `tests/operations.gd`, `tests/keyboard.gd` |
@@ -47,8 +49,8 @@ The host can also launch a practice drive directly from the campus.
 | Exploration | Flight fills the window. Orbit and roll pass through the poles. Five shared stops reveal sunrise, reefs, aurora, daytime storms and local night flashes. Flash settings are local and acceleration suppresses lightning. | `tests/views.gd`, `tests/weather.gd`, `tests/observations.gd`, `tests/checks.gd` |
 | Outbound | Finite departure and capture burns yield bounded, engines-off orbits. Ardin requires periapsis altitude ≥ 8 km and apoapsis radius < 395 km. Oru requires ≥ 2 km and < 85 km respectively. | `tests/transfer_windows.gd`, `tests/design_flights.gd`, `tests/mission.gd` |
 | Return | Preview, arm and fly a finite escape burn. Release the pod, consume ablator and deploy the drogue and mains. Recovery requires mains and speed ≤ 12 m/s. | `tests/recovery.gd`, `tests/mission.gd`, `tests/design_flights.gd` |
-| Continuity | Host saves retain design revision, flight, readings, work and log. Flight formats 1–4 and program formats 1–2 upgrade. Survey and program survive rewinds. A returning guest gets a complete 1× refresh. Incompatible peers get an explanation. | `tests/archive.gd`, `tests/hangar.gd`, `tests/teamwork.gd`, `tests/rover_link.gd`, `scripts/smoke` |
-| Distribution | Versioned desktop and source ZIPs can be built locally or via the Desktop builds workflow. The extracted Mac game can host a guest. | `scripts/export all`, `scripts/test-macos` |
+| Continuity | Host saves retain design revision, flight, readings, work and log. Flight formats 1–5 and program formats 1–3 upgrade. Survey and program survive rewinds. A returning guest gets a complete 1× refresh. Incompatible peers get an explanation. | `tests/archive.gd`, `tests/hangar.gd`, `tests/teamwork.gd`, `tests/rover_link.gd`, `scripts/smoke` |
+| Distribution | Versioned desktop and source ZIPs can be built locally or via the Desktop builds workflow. The extracted Mac game can host a guest editing a twin-bay design and can join a shared construction exercise. | `scripts/export all`, `scripts/test-macos` |
 
 The end-to-end pass requires both processes to agree on the design, lunar
 orbit record, restored crew state, returned science readings and all six

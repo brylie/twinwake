@@ -9,7 +9,10 @@ const Vehicle := preload("res://game/model/vehicle.gd")
 const Attitude := preload("res://game/model/attitude.gd")
 const Objectives := preload("res://game/model/objectives.gd")
 const Arm := preload("res://game/model/manipulator.gd")
-const TARGETS := {"harbor":[116000.0,0.07,"Harbor"],"kite":[114800.0,-0.01,"Kite"]}
+const Lunar := preload("res://game/model/lunar_meet.gd")
+const Cargo := Vehicle.Assembly.Cargo
+const PORTS := ["harbor","waystation"]
+const TARGETS := {"waystation":[29000.0,0.0,"Waystation"],"harbor":[116000.0,0.07,"Harbor"],"kite":[114800.0,-0.01,"Kite"]}
 const START := 68.0
 const STANDOFF := 9.0
 const ACCEL := 0.32
@@ -39,7 +42,7 @@ static func angular(rate_radius: float) -> float:
 static func lane(s: Dictionary, id: String) -> float:
 	# Approach on a parallel line clear of Harbor's port. These are
 	# radial offsets at rendezvous, included in the intercept solution.
-	if id!="harbor": return 0.0
+	if id not in PORTS: return 0.0
 	return {"supply":-1.6,"rescue":2.4}.get(s.training.id,1.2)
 
 
@@ -52,6 +55,11 @@ static func target(id: String, t: float, behind: float = 0.0, closing: float = 0
 	return {"x":radius*cos(angle),"y":radius*sin(angle),"z":0.0,
 		"vx":-speed*sin(angle)+slide*cos(angle),"vy":speed*cos(angle)+slide*sin(angle),
 		"vz":0.0,"time":t,"body":Orbit.HOME}
+
+
+static func at(s: Dictionary, id: String, t: float, behind: float=0.0, level: float=0.0) -> Dictionary:
+	if id=="waystation": return Lunar.point(s,t,behind,0.0,level)
+	return target(id,t,behind,0.0,level)
 
 
 static func distance(a: Dictionary, b: Dictionary) -> float:
@@ -70,6 +78,7 @@ static func relative_speed(a: Dictionary, b: Dictionary) -> float:
 
 
 static func plan(s: Dictionary, stages: Array, id: String) -> Dictionary:
+	if id=="waystation": return Lunar.plan(s,stages,START,lane(s,id))
 	var m := Orbit.metrics(s)
 	var radius: float = TARGETS[id][0]
 	if not Orbit.stable(s) or s.body!=Orbit.HOME or m.inclination>0.000002 or m.e>0.022 or m.ap>radius-Orbit.R-350.0:
@@ -138,7 +147,7 @@ static func estimate(s: Dictionary, stages: Array, id: String, wait: float, trim
 
 static func match_burn(s: Dictionary, stages: Array, id: String, arrival: float) -> Dictionary:
 	var at := Orbit.after(s,arrival-s.time)
-	var goal := target(id,arrival,START,0.0,lane(s,id))
+	var goal := at(s,id,arrival,START,lane(s,id))
 	if distance(at,goal)>1.0:
 		return {"error":"Approach outside the corridor. Replan from parking orbit."}
 	var p := Planner.maneuver(s,stages,at,"match",goal.vx-at.vx,goal.vy-at.vy,goal.vz-at.vz)
@@ -151,16 +160,23 @@ static func match_burn(s: Dictionary, stages: Array, id: String, arrival: float)
 static func engage(s: Dictionary, events: Array, offset: float) -> bool:
 	var o: Dictionary = s.ops
 	var level := lane(s,o.target)
-	var at := target(o.target,s.time,START,0.0,level)
-	if distance(s,at)>1.0 or relative_speed(s,at)>0.12:
+	var expected := at(s,o.target,s.time,START,level)
+	if distance(s,expected)>1.0 or relative_speed(s,expected)>0.12:
 		return false
 	o.state = "hold"
 	o.level = level
-	o.cross = -s.z-PORT_SIDE if o.target=="harbor" else 0.0
+	o.cross = -s.z-PORT_SIDE if o.target in PORTS else 0.0
 	o.recheck = ""
 	o.coupled_at = -1.0
-	var center := target(o.target,s.time)
-	o.gap = TARGETS[o.target][0]*angle_difference(atan2(s.y,s.x),atan2(center.y,center.x))-offset
+	if o.target=="waystation":
+		var port := Lunar.point(s,s.time)
+		var normal := Lunar.position(port).cross(Lunar.velocity(port)).normalized()
+		var delta := Lunar.position(s)-Lunar.position(port)
+		o.cross = -delta.dot(normal)-PORT_SIDE
+		o.gap = -delta.dot(normal.cross(Lunar.position(port).normalized()))-offset
+	else:
+		var center := target(o.target,s.time)
+		o.gap = TARGETS[o.target][0]*angle_difference(atan2(s.y,s.x),atan2(center.y,center.x))-offset
 	o.closing = 0.0
 	Attitude.target(s,0.0,0.0)
 	Objectives.record(events,s,"matched","Matched "+TARGETS[o.target][2]+" at %.1f m" % o.gap)
@@ -188,7 +204,7 @@ static func in_corridor(o: Dictionary) -> bool:
 
 
 static func remaining(o: Dictionary) -> float:
-	return maxf(0.0,o.gap-(TRAVEL if o.target=="harbor" else 0.0))
+	return maxf(0.0,o.gap-(TRAVEL if o.target in PORTS else 0.0))
 
 
 static func setting(o: Dictionary) -> float:
@@ -205,8 +221,8 @@ static func pulse(current: float, direction: float) -> float:
 static func command(s: Dictionary, _events: Array, op: String) -> String:
 	var o: Dictionary = s.ops
 	if op in SIDE:
-		if o.target!="harbor" or o.state not in ["hold","ready","approach","final"] or o.centering or aligned(o):
-			return "Translation jets operate on the offset approach to Harbor."
+		if o.target not in PORTS or o.state not in ["hold","ready","approach","final"] or o.centering or aligned(o):
+			return "Translation jets operate on the offset approach to a station."
 		match op:
 			"stop_slide":
 				o.demand = 0.0
@@ -243,13 +259,15 @@ static func command(s: Dictionary, _events: Array, op: String) -> String:
 			o.recheck = ""
 			o.pace = 2 if o.gap>=2.2 else 0
 		"dock":
-			if o.target!="harbor" or o.state!="capture" or not aligned(o) or s.time-o.coupled_at<SETTLE:
+			if o.target not in PORTS or o.state!="capture" or not aligned(o) or s.time-o.coupled_at<SETTLE:
 				return "Wait for the soft ring to catch and settle before locking."
 			o.state = "locking"
 			o.coupled_at = s.time
 		"depart":
-			if o.state!="docked": return "Dock with Harbor first."
+			if o.state!="docked": return "Dock and lock the collars first."
 			if o.open: return "Secure the cargo doors before departure."
+			if o.target=="waystation" and o.exchanged<Cargo.transfers(o.manifest).size():
+				return "Transfer all scheduled pallets before releasing the collar."
 			o.state = "releasing"
 			o.coupled_at = s.time
 		"breakaway":
@@ -295,7 +313,7 @@ static func translate_ship(s: Dictionary, events: Array, dt: float) -> void:
 		o.slide = 0.0
 		o.level = 0.0
 		o.centering = false
-		Objectives.record(events,s,"aligned_port","Braked on both axes at Harbor’s docking collar")
+		Objectives.record(events,s,"aligned_port","Braked on both axes at "+TARGETS[o.target][2]+"’s docking collar")
 
 
 static func lock_fraction(s: Dictionary) -> float:
@@ -320,7 +338,7 @@ static func capture_extension(o: Dictionary, t: float) -> float:
 
 static func axial(s: Dictionary, events: Array, dt: float) -> void:
 	var o: Dictionary = s.ops
-	var harbor: bool = o.target=="harbor"
+	var harbor: bool = o.target in PORTS
 	o.jet_ahead = 0.0
 	if harbor and o.state in ["capture","locking","docked","releasing"]:
 		var then: float = s.time+dt
@@ -329,10 +347,10 @@ static func axial(s: Dictionary, events: Array, dt: float) -> void:
 		o.gap = separation
 		if o.state=="locking" and then-o.coupled_at>=HARD_LOCK:
 			o.state = "docked"
-			Objectives.record(events,s,"dock","Harbor clamps locked and seals compressed")
+			Objectives.record(events,s,"dock",TARGETS[o.target][2]+" clamps locked and seals compressed")
 		elif o.state=="releasing" and then-o.coupled_at>=OPEN_LOCK:
 			o.state = "backing"
-			Objectives.record(events,s,"depart","Released Harbor docking collar")
+			Objectives.record(events,s,"depart","Released "+TARGETS[o.target][2]+" docking collar")
 		return
 	var before: float = o.closing
 	var speed := setting(o)
@@ -374,13 +392,16 @@ static func follow(s: Dictionary, stages: Array, events: Array, dt: float, offse
 	var o: Dictionary = s.ops
 	var old_slide: float = o.slide
 	var before: float = o.closing
-	var coupled: bool = o.target=="harbor" and o.state in ["capture","locking","docked","releasing"]
+	var old_drift: float = o.drift
+	var coupled: bool = o.target in PORTS and o.state in ["capture","locking","docked","releasing"]
 	translate_ship(s,events,dt)
 	axial(s,events,dt)
 	# In the co-rotating frame, pay for actual velocity changes plus
 	# the Coriolis and gravity-gradient corrections on all three axes.
-	var n := angular(TARGETS[o.target][0])
-	var point := target(o.target,s.time+dt,o.gap+offset,o.closing,o.level,o.slide)
+	var lunar: bool = o.target=="waystation"
+	var n := sqrt(Orbit.LUNAR_MU/Orbit.distance(s)**3) if lunar else angular(TARGETS[o.target][0])
+	var point := {} if lunar else target(o.target,s.time+dt,o.gap+offset,o.closing,o.level,o.slide)
+	var cross_dv := 0.0
 	if o.target=="kite":
 		# Meet the relay beside the bay, away from the nose.
 		var span := 24.0
@@ -396,15 +417,20 @@ static func follow(s: Dictionary, stages: Array, events: Array, dt: float, offse
 			var f := clampf((o.gap-12.0)/53.0,0.0,1.0)
 			point.vz += point.z*6.0*f*(1.0-f)*o.closing/53.0
 			point.z *= 1.0-smoothstep(0.0,1.0,f)
+	if lunar:
+		cross_dv = point.vz+old_drift+n*n*point.z*dt
+		point = Lunar.point(s,s.time+dt,o.gap+offset,o.closing,o.level,o.slide,point.z,point.vz)
+	else: cross_dv = point.vz-s.vz+n*n*point.z*dt
 	if not coupled:
 		var correction := Orbit.norm(o.closing-before+2.0*n*o.slide*dt,
-			o.slide-old_slide-(2.0*n*o.closing+3.0*n*n*o.level)*dt,point.vz-s.vz+n*n*point.z*dt)
+			o.slide-old_slide-(2.0*n*o.closing+3.0*n*n*o.level)*dt,cross_dv)
 		var used := Vehicle.mass(s,stages)*(1.0-exp(-correction/1150.0))
 		s.fuel[s.stage] = maxf(s.fuel[s.stage]-used,0.0)
 	s.merge(point,true)
 	Attitude.advance(s,dt)
 	if o.state=="backing" and o.gap>=77.999 and absf(o.closing)<0.08:
 		o.state = ""
+		if lunar: o.target = ""
 		for field: String in ["closing","level","slide","demand","translation","cross","drift","lateral","jet_side","jet_ahead"]:
 			o[field] = 0.0
 		o.centering = false

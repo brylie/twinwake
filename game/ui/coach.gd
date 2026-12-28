@@ -29,6 +29,10 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 		if passed:
 			title = "Mission "+Program.number(id)+" complete   ·   %.1f m/s" % s.recovery.speed
 			text = Program.FLIGHTS[id].award
+			if "trip" in s.expedition:
+				title = "Shipment recovered   ·   %.1f m/s" % s.recovery.speed
+				text = Program.feedback(state.events)
+				if state.program_error!="": text = state.program_error
 		return cue(title,text,"debrief","Debrief")
 	if not s.lander.is_empty():
 		return lunar(state)
@@ -90,6 +94,16 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 		if id=="polar" and "high_latitude" not in Program.marks(state.events,s):
 			return cue("Mapping   ·   %d×" % state.rate,"Time returns to 1× when the ship reaches 70° latitude.","warp:1","Normal time")
 		return {}
+	if "manifest" in s.ops and s.body==Orbit.MOON:
+		if not s.ops.link: return radio(s)
+		var manifest: Dictionary = s.ops.manifest
+		if s.ops.exchanged<Program.Cargo.transfers(manifest).size():
+			return cue("Waystation   ·   Match orbits","Fly a phasing orbit, then arm the second burn to match speed.","meet_waystation","Meet station")
+		if not Program.Cargo.landing(manifest) or s.ops.lander_gone:
+			return cue("Freight secured","Plan your escape from Oru. Recover on Ardin to credit the cargo.","plan","Plan return")
+		if not s.expedition.synced:
+			return cue("Download the beacon fix","Waystation transmits the coordinates of the surface site.","sync_base","Sync site")
+		return cue("Lark ready   ·   %.0f kg freight" % Program.Cargo.mass(Program.Cargo.ground(manifest)),"Detach to brake sideways. The return ship stays in orbit.","detach","Fly lander")
 	if id=="":
 		if s.body==Orbit.MOON and "lander" in s.ops.kits and not s.ops.lander_gone:
 			if "solar" in s.ops.kits and "radio" in s.ops.kits and "port" in s.ops.kits:
@@ -170,6 +184,8 @@ static func radio(s: Dictionary) -> Dictionary:
 
 
 static func moving_part(s: Dictionary) -> Dictionary:
+	if s.ops.operation=="transfer_pallet":
+		return cue("Transfer rail moving","Wait for the pallet to latch before starting the next transfer.")
 	if s.ops.operation!="":
 		return cue("Cargo arm in motion","The crew must stay inside until the arm is clear.")
 	if s.ops.wing_at>=0.0 and s.time-s.ops.wing_at<Payload.WING_TIME:
@@ -182,13 +198,14 @@ static func approach(s: Dictionary, paired: bool, pilot: bool) -> Dictionary:
 	if Payload.busy(s):
 		return moving_part(s)
 	var title := "%s   ·   %.1f m   ·   %.2f m/s" % [Flight.Rendezvous.TARGETS[o.target][2],Flight.Rendezvous.remaining(o),maxf(0,o.closing)]
+	var station: String = Flight.Rendezvous.TARGETS[o.target][2]
 	if Attitude.turning(s):
 		return cue(title,"RCS jets are aligning the ship with the approach corridor.")
-	if o.target=="harbor" and o.state in Docking.LOCAL and not Flight.Rendezvous.aligned(o):
+	if o.target in Flight.Rendezvous.PORTS and o.state in Docking.LOCAL and not Flight.Rendezvous.aligned(o):
 		if paired and not pilot:
-			return cue("Line up with Harbor",Docking.instruction(o))
+			return cue("Line up with "+station,Docking.instruction(o))
 		if o.state=="ready" and not Flight.Rendezvous.in_corridor(o):
-			return cue("Halted   ·   %.1f m to Harbor" % o.gap,
+			return cue("Halted   ·   %.1f m to %s" % [o.gap,station],
 				"Hold here while the engineer brings the port into line." if paired else Docking.instruction(o))
 		if not paired and o.state=="approach":
 			return cue(title,Docking.instruction(o),"brake_close","Stop closing")
@@ -198,7 +215,7 @@ static func approach(s: Dictionary, paired: bool, pilot: bool) -> Dictionary:
 		"approach":
 			return cue(title,"Speed set to %.2f m/s. W and S adjust it. Hold brakes." % Flight.Rendezvous.setting(o),"brake_close","Stop closing")
 		"final":
-			if o.target=="harbor":
+			if o.target in Flight.Rendezvous.PORTS:
 				var pace := Flight.Rendezvous.setting(o)
 				if pace>Flight.Rendezvous.SOFT_SPEED:
 					if o.gap<4.2:
@@ -210,7 +227,7 @@ static func approach(s: Dictionary, paired: bool, pilot: bool) -> Dictionary:
 			if o.closing>0.001: return cue(title,"Braking to a hold. Wait until the relative speed reaches zero.")
 			if o.recheck=="fast":
 				return cue("Safety stop   ·   Too fast","Try again at 0.10 m/s. The collars are still aligned.","final","Retry slowly")
-			if o.target=="harbor":
+			if o.target in Flight.Rendezvous.PORTS:
 				return cue(title,"Enter the corridor. Slow to 0.10 m/s before contact.","final","Creep in")
 			return cue(title,"Close the last metres beside Kite.","final","Creep in")
 		"capture":
@@ -224,12 +241,19 @@ static func approach(s: Dictionary, paired: bool, pilot: bool) -> Dictionary:
 		"locking":
 			return cue("Clamps engaging","Wait for all six locks to seat before opening the bay.")
 		"releasing":
-			return cue("Releasing Harbor","The clamps open first. The springs push the collars apart.")
+			return cue("Releasing "+station,"The clamps open first. The springs push the collars apart.")
 		"grappled":
 			if s.panel!="fixed":
 				return cue("Kite secured","One suit steers the arm. The other reconnects the antenna.","eva","Leave pod")
 			return cue("Antenna repaired","Swing the arm away to put Kite back in service.","release_sat","Release Kite")
 		"docked":
+			if o.target=="waystation":
+				var transfers := Program.Cargo.transfers(o.manifest)
+				if o.exchanged<transfers.size():
+					var line: Dictionary = transfers[o.exchanged]
+					var action := "Take aboard" if line.route=="fetch" else ("Install" if line.kind=="loft" else "Store")
+					return cue("Transfer   %d / %d   ·   %s" % [o.exchanged+1,transfers.size(),Program.Cargo.NAMES[line.kind]],"Run the rail to move %.0f kg between the ship and station." % Program.Cargo.KG[line.kind],"transfer_pallet",action)
+				return cue("Waystation   ·   Load secured","Open the clamps and back away before firing the engines.","depart","Undock")
 			if "cabin" in o.kits and o.passengers==0:
 				return cue("Docked   ·   Two spare seats","Mira and Teo need a ride home. Check your return mass.","rescue","Board crew")
 			if o.cargo in ["food","medical"] and not o.delivered:
@@ -264,7 +288,12 @@ static func lunar(state: Dictionary) -> Dictionary:
 				return cue("On Oru   ·   %.2f m/s touchdown" % l.touch,"Collect a rock while the parked ship continues around Oru.","sample_rock","Take sample")
 			if s.get("expedition",{}).get("phase")=="packed":
 				var load: String = Program.Assembly.MANIFEST[s.expedition.cargo]
+				if "trip" in s.expedition and s.expedition.cargo=="empty": load = "Sample pickup"
 				return cue("Lark   ·   "+load,"Move the crew and equipment onto the rover.","deploy_rover","Board Trail")
+			if "trip" in s.expedition:
+				var pickup: Dictionary = s.expedition.trip
+				var msg := "%.0f kg in cases   ·   %.0f kg refuelled   ·   %.0f m/s Δv" % [pickup.back*Program.Cargo.CASE_KG,pickup.taken,Lander.budget(l)]
+				return cue("Trail parked   ·   Ready for ascent",msg,"ascend","Lift off")
 			if s.ops.remote: return cue("Researchers inside","Return Lark uncrewed using the relay.","ascend","Remote lift")
 			return cue("Sample aboard   ·   %.0f m/s reserve" % Lander.budget(l),"Launch into a lower orbit to catch up with the ship.","ascend","Lift off")
 		"ascending":
@@ -277,6 +306,8 @@ static func lunar(state: Dictionary) -> Dictionary:
 			var hint := "Both seats can agree to 200×. Time slows before ignition." if seconds>6 else "Automatic burn at zero. Watch the gap to the return ship."
 			return cue(title+"   ·   T−%.1f s" % seconds,hint)
 		"berth":
+			if l.get("cargo_kg",0)>0 and "trip" in s.expedition:
+				return cue("Matched   ·   %.1f m from orbiter" % l.gap,"Dock to move %.0f kg of samples to the capsule." % l.cargo_kg,"rejoin","Dock lander")
 			return cue("Matched   ·   %.1f m from orbiter" % l.gap,"Close gently, transfer the sample and board the orbiter.","rejoin","Dock lander")
 		"docking":
 			return cue("Closing   ·   %.1f m" % maxf(0.0,l.gap-l.contact),"The docking jets brake before the collars touch.")

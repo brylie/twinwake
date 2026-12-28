@@ -107,15 +107,16 @@ func update(e: Dictionary) -> void:
 	position = Vector3(spec[0],0,spec[1])
 	rotation.y = spec[2]
 	var installed: bool = kind in e.modules
-	var building: bool = e.get("phase")=="build" and e.project==kind
+	var retrofit: bool = kind=="habitat" and e.project=="annex"
+	var building: bool = e.get("phase")=="build" and (e.project==kind or retrofit)
 	visible = building or installed
 	if not visible: return
 	var step: String = e.build.stage if building else "built"
 	stakes.visible = step=="plan"
-	rack.visible = step in ["plan","anchor"]
+	rack.visible = not retrofit and step in ["plan","anchor"]
 	rack.transform = transform.affine_inverse()*Transform3D(Basis.IDENTITY,Vector3(Plan.Ground.STORES.x,0.354,Plan.Ground.STORES.y)) if stakes.visible else Transform3D(Basis.IDENTITY,Vector3.UP*0.731)
 	footings.visible = not stakes.visible
-	truss.visible = step in ["frame","ready"]
+	truss.visible = not retrofit and step in ["frame","ready"]
 	for i in range(2):
 		target[i].visible = building
 		if not building:
@@ -132,6 +133,7 @@ func update(e: Dictionary) -> void:
 		caps[i].position.y = (1.0-torque)*0.1
 		caps[i].rotation.y = torque*TAU*1.25
 		beads[i].scale.y = maxf(0.001,fill)
-		target[i].position.y = 1.275 if truss.visible else (0.193 if stakes.visible else 0.599)
-		target[i].position.z = cos(target[i].rotation.y)*Plan.RING[kind]-0.18 if not truss.visible else cos(target[i].rotation.y)*Plan.RING[kind]
-		lamps[i].material_override = material(GUIDE if (welded if truss.visible else anchored) else AMBER,true)
+		var seam: bool = step in ["frame","ready"]
+		target[i].position.y = 1.275 if seam else (0.193 if stakes.visible else 0.599)
+		target[i].position.z = cos(target[i].rotation.y)*Plan.RING[kind]-(0.0 if seam else 0.18)
+		lamps[i].material_override = material(GUIDE if (welded if seam else anchored) else AMBER,true)

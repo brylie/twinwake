@@ -100,4 +100,6 @@ func build_outpost() -> void:
 				check(host.command(1,{"op":"shift","revision":stored.revision,"crop":"idle"})!="","Reject duplicate shift")
 		print("  Ledger ",stored)
 	check(host.outpost.runs==2 and host.outpost.days==12,"Repeat supply line")
-	check(host.records.size()==Program.FLIGHTS.size(),"Entire series")
+	check(host.records.size()==Program.FLIGHTS.size()-Program.Cargo.PROJECTS.size(),"Flight school and original outpost")
+	for project: String in Program.Cargo.PROJECTS:
+		check(Program.available(project,host.records)==(project!="returns"),"Freight prerequisites for "+project)

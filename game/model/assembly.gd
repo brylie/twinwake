@@ -4,7 +4,8 @@ extends RefCounted
 ## reservation, one set of tank parameters and one separation command.
 
 const Size := preload("res://game/model/dimensions.gd")
-const FORMAT := 3
+const Cargo := preload("res://game/model/cargo.gd")
+const FORMAT := 4
 const KINDS := ["nose", "command", "tank", "engine", "decoupler"]
 const STANDARD := ["radial", "chute", "shield", "gravity", "light", "mapper"]
 const MODULES := ["radio", "solar", "bay", "arm", "port", "cabin", "lander"]
@@ -18,9 +19,11 @@ const LOAD_MASS := {"empty":0.0, "relay":95.0, "imager":126.0, "food":210.0, "me
 const FREIGHT := ["empty","scout","grid","habitat","garden","mixed","water","food","cells"]
 const MANIFEST := {"empty":"No freight","scout":"Trail rover","grid":"Array + ice drill",
 	"habitat":"Habitat + air loop","garden":"Hydroponics","mixed":"Mixed supplies",
-	"water":"Water tanks","food":"Rations","cells":"Battery packs"}
-const CARGO_KG := {"empty":0.0,"scout":Size.ROVER_KG,"grid":202.0,"habitat":285.0,"garden":168.0,
-	"mixed":108.0,"water":142.0,"food":92.0,"cells":133.0}
+	"water":"Water tanks","food":"Rations","cells":"Battery packs","fuel":"Propellant",
+	"shell":"Lab hull","bench":"Lab instruments","loft":"Orbital habitat","case":"Sample case","cases":"Two sample cases"}
+const CARGO_KG := {"empty":0.0,"scout":Size.ROVER_KG,"grid":Cargo.KG.grid,"habitat":Cargo.KG.habitat,"garden":Cargo.KG.garden,
+	"mixed":Cargo.KG.mixed,"water":Cargo.KG.water,"food":Cargo.KG.food,"cells":Cargo.KG.cells,"fuel":Cargo.KG.fuel,
+	"shell":Cargo.KG.shell,"bench":Cargo.KG.bench,"loft":Cargo.KG.loft,"case":Cargo.CASE_KG,"cases":Cargo.CASE_KG*2}
 const FINISHES := ["Porcelain", "Titanium", "Graphite", "Oxide"]
 const PAINTABLE := ["nose", "command", "tank", "engine", "decoupler", "radial"]
 const NAMES := {
@@ -41,9 +44,9 @@ const FIXED := {
 const KIT_MASS := {"chute": 44.0, "shield": 72.0, "gravity": 12.0, "light": 9.0, "mapper": 18.0,
 	"radio":14.0, "solar":46.0, "bay":92.0, "arm":55.0, "port":66.0, "cabin":114.0, "lander":1220.0}
 const MIN_LENGTH := 1.0
-const MAX_LENGTH := 5.0
+const MAX_LENGTH := 5.8
 const MIN_DIAMETER := 1.2
-const MAX_DIAMETER := 2.6
+const MAX_DIAMETER := 3.0
 const MAX_PARTS := 12
 const DENSITY := 500.0
 const THRUST := 220000.0
@@ -170,7 +173,7 @@ static func dry_kg(part: Dictionary) -> float:
 	if part.kind == "bay":
 		return KIT_MASS.bay + LOAD_MASS[part.payload]
 	if part.kind == "lander":
-		return KIT_MASS.lander+CARGO_KG[part.get("payload","empty")]
+		return KIT_MASS.lander+CARGO_KG[part.get("payload","empty")]+Cargo.wet_extra(part.get("manifest",{}))
 	if part.kind in KIT_MASS:
 		return KIT_MASS[part.kind]
 	return FIXED[part.kind][2]
@@ -276,6 +279,9 @@ static func decode(raw: Variant) -> Dictionary:
 				if not entry.get("payload","empty") in FREIGHT:
 					return {}
 				part.payload = entry.get("payload","empty")
+				if "manifest" in entry:
+					if raw.version<4 or part.payload!="empty" or not Cargo.valid(entry.manifest): return {}
+					Cargo.set_plan(part,entry.manifest)
 			if "finish" in entry:
 				if not part.kind in PAINTABLE or not entry.finish in FINISHES:
 					return {}
@@ -308,6 +314,11 @@ static func decode(raw: Variant) -> Dictionary:
 
 
 static func check(design: Dictionary) -> String:
+	var lark := kit(design,"lander")
+	if "manifest" in lark:
+		if lark.payload!="empty": return "Use the freight plan for both bays."
+		var issue := Cargo.capacity_issue(lark.manifest)
+		if issue!="": return issue
 	if not kit(design,"arm").is_empty() and kit(design,"bay").is_empty():
 		return "Fit a cargo bay for the folding arm."
 	if not kit(design,"bay").is_empty() and not kit(design,"lander").is_empty():

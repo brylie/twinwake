@@ -12,7 +12,7 @@ const LOCK := ["capture","locking","docked","releasing"]
 
 
 static func visible(o: Dictionary) -> bool:
-	return o.state in LOCAL or (o.target=="harbor" and o.state in LOCK and not o.open)
+	return o.state in LOCAL or (o.target in R.PORTS and o.state in LOCK and not o.open)
 
 
 static func instruction(o: Dictionary) -> String:
@@ -39,7 +39,7 @@ static func draw_panel(c, o: Dictionary) -> void:
 		lock_panel(c,o,x,y)
 		return
 	var moving: bool = o.state in ["approach","final"]
-	var harbor: bool = o.target=="harbor"
+	var harbor: bool = o.target in R.PORTS
 	var pilot: bool = c.pilot and not Attitude.turning(c.s)
 	var danger: bool = harbor and o.state=="final" and R.setting(o)>R.SOFT_SPEED and R.remaining(o)<4.0
 	var colour := UI.GOLD if danger else UI.SEA

@@ -54,7 +54,11 @@ func _init(design: Dictionary, guided: bool = true, assignment: String = "", out
 	ports = Assembly.geometry(design).ports
 	s = Vehicle.on_pad(stages, design, guided)
 	s.training = Program.initial(assignment)
-	if assignment=="":
+	if "manifest" in s.ops:
+		var manifest: Dictionary = s.ops.manifest
+		var base := Program.Outpost.rehearsal(manifest) if assignment=="" or outpost.is_empty() else outpost
+		s.expedition = Expedition.shipment(assignment,manifest,base)
+	elif assignment=="":
 		s.expedition = Expedition.training_field(s.ops.freight)
 	else:
 		s.expedition = Expedition.begin(assignment,s.ops.freight,outpost if not outpost.is_empty() else Program.Outpost.initial())
@@ -73,7 +77,7 @@ func normal(reason: String = "") -> void:
 
 
 func mark(id: String) -> void:
-	if s.training.id == "" or id not in Program.FLIGHTS[s.training.id].steps:
+	if s.training.id == "" or id not in Program.steps(s):
 		return
 	for event: Dictionary in events:
 		if event.id == id:
@@ -360,7 +364,10 @@ func control(cmd: Dictionary) -> String:
 		if rate!=1 or s.mode!="manual" or not s.plan.is_empty() or s.throttle>0 or s.time<s.cool_until:
 			return "Settle at 1× before field operations."
 		return Expedition.command(s,events,cmd)
-	if cmd.op=="detach" and s.expedition.get("job") in Program.Outpost.SURFACE and not Expedition.scouting(s.expedition) and not s.expedition.synced:
+	if cmd.op=="detach" and "manifest" in s.ops:
+		if not Assembly.Cargo.landing(s.ops.manifest): return "This flight ends in orbit. Return the crew to Ardin."
+		if s.ops.exchanged<Assembly.Cargo.transfers(s.ops.manifest).size(): return "Finish the Waystation transfer first."
+	if cmd.op=="detach" and (s.expedition.get("job") in Program.Outpost.SURFACE or "trip" in s.expedition) and not Expedition.scouting(s.expedition) and not s.expedition.synced:
 		return "Download the site fix from Waystation first."
 	if cmd.op=="ascend" and not s.expedition.is_empty() and s.expedition.phase!="done":
 		return "Finish the field work and park Trail first."
@@ -390,9 +397,12 @@ func control(cmd: Dictionary) -> String:
 			if rate!=1 or s.mode!="manual" or not s.plan.is_empty() or s.stage+1<stages.size() or s.time<s.cool_until:
 				return "Use the upper stage on a clear coast at 1×."
 			if cmd.get("target") not in Rendezvous.TARGETS or not s.ops.link:
-				return "Connect the radio and choose Harbor or Kite."
-			if cmd.target=="harbor" and "port" not in s.ops.kits:
-				return "Harbor requires a docking collar."
+				return "Connect the radio and choose a rendezvous target."
+			if cmd.target in Rendezvous.PORTS and "port" not in s.ops.kits:
+				return "Fit a docking collar before meeting a station."
+			if cmd.target=="waystation":
+				if "manifest" not in s.ops or s.ops.exchanged>=Assembly.Cargo.transfers(s.ops.manifest).size():
+					return "Schedule a transfer at Waystation in the freight desk."
 			if cmd.target=="kite" and "arm" not in s.ops.kits:
 				return "Fit the cargo arm to capture Kite."
 			if cmd.target=="kite" and s.ops.cargo!="empty" and not s.ops.delivered and s.ops.deployed.is_empty():

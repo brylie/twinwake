@@ -8,15 +8,17 @@ const Payload := preload("res://game/model/payload.gd")
 ## In paired lessons, one seat programs maneuvers and runs equipment.
 ## The other actually flies, including arming or cancelling any plan.
 const Outpost := preload("res://game/model/outpost.gd")
+const Cargo := Assembly.Cargo
+const Logistics := Outpost.Logistics
 const Expedition := preload("res://game/model/expedition.gd")
 const SLIDE := preload("res://game/model/rendezvous.gd").SIDE
 const SYSTEMS := ["course","queue","trial","deploy","auto_chutes","plan","deorbit","rendezvous",
-	"meet_harbor","meet_kite","dock","gear","sample_rock","plot_join","beam"]+Expedition.ENGINEER+Payload.ACTIONS+SLIDE
-const FORMAT := 3
+	"meet_harbor","meet_kite","meet_waystation","dock","gear","sample_rock","plot_join","beam"]+Expedition.ENGINEER+Payload.ACTIONS+SLIDE
+const FORMAT := 4
 const TRIAL_LIMIT := 60
 const SUBORBITAL := ["hop", "edge", "arc"]
 const STATION := ["station", "supply", "rescue"]
-const LANDINGS := ["land"]+Outpost.SURFACE
+const LANDINGS := ["land"]+Outpost.SURFACE+Cargo.PROJECTS
 const LUNAR := ["oru","platform"]+LANDINGS
 const FIELD_KIT := ["chute","shield","radio","solar","port","lander"]
 const HAUL := ["lunar_orbit","sync_base","detach","landed","sample_rock","deploy_rover","delivery","park_rover","ascend","rejoin","return_burn","safe"]
@@ -114,7 +116,7 @@ const FLIGHTS := {
 		"crew":"Use the mast or step out with V to collect cores. Compare sites in M and place the beacon.",
 		"parts":FIELD_KIT, "steps":["lunar_orbit","detach","landed","sample_rock","deploy_rover","survey_one","survey_two","claim_site","park_rover","ascend","rejoin","return_burn","safe"]},
 	"platform":{
-		"name":"Waystation", "needs":["land","relay"], "award":"Oru relay network",
+		"name":"Waystation", "needs":["land","relay"], "award":"Oru relay, heavy tanks and freight desk",
 		"goal":"Put an orbital platform above Oru, confirm a signal and bring the launch crew home.",
 		"why":"A small sideways push separates the platform into its own orbit. It can relay instructions to the field crew.",
 		"crew":"Pilot stabilises the orbit. Engineer opens the bay, releases Waystation and checks its radio.",
@@ -149,6 +151,36 @@ const FLIGHTS := {
 		"why":"Reserves cover scarce light or water. Every delivery attempts four research days after splashdown.",
 		"crew":"Choose a load together. Engineer signs for delivery. Pilot parks Trail for the next launch.",
 		"parts":FIELD_KIT, "steps":HAUL},
+	"heavy":{
+		"name":"Heavy lift", "needs":["scout","platform"], "award":"Two return cases on Lark XL",
+		"goal":"Launch two loaded bays from Ardin. Try taking the power plant and the habitat together.",
+		"why":"A second load reduces delta-v with the same fuel. Compare upper stages and thrust at liftoff before trading a launch for a larger stack.",
+		"crew":"Plan the two bays together. Each pallet gets its own rover trip. The second waits at Lark.",
+		"parts":FIELD_KIT,"steps":HAUL},
+	"depot":{
+		"name":"Orbital harbour", "needs":["platform"], "award":"Four orbital storage berths",
+		"goal":"Dock a pressurised habitat and freight rack to Waystation. Leave supplies there or collect them on a later visit.",
+		"why":"A phasing orbit changes the time to the meeting point. A second burn cancels relative velocity before contact.",
+		"crew":"Pilot arms both burns and controls closing speed. Engineer aligns the collars and transfers the load.",
+		"parts":FIELD_KIT,"steps":["lunar_orbit","rendezvous_burn","matched","dock","exchange","depart","return_burn","safe"]},
+	"fuel":{
+		"name":"Fuel reserve", "needs":["grid"], "award":"240 kg reserve established",
+		"goal":"Build up a 240 kg reserve on Oru. Fly one canister at a time or combine two in Lark XL.",
+		"why":"A 156 kg canister delivers 120 kg of fuel. Its shell costs thrust too. Pump stored fuel into Lark before ascent or run the fuel cell.",
+		"crew":"Check tank room on the freight desk. Aim the rover at the beacon to unload each canister.",
+		"parts":FIELD_KIT,"steps":HAUL},
+	"annex":{
+		"name":"Field laboratory", "needs":["crew"], "award":"Research shifts prepare cases",
+		"goal":"Deliver the lab hull and its instruments in either order. Fit the new laboratory to the inhabited base.",
+		"why":"Shipping in sections keeps each landing light. The first piece stays crated until its partner arrives.",
+		"crew":"Bring both pieces to the site. Secure the joints on the habitat and calibrate the lab together.",
+		"parts":FIELD_KIT,"steps":HAUL},
+	"returns":{
+		"name":"Bring science home", "needs":["annex"], "award":"Electrolysis at the outpost",
+		"goal":"Bring home 64 kg of research material over one or more flights. Carry provisions out and samples back.",
+		"why":"Sample cases add mass to ascent, the escape burn and the capsule under its chutes. A lighter return leaves a larger margin.",
+		"crew":"Prepare cases during research shifts. Load Trail at the base, return to Lark and dock to transfer the cases.",
+		"parts":FIELD_KIT,"steps":HAUL},
 }
 # Each item pairs an observable success condition with the physical reason.
 const STEPS := {
@@ -208,6 +240,8 @@ const STEPS := {
 	"ascend":["Lift off to rendezvous","Time launch to meet the orbiting ship. Climb and rebuild sideways speed."],
 	"rejoin":["Dock with the orbiter","Match velocity before docking. Transfer the sample and leave the lander behind."],
 	"platform":["Deploy Waystation","Open the bay in Oru orbit. Release the platform clear of the return ship."],
+	"exchange":["Transfer the pallets","Lock the collars at Waystation. The engineer runs the transfer rail once per pallet. Check the ship mass before undocking."],
+	"load_cases":["Load the return cases","Bring Trail to a stop by the site beacon. Press F to put the sealed cases on the rack. Reboard before driving back."],
 	"sync_base":["Sync with Waystation","The relay holds the landing beacon coordinates. Download them before separating."],
 	"deploy_rover":["Board Trail","Open the equipment pallet after taking a sample. Both suits ride on the same chassis."],
 	"survey_one":["Measure one site","Aim the mast within 8 m or walk to the marked outcrop and hold F for a core."],
@@ -250,8 +284,9 @@ static func allowed(kind: String, records: Dictionary) -> bool:
 
 
 static func limits(records: Dictionary) -> Vector2:
-	if "orbit" in records:
+	if "platform" in records:
 		return Vector2(Assembly.MAX_LENGTH,Assembly.MAX_DIAMETER)
+	if "orbit" in records: return Vector2(5.0,2.6)
 	if "arc" in records:
 		return Vector2(4,2)
 	if "edge" in records:
@@ -259,7 +294,7 @@ static func limits(records: Dictionary) -> Vector2:
 	return Vector2(2 if "hop" in records else 1,1.2)
 
 
-static func blueprint(id: String, first_id: int) -> Dictionary:
+static func blueprint(id: String, first_id: int, base: Dictionary={}) -> Dictionary:
 	if id == "":
 		return Assembly.starter(true,first_id)
 	var d := Assembly.empty(first_id)
@@ -289,11 +324,39 @@ static func blueprint(id: String, first_id: int) -> Dictionary:
 		Assembly.kit(d,"lander").payload = Outpost.FREIGHT[id]
 	if id=="platform":
 		Assembly.kit(d,"bay").payload = "platform"
+	if id in Cargo.PROJECTS or (id in Cargo.BASE and not base.is_empty() and id in base.freight.rack):
+		var manifest := Logistics.proposal(Outpost.initial() if base.is_empty() else base,id)
+		Cargo.set_plan(Assembly.kit(d,"lander"),manifest)
+		if Cargo.wide(manifest): fit_heavy(d)
 	return d
 
 
-static func preflight(id: String, design: Dictionary, records: Dictionary) -> String:
+static func freighter(first: int, p: Dictionary, stack: String) -> Dictionary:
+	var d := blueprint("grid",first)
+	Cargo.set_plan(Assembly.kit(d,"lander"),p)
+	if stack=="heavy": fit_heavy(d)
+	return d
+
+
+static func fit_heavy(d: Dictionary) -> void:
+	# All parts stay editable. Extra upper fuel is carried through both
+	# lower stages, so resize their tanks and the two side boosters too.
+	d.parts[2].length = 3.2
+	d.parts[2].diameter = 2.4
+	d.parts[5].length = 4.1
+	d.parts[5].diameter = 2.8
+	var pair := Assembly.kit(d,"radial")
+	pair.length = 3.6
+	pair.diameter = 1.5
+
+
+static func preflight(id: String, design: Dictionary, records: Dictionary, base: Dictionary={}) -> String:
+	var manifest: Dictionary = Assembly.kit(design,"lander").get("manifest",{})
 	if id == "":
+		if not manifest.is_empty():
+			for kind: String in FIELD_KIT:
+				if Assembly.kit(design,kind).is_empty(): return "Fit "+Assembly.NAMES[kind]+" for this freight rehearsal."
+			return Logistics.issue(Outpost.rehearsal(manifest),manifest)
 		return ""
 	if not available(id,records):
 		return "Complete the earlier missions first."
@@ -308,6 +371,13 @@ static func preflight(id: String, design: Dictionary, records: Dictionary) -> St
 			return "Fit " + Assembly.NAMES[kind] + (" in Modules." if kind in Assembly.MODULES else " in Equipment.")
 	var cargo: String = Assembly.kit(design,"bay").get("payload","empty")
 	var freight: String = Assembly.kit(design,"lander").get("payload","empty")
+	if not manifest.is_empty():
+		if id not in Cargo.DISPATCH: return "Use a freight project for this manifest."
+		if not base.is_empty(): return Logistics.issue(base,manifest)
+		return Cargo.capacity_issue(manifest)
+	if id in Cargo.PROJECTS: return "Set a freight plan for Lark."
+	if id in Cargo.BASE and not base.is_empty() and id in base.freight.rack:
+		return "Use J to pick up the "+Cargo.NAMES[id].to_lower()+" already at Waystation."
 	if id=="sustain" and freight not in Outpost.SUPPLIES:
 		return "Load mixed supplies, water, rations or batteries in Lark."
 	if id in Outpost.SURFACE and id!="sustain" and freight!=Outpost.FREIGHT[id]:
@@ -330,10 +400,37 @@ static func initial(id: String = "") -> Dictionary:
 	return {"id":id, "peak":0.0, "range":0.0, "turn":false, "insert":false,"trial":0}
 
 
-# Keep one scored delivery per flight, including replays at an installed
-# module. Teach the physical step the current kit actually needs.
+static func receipt(o: Dictionary, earned: Array, p: Dictionary) -> String:
+	var names := PackedStringArray()
+	for id: String in earned: names.append(number(id)+" "+FLIGHTS[id].name)
+	if not names.is_empty(): return "Earned   "+"  ·  ".join(names)
+	var d: Dictionary = o.freight
+	var loads := Cargo.ground(p)
+	if d.parts.size()==1 and ("shell" in loads or "bench" in loads):
+		return "One lab part stored. Bring the "+("instrument bench" if "shell" in d.parts else "lab hull")+" next."
+	if "fuel" in loads: return "Tank now holds %.0f kg of propellant." % d.fuel
+	if p.back>0: return "%.0f kg returned this flight   ·   %.0f kg of science home" % [p.back*Cargo.CASE_KG,d.returned*Cargo.CASE_KG]
+	return "  ·  ".join(d.last).left(90)
+
+
+static func feedback(events: Array) -> String:
+	for event: Dictionary in events:
+		if event.id=="receipt": return event.title
+	return "Check surface stores and orbital cargo at the freight desk."
+
+
+# Teach the physical step the current kit actually needs.
 static func cue(key: String, e: Dictionary) -> Array:
-	if key!="delivery" or e.get("job") not in Expedition.Plan.KINDS: return STEPS[key]
+	if "trip" in e:
+		if key=="depart": return ["Undock from Waystation","Wait until both craft clear the transfer rail before using the main engine."]
+		if key=="delivery" and Expedition.more(e): return ["Collect bay B","Return to Lark and press F to put the second pallet on Trail."]
+		if key=="rejoin" and e.trip.back>0:
+			return ["Transfer the cases","Dock with the orbiter. The extra %.0f kg will leave less Δv for the escape burn." % (e.trip.back*Cargo.CASE_KG)]
+		if key=="delivery" and e.phase=="haul":
+			return ["Deliver "+Cargo.NAMES[e.cargo],"Stop within 3.65 m of the beacon. Aim at it and press F to unload Trail."]
+		if key=="delivery" and e.project=="annex" and e.phase=="build" and e.build.stage=="anchor":
+			return ["Mount the lab   %d / 2" % e.build.anchors.size(),"Leave Trail with V. Use F at the two habitat sockets. Release in the teal band."]
+	if key!="delivery" or e.get("project","")=="": return STEPS[key]
 	if e.phase=="build":
 		match e.build.stage:
 			"plan": return ["Place a foundation","B moves the footprint. Step out with V. Level the pad at A or B with F."]
@@ -343,7 +440,7 @@ static func cue(key: String, e: Dictionary) -> Array:
 	if e.phase=="commission":
 		return [Expedition.Commission.BRIEFS[e.project][0],"Release both controls in their bands. A steady reading verifies the system."]
 	if e.phase in ["return","done"]:
-		return ["Commission "+Expedition.Plan.NAMES[e.job],"The field test passed. Recover on Ardin to keep the building."]
+		return ["Commission "+Expedition.Plan.NAMES[e.project],"The field test passed. Recover on Ardin to keep the building."]
 	return STEPS[key]
 
 
@@ -360,12 +457,26 @@ static func marks(events: Array, s: Dictionary) -> Dictionary:
 	return done
 
 
+static func steps(s: Dictionary) -> Array:
+	if "manifest" not in s.ops: return FLIGHTS[s.training.id].steps
+	var p: Dictionary = s.ops.manifest
+	var result := ["lunar_orbit"]
+	if not Cargo.transfers(p).is_empty(): result.append_array(["rendezvous_burn","matched","dock","exchange","depart"])
+	if Cargo.landing(p):
+		result.append_array(["sync_base","detach","landed","deploy_rover"])
+		if not Cargo.ground(p).is_empty(): result.append("delivery")
+		if p.back>0: result.append("load_cases")
+		result.append_array(["park_rover","rejoin"])
+	result.append_array(["return_burn","safe"])
+	return result
+
+
 static func remaining(s: Dictionary, events: Array) -> Array:
 	var id: String = s.training.id
 	if id == "":
 		return []
 	var done := marks(events,s)
-	return FLIGHTS[id].steps.filter(func(step: String) -> bool: return step not in done)
+	return steps(s).filter(func(step: String) -> bool: return step not in done)
 
 
 static func passed(s: Dictionary, events: Array) -> bool:

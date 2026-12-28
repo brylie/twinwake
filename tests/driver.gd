@@ -60,7 +60,7 @@ static func scan(host: Session, index: int, commission: bool=true) -> bool:
 	host.advance(Expedition.WORK_TIME+0.2)
 	if e.phase=="build" and not Hiker.assemble(host,who): return false
 	if e.phase=="commission": return configure(host) if commission else true
-	return index in e.samples or e.phase=="return"
+	return index in e.samples or e.phase in ["return","collect"]
 
 
 static func adjust(e: Dictionary, i: int) -> Dictionary:
@@ -77,5 +77,5 @@ static func configure(host: Session) -> bool:
 			var who := 3-host.pilot if i==1 and host.crew.size()==2 else host.pilot
 			if host.command(who,adjust(e,i))!="": return false
 		host.advance(0.1)
-		if e.phase in ["return","build"]: return true
+		if e.phase in ["return","build","collect"]: return true
 	return false

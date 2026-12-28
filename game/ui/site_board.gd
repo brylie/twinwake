@@ -54,7 +54,7 @@ func open(v, field: bool) -> void:
 	reload_plan(v)
 	showing = true
 	kind = state.get("project","")
-	if kind=="" or kind in locked:
+	if kind not in Plan.KINDS or kind in locked:
 		kind = "habitat"
 		for k: String in Plan.KINDS:
 			if k not in locked:

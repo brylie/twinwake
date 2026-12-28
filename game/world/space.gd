@@ -396,8 +396,9 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 		if setting:
 			var site := Operations.Expedition.Ground.site_at(e.site)
 			var center := Operations.Expedition.Plan.offset(e.layout,e.project)
-			plant_target = terrain.to_global(terrain.ground.point(site+center,1.61))
-			plant_angle = e.layout[e.project][2]+{"grid":0.74,"habitat":-0.305,"garden":0.186}[e.project]
+			var mount: String = "habitat" if e.project=="annex" else e.project
+			plant_target = terrain.to_global(terrain.ground.point(site+center,4.59 if e.project=="annex" else 1.61))
+			plant_angle = e.layout[mount][2]+{"grid":0.74,"habitat":-0.305,"garden":0.186}[mount]
 		plant_view = move_toward(plant_view,1.0 if setting else 0.0,dt*1.25)
 		if plant_view>0:
 			var t := smoothstep(0.0,1.0,plant_view)
@@ -448,7 +449,7 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		return
 	if view_mode=="work" and not can_watch_work(state): center_camera()
 	if view_mode=="port":
-		if s.ops.target=="harbor" and s.ops.state in ["hold","ready","approach","final"]:
+		if s.ops.target in Operations.Rendezvous.PORTS and s.ops.state in ["hold","ready","approach","final"]:
 			# Recess the lens inside the docking tunnel. Clip the near nose
 			# rim, keep Harbor at its actual position including both errors.
 			var depth := 0.69
@@ -543,7 +544,7 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 	elif s.mode == "ascent":
 		span *= 1.04
 	elif s.ops.state!="" and not operations.gap.is_zero_approx():
-		var harbor: bool = s.ops.target=="harbor"
+		var harbor: bool = s.ops.target in Operations.Rendezvous.PORTS
 		var reach := operations.gap
 		var wide := maxf(1.0,1.58/size.aspect())
 		var bay_mix := 1.0-smoothstep(2.1,10.5,s.ops.gap) if not harbor else 0.0
@@ -557,6 +558,10 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 			var span_dock := 3.18+1.34*(reach-tip).length()
 			span = lerpf(span_wide,span_dock,near)*wide
 			home_frame = Basis(Vector3.UP,lerpf(-0.47,-0.18,near))*Basis(Vector3.RIGHT,-0.22)
+			if s.ops.target=="waystation" and s.ops.state in ["docked","releasing"]:
+				target = reach*0.58+Vector3.FORWARD*0.73
+				span = 16.8*wide
+				home_frame = Basis(Vector3.UP,2.77)*Basis(Vector3.RIGHT,-0.48)
 			if s.ops.door_at>=0.0:
 				var opening := smoothstep(0.0,Rig.Modules.Payload.DOOR_TIME,s.time-s.ops.door_at)
 				bay_mix = opening if s.ops.open else 1.0-opening

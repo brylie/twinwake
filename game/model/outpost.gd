@@ -8,8 +8,10 @@ const Assembly := preload("res://game/model/assembly.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Fieldwork := preload("res://game/model/fieldwork.gd")
 const Plan := Fieldwork.Plan
+const Logistics := preload("res://game/model/logistics.gd")
+const Cargo := Assembly.Cargo
 const SURFACE := ["scout","grid","habitat","crew","garden","sustain"]
-const JOBS := SURFACE+["platform"]
+const JOBS := SURFACE+["platform"]+Cargo.PROJECTS
 const FREIGHT := {"scout":"scout","grid":"grid","habitat":"habitat","crew":"mixed","garden":"garden","sustain":"mixed"}
 const DAYS := 4
 const RESOURCES := ["food","water","air","power"]
@@ -35,7 +37,7 @@ const CROPS := {
 static func initial() -> Dictionary:
 	return {"revision":0,"site":-1,"samples":[],"platform":{},"grid":false,"habitat":false,"crew":false,
 		"garden":false,"crop":"idle","days":0,"runs":0,"metres":0.0,"harvest":0.0,
-		"layout":Plan.default_layout(),"cores":[],"sensors":[],
+		"layout":Plan.default_layout(),"cores":[],"sensors":[],"freight":Logistics.initial(),
 		"stock":{"food":0.0,"water":0.0,"air":0.0,"power":0.0},"last":""}
 
 
@@ -47,6 +49,16 @@ static func platform_valid(p: Variant) -> bool:
 	return Orbit.distance(p)>Orbit.LUNAR_R and Orbit.stable(p)
 
 
+static func at_launch(o: Dictionary) -> Dictionary:
+	if o.platform.is_empty(): return {}
+	var p: Dictionary = o.platform
+	# Time within each flight starts over at ignition. Propagate the
+	# deployment epoch through prior flights and field shifts only once.
+	var epoch := Orbit.after(p,maxf(0.0,o.freight.elapsed-p.time))
+	epoch.time = 0.0
+	return epoch
+
+
 static func valid_samples(samples: Variant) -> bool:
 	if not samples is Array or samples.size()>Ground.SITES.size(): return false
 	for i: Variant in samples:
@@ -55,6 +67,7 @@ static func valid_samples(samples: Variant) -> bool:
 
 
 static func normalize(o: Dictionary) -> void:
+	Logistics.normalize(o.freight)
 	for k: String in ["days","site","runs","revision"]: o[k] = int(o[k])
 	for k: String in ["cores","sensors","samples"]:
 		for i in range(o[k].size()): o[k][i] = int(o[k][i])
@@ -84,7 +97,7 @@ static func valid(o: Variant, records: Dictionary) -> bool:
 	for k: String in RESOURCES:
 		if not Assembly.number(o.stock.get(k),0.0,CAPACITY[k]): return false
 		if not o.grid and o.stock[k]!=0: return false
-	return true
+	return Logistics.valid(o,records)
 
 
 static func forecast(o: Dictionary, crop: String="") -> Dictionary:
@@ -151,13 +164,19 @@ static func shift(o: Dictionary, crop: String) -> String:
 	o.crop = crop
 	o.harvest += report.harvest
 	o.last = "Day %d   ·   %s   ·   %.1f kg harvested" % [o.days,CROPS[crop].name,report.harvest]
+	o.freight.elapsed += DAYS*86400.0
+	if o.freight.parts.size()==2:
+		o.freight.cases = mini(o.freight.cases+1,Cargo.CASES)
+		o.last += "   ·   %d cases ready" % o.freight.cases
 	o.revision += 1
 	return ""
 
 
-static func receive(o: Dictionary, pack: Dictionary) -> void:
+static func receive(o: Dictionary, pack: Dictionary, excess: Dictionary={}) -> void:
 	for k: String in RESOURCES:
-		o.stock[k] = minf(CAPACITY[k],o.stock[k]+pack.get(k,0.0))
+		var available: float = o.stock[k]+pack.get(k,0.0)
+		if available>CAPACITY[k]+0.00001: excess[k] = excess.get(k,0.0)+available-CAPACITY[k]
+		o.stock[k] = minf(CAPACITY[k],available)
 
 
 static func complete(o: Dictionary, s: Dictionary) -> bool:
@@ -165,10 +184,15 @@ static func complete(o: Dictionary, s: Dictionary) -> bool:
 	# an already delivered pallet, even on a separate restore of that save.
 	var e: Dictionary = s.expedition
 	if e.is_empty() or e.base!=o.revision or e.job not in JOBS: return false
+	if "trip" in e: return recover(o,s)
 	if e.job!="platform" and e.phase!="done": return false
 	if e.job=="platform":
 		if not s.ops.signal or s.ops.cargo!="platform" or not platform_valid(s.ops.deployed): return false
-		if o.platform.is_empty(): o.platform = s.ops.deployed.duplicate(true)
+		# Older programs could place a relay outside Lark's descent
+		# corridor. A fresh flight of 16 can put that relay back in reach.
+		if o.platform.is_empty() or (not Logistics.serviceable(o.platform) and Logistics.serviceable(s.ops.deployed)):
+			o.platform = s.ops.deployed.duplicate(true)
+			o.freight.elapsed = 0.0
 	else:
 		o.metres += e.rover.odometer
 		o.layout = e.layout.duplicate(true)
@@ -199,5 +223,171 @@ static func complete(o: Dictionary, s: Dictionary) -> bool:
 				o.runs += 1
 				var issue := shift(o,o.crop)
 				if issue!="": o.last = "Supplies received. Shift paused. "+issue
+	if not o.platform.is_empty(): o.freight.elapsed += s.get("time",0.0)
 	o.revision += 1
 	return true
+
+
+static func milestones(o: Dictionary) -> Array:
+	var result := []
+	for key: String in Cargo.BASE:
+		if o[key]: result.append(key)
+	if o.runs>0: result.append("sustain")
+	for key: String in Cargo.PROJECTS:
+		if Logistics.qualified(o.freight,key): result.append(key)
+	return result
+
+
+static func recover(o: Dictionary, s: Dictionary) -> bool:
+	# Evaluate the itinerary against the launch revision again. Only the
+	# host can commit this copy and only after the actual return.
+	var e: Dictionary = s.expedition
+	var p: Dictionary = s.ops.manifest
+	if Logistics.issue(o,p)!="" or not Logistics.valid_trip(e,s): return false
+	var t: Dictionary = e.trip
+	var data: Dictionary = o.freight
+	var landing := Cargo.landing(p)
+	if (e.phase!="done" if landing else e.phase!="packed") or s.ops.exchanged!=Cargo.transfers(p).size(): return false
+	if s.ops.cases!=p.back: return false
+	if t.taken>t.fuel: return false
+	for k: String in Cargo.ground(p):
+		if k in Cargo.BASE and k not in e.modules: return false
+	if t.parts.size()==2 and "annex" not in e.modules: return false
+	if landing:
+		o.metres += e.rover.odometer
+		o.layout = e.layout.duplicate(true)
+		o.cores = e.cores.duplicate()
+		o.sensors = e.sensors.duplicate()
+	settle(o,p,t.taken,s.time)
+	# Compare the proposed receipt with hardware actually moved in flight.
+	# Session discards this whole candidate on any disagreement.
+	return data.rack==t.rack and data.depot==t.depot and data.parts==t.parts and is_equal_approx(data.fuel+t.taken,t.fuel)
+
+
+static func preview(o: Dictionary, p: Dictionary) -> Dictionary:
+	# The real pump also stops when Lark is full. Show the largest draw
+	# possible, so the estimate never promises excess surface fuel.
+	if Logistics.issue(o,p)!="": return {}
+	var next := o.duplicate(true)
+	var available: float = o.freight.fuel+Cargo.ground(p).count("fuel")*Cargo.CAN_KG
+	var draw := minf(available,Cargo.CAN_KG) if p.top_up else 0.0
+	var report := settle(next,p,draw,0.0)
+	var previous := milestones(o)
+	report.awards = milestones(next).filter(func(id: String) -> bool: return id not in previous)
+	report.after = next
+	report.before = o
+	return report
+
+
+# One receipt calculation drives both the planning desk and recovery.
+# Call only on a private candidate after validating the itinerary.
+static func settle(o: Dictionary, p: Dictionary, taken: float, elapsed: float) -> Dictionary:
+	var data: Dictionary = o.freight
+	var excess := {}
+	var log := []
+	for line: Dictionary in Cargo.transfers(p):
+		if line.kind=="loft":
+			data.depot = true
+			log.append("Orbital habitat fitted")
+		elif line.route=="store":
+			data.rack.append(line.kind)
+			log.append(Cargo.NAMES[line.kind]+" stored in orbit")
+		else:
+			data.rack.erase(line.kind)
+	var supplied := false
+	for k: String in Cargo.ground(p):
+		match k:
+			"grid":
+				receive(o,{"power":62.0,"water":26.0},excess)
+				o.grid = true
+			"habitat":
+				receive(o,{"food":10.0,"water":20.0,"air":12.0},excess)
+				o.habitat = true
+			"garden":
+				o.garden = true
+				o.crop = "greens"
+			"fuel":
+				data.fuel += Cargo.CAN_KG
+				if data.fuel>=Cargo.GOAL: data.reserve = true
+			"shell","bench":
+				data.parts.append(k)
+				if data.parts.size()==2:
+					data.cases += 1
+			_:
+				receive(o,SUPPLIES[k],excess)
+				supplied = true
+		log.append(Cargo.NAMES[k]+" at site")
+	data.fuel -= taken
+	if taken>0: log.append("%.0f kg pumped to Lark" % taken)
+	if p.back>0:
+		data.cases -= int(p.back)
+		data.returned += int(p.back)
+		log.append("%.0f kg science returned" % (p.back*Cargo.CASE_KG))
+	# Count a stored pallet at liftoff only. Its later retrieval moves
+	# the same material from orbit without a second launch from Ardin.
+	var lifted := Cargo.loaded(p)
+	data.pallets += lifted.size()-lifted.count("empty")
+	data.flights += 1
+	data.elapsed += elapsed
+	if "empty" not in lifted and Cargo.wide(p): data.heavy = true
+	data.last = log
+	o.revision += 1
+	o.last = "Freight %02d   ·   %s" % [data.flights,"   ·   ".join(log)]
+	var issue := ""
+	if supplied:
+		o.runs += 1
+		issue = shift(o,o.crop)
+		if issue!="": o.last = "Supplies received. Shift paused. "+issue
+	return {"excess":excess,"pumped":taken,"paused":issue}
+
+
+# Game-scale conversion recipes. A round trip through both loses
+# resources. Splitting water becomes available after sample analysis.
+static func convert(o: Dictionary, recipe: String) -> String:
+	var data: Dictionary = o.freight
+	if not o.grid: return "Install the power and ice plant first."
+	match recipe:
+		"cell":
+			if data.fuel<10: return "Bring at least 10 kg of propellant."
+			if o.stock.power>CAPACITY.power-9: return "Leave 9 kWh of battery space."
+			data.fuel -= 10.0
+			receive(o,{"power":9.0,"water":8.0})
+			o.last = "Fuel cell   ·   10 kg used   ·   +9 kWh and up to 8 L of water"
+		"split":
+			if data.returned<2: return "Return two sample cases to qualify the electrolyser."
+			if o.stock.water<10 or o.stock.power<18: return "Reserve 10 L and 18 kWh to split water."
+			if data.fuel>Cargo.CAPACITY-9: return "Leave 9 kg of space in the propellant tank."
+			o.stock.water -= 10.0
+			o.stock.power -= 18.0
+			data.fuel += 9.0
+			if data.fuel>=Cargo.GOAL: data.reserve = true
+			o.last = "Electrolysis   ·   10 L and 18 kWh used   ·   +9 kg of propellant"
+		_: return "Choose a plant operation."
+	o.revision += 1
+	return ""
+
+
+static func rehearsal(p: Dictionary) -> Dictionary:
+	# A separate Free flight with a beacon, a relay and only the
+	# infrastructure needed to try the selected loads. No career credit.
+	var o := initial()
+	o.site = 0
+	o.samples = [0,2]
+	var r := Orbit.LUNAR_R+15000.0
+	o.platform = {"time":0.0,"body":Orbit.MOON,"x":r,"y":0.0,"z":0.0,"vx":0.0,"vy":sqrt(Orbit.LUNAR_MU/r),"vz":0.0}
+	var kinds := []
+	for line: Dictionary in p.slots:
+		kinds.append(line.kind)
+		if line.route=="fetch": o.freight.rack.append(line.kind)
+	o.freight.depot = "loft" not in kinds
+	o.grid = "grid" not in kinds
+	o.habitat = o.grid and "habitat" not in kinds
+	o.crew = o.habitat
+	if o.grid: receive(o,{"power":62.0,"water":26.0})
+	if o.crew: receive(o,SUPPLIES.mixed)
+	o.freight.heavy = true
+	if p.top_up and "fuel" not in kinds: o.freight.fuel = Cargo.CAN_KG
+	if p.back>0:
+		o.freight.parts = ["shell","bench"]
+		o.freight.cases = int(p.back)
+	return o

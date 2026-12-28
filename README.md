@@ -1,4 +1,4 @@
-# Twinwake 0.5.0
+# Twinwake 0.6.0
 
 A 3D space program for one or two people. Design a rocket, map Ardin,
 service a satellite, dock at Harbor and fly to Oru. Choose a research
@@ -19,7 +19,7 @@ From a terminal, `./scripts/godot` finds `godot4`,
 1. Choose **Host a program** or **Free flight**. You can fly alone.
 2. On the second computer choose **Join** with the host's LAN address.
    Use the Wi-Fi or Ethernet IPv4 address if the hangar suggests a VPN.
-   Both computers need the same build. This version uses protocol 5.
+   Both computers need the same build. This version uses protocol 6.
 3. Keep the host running. Rejoin it after a disconnect for a fresh
    snapshot at 1×. The host keeps the design, program, chart and saves.
 
@@ -47,6 +47,7 @@ Each player can look around independently. The host chooses the flight.
 | Build on Oru · B | Plan and build a working base in a separate lab save. |
 | Tracking | Follow Waystation's saved orbit or inspect the surface site. Drag and scroll to look around. |
 | Research | Compare crops, check days of supplies left and prepare a delivery. |
+| Lunar freight · J | Plan one or two loads, choose the rocket, check the orbital rack and review the return. |
 
 In **Crew Fit**, compare the two-seat capsule, the four-seat rescue cabin,
 Lark, Trail and the expanded habitat. Each uses the same metre and the
@@ -124,8 +125,42 @@ the base. One player can also complete every step alone.
    **Start over** asks for confirmation before replacing the lab.
 
 The lab is separate from the flight program. In the program, choose
-your site on flight 15, plan from Research or Tracking, then bring each
-kit on its own flight. Take the crew home safely to keep the new work.
+your site on flight 15 and deploy Waystation on 16. Plan from Research
+or Tracking, then take one or two kits per flight. Bring the crew home
+safely to keep the new work.
+
+## Plan a lunar shipment
+
+**Try it now.** Host a game and press **J** on campus or in assembly.
+Open **Stores and projects → Rehearse a shipment in Free flight**.
+The temporary site lets you fly the whole route without using your
+program's supplies or changing its awards.
+
+1. Open **Flight review** with the array and habitat selected. Compare
+   the same 487 kg load on Standard and Heavy. Switch between them and
+   watch launch mass, thrust to weight and available Δv change.
+2. Choose **Prepare in assembly**. Adjust the rocket, save the design
+   if you like, and go to the pad. You still ignite the engines, fly the
+   stages and arm the transfer and capture burns.
+3. At Oru, power the radio, sync the site and separate Lark. Land,
+   collect a rock and board Trail. Install the power plant, return to
+   Lark and press **F** to load the habitat. Make a second rover trip.
+   Bring the crew home in the orbiter.
+4. For a different rehearsal, choose an **Orbital habitat** in A and
+   **Propellant** in B. Set both routes to **Ardin → orbit**. Dock at
+   Waystation, move each load and return directly from orbit.
+
+**In the program**, choose **P → 22–26 Lunar freight**. The first
+branch opens after 16. Your program keeps multiple projects in progress
+while the crew flies one ship at a time. Store cargo at Waystation,
+bring provisions and fuel to the surface or collect research cases.
+**Plan resupply** suggests a pallet based on current research needs.
+Use **Current** to mount a new load on your own rocket. To reuse it
+after a restart, **Load design**, press **J**, choose an unlocked
+project under **Stores and projects**, then select **Current**.
+
+See [the freight flight guide](mission-series.md#2226--lunar-freight)
+for orbital transfers, fuel, sample returns and example routes.
 
 ## First splash
 
@@ -141,7 +176,7 @@ kit on its own flight. Take the crew home safely to keep the new work.
 4. Splash down at 12 m/s or less and open **Debrief → Missions**. The
    host unlocks the next flight after a safe return with all steps complete.
 
-The [flight guide](mission-series.md) covers the 21 missions, their
+The [flight guide](mission-series.md) covers all 26 milestones, their
 prerequisites, the crew jobs and the physics to try along the way.
 **Esc → Pass the pilot seat** exchanges flight jobs. During a repair the
 two workstations stay assigned to the astronauts who started it.
@@ -236,7 +271,7 @@ persist separately across flights. Each new save replaces its own slot.
 
 Godot stores these under `user://`. On macOS look in
 `~/Library/Application Support/Godot/app_userdata/Twinwake/`.
-Designs use format 3, flights use format 5 and the program uses format 3.
+Designs use format 4, flights use format 6 and the program uses format 4.
 The separate `building-lab.json` holds the construction lab. Reopening
 it puts both seats back aboard Trail and repeats an unfinished test.
 Earlier records and coasting saves load without overwriting the originals.
@@ -256,12 +291,16 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   `./scripts/test-visuals --minimize keyboard` to play both EVA repairs
   using the keyboard controls. For the new facilities, run
   `./scripts/test-visuals --minimize fit campus_views field_views boots outpost_views`.
+  Use `./scripts/test-visuals --minimize freight_views waystation_views` for
+  planning, docking, shipment and return checks.
 - `./scripts/film repair` records the crank close-up. Use `duet` for two
   live seats side by side, `preview` for the flight to Oru and home or
   `field` for a chaptered tour of the campus, crew measurements,
   rover routes and outpost campaign. Use `./scripts/film boots` for a
   closer look at geology and construction, or `./scripts/film groundcrew`
   to see both players' views side by side over a loopback connection.
+  `./scripts/film freight` follows a three-flight campaign through orbital
+  storage, laboratory assembly, a later pickup and a 64 kg return.
   Scripted inputs drive the game. Each run creates a fresh
   folder under `build/` with an MP4, stills, game sound and logs. Allow
   3 GB for temporary frames and use FFmpeg with AAC and either VideoToolbox
@@ -272,13 +311,14 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   downloads and verifies Godot 4.8 templates. Set `TWINWAKE_TEMPLATES`
   to an existing absolute TPZ path to reuse it.
 - `./scripts/test-macos` verifies the extracted archive, tests it as a
-  hangar host and checks the guest takes the wheel twice during an Oru
+  hangar host, loads two bays from the guest and checks the exported
+  guest takes the wheel twice during an Oru
   build. Port 42821 must be free.
 - **Desktop builds** runs the headless game checks and a two-client flight
   on Linux for pull requests. To share a build with your crew, use
   **Actions → Desktop builds → Run workflow**, choose the branch and
   download its desktop artifact when the build finishes. A matching
-  version tag such as `v0.5.0` publishes the ZIPs on GitHub Releases in
+  version tag such as `v0.6.0` publishes the ZIPs on GitHub Releases in
   a repository with release permissions. There is no in-game updater.
 
 The Mac build is signed ad hoc and lacks notarization. On the Apple

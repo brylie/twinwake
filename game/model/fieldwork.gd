@@ -234,11 +234,13 @@ static func valid_science(data: Dictionary) -> bool:
 static func valid(e: Dictionary) -> bool:
 	if not valid_science(e) or Plan.issue(e.get("layout"))!="": return false
 	if not Assembly.whole(e.get("plan_revision"),0,2147483647): return false
-	if not e.get("build") is Dictionary or not e.get("project") in Plan.KINDS+[""]: return false
+	if not e.get("build") is Dictionary or not e.get("project") in Plan.KINDS+["","annex"]: return false
+	if e.project=="annex" and ("trip" not in e or "habitat" not in e.modules): return false
 	if not Walk.valid(e): return false
 	var b: Dictionary = e.build
 	if e.phase!="build": return b.is_empty()
-	if e.site<0 or e.project not in Plan.KINDS or e.project in e.modules: return false
+	if e.site<0 or e.project not in Plan.KINDS+["annex"] or e.project in e.modules: return false
+	if e.project=="annex" and b.get("stage")=="plan": return false
 	if not indices(b.get("anchors"),1) or not indices(b.get("seams"),1): return false
 	match b.get("stage"):
 		"plan","anchor": return b.anchors.is_empty() and b.seams.is_empty() if b.stage=="plan" else b.anchors.size()<2 and b.seams.is_empty()

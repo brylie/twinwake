@@ -29,6 +29,11 @@ const QUESTIONS := {
 	"habitat":["Why start the grid before inflating a habitat?","Reduce gravity","Power the air loop",1,"Pumps and air scrubbers need continuous power, including when the solar panels are dark."],
 	"crew":["The researchers stay behind. With the same fuel, what happens to Lark’s return delta-v?","It increases","It decreases",0,"The engine accelerates less dry mass. The same propellant can make a larger change in velocity."],
 	"garden":["Which crop uses more water and electric light for a larger harvest?","Leaf greens","Dwarf beans",1,"A four-day bean crop produces about 5.4 kg. Check how much water and battery charge would remain."],
+	"heavy":["You add a pallet without changing fuel or engines. Which figure falls?","Dry mass","Available Δv",1,"You accelerate more mass with the same propellant. Bigger tanks can help, but the lower stages have to lift that fuel too."],
+	"depot":["What must match before the final approach to Waystation?","Speed and direction","Radio power",0,"An intercept gets you to the same point. Matching velocity keeps the station within reach of your small jets."],
+	"fuel":["How much usable fuel reaches the base in two 156 kg canisters?","312 kg","240 kg",1,"Each canister has 36 kg of tank and plumbing. The lander still has to brake the full 312 kg."],
+	"annex":["Why divide the lab into two shipments?","Lower peak mass","Higher gravity",0,"Each leg can use a smaller carrier. The first piece stays at the outpost while the crew flies for the second."],
+	"returns":["What does a 32 kg sample case change on the return?","Ascent mass","Oru’s gravity",0,"The engine must accelerate the extra mass. You also bring it through the escape burn and under the parachutes."],
 	"sustain":["How can a crew avoid running out before harvest?","Eat future crops","Keep a food reserve",1,"The outpost stores enough rations for the full shift. New food enters stores at harvest."],
 }
 var focus := ""
@@ -41,6 +46,7 @@ func task_list(c: UI, state: Dictionary) -> void:
 	var s: Dictionary = state.vessel
 	var id: String = state.assignment
 	var spec: Dictionary = Program.FLIGHTS[id]
+	var steps := Program.steps(s)
 	var done := Program.marks(state.events,s)
 	var missing := Program.remaining(s,state.events)
 	var end: bool = s.impacted or s.recovery.phase=="splash"
@@ -53,10 +59,10 @@ func task_list(c: UI, state: Dictionary) -> void:
 		return
 	var current: String = "" if missing.is_empty() else missing.front()
 	c.label(x,y+78,"FLIGHT CHECKLIST" if not end else "FLIGHT RESULTS",13,UI.SKY,true)
-	c.label(x,y+78,"%d / %d" % [spec.steps.size()-missing.size(),spec.steps.size()],14,UI.SEA,true,358,HORIZONTAL_ALIGNMENT_RIGHT)
-	var pitch := minf(30.0,268.0/spec.steps.size())
-	for i in range(spec.steps.size()):
-		var stage: String = spec.steps[i]
+	c.label(x,y+78,"%d / %d" % [steps.size()-missing.size(),steps.size()],14,UI.SEA,true,358,HORIZONTAL_ALIGNMENT_RIGHT)
+	var pitch := minf(30.0,268.0/steps.size())
+	for i in range(steps.size()):
+		var stage: String = steps[i]
 		var at := y+87.0+i*pitch
 		var field := Rect2(x-3,at,365,pitch-1.0)
 		var hover := c.hot("explain:"+stage,field)
@@ -68,12 +74,14 @@ func task_list(c: UI, state: Dictionary) -> void:
 		if stage in done:
 			c.draw_polyline(PackedVector2Array([p+Vector2(-3,0),p+Vector2(-1,2),p+Vector2(3,-2)]),UI.BG,1.8,true)
 		c.label(x+31,at+pitch*0.5+5,Program.cue(stage,s.expedition)[0],14 if pitch<26 else 15,accent,stage==current or hover)
-	var top: float = y+98.0+spec.steps.size()*pitch
+	var top: float = y+98.0+steps.size()*pitch
 	c.line(x,top,x+360,top)
 	if end and focus=="":
 		var won := missing.is_empty()
 		c.label(x,top+24,"RECOVERED" if won else "TRY AGAIN",14,UI.SEA if won else UI.GOLD,true)
 		var note: String = spec.award if won else Program.STEPS[current][1]
+		if won and "trip" in s.expedition:
+			note = Program.feedback(state.events)
 		if s.impacted:
 			note = state.events.back().title+". "+note
 		if state.program_error!="": note = state.program_error
@@ -146,6 +154,9 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 	var cargo: String = Assembly.LOAD_NAMES[o.cargo] if "bay" in o.kits else "No bay"
 	if o.delivered: cargo = "Delivered"
 	if "lander" in o.kits: cargo = Assembly.MANIFEST[o.freight] if not o.lander_gone else "Lark released"
+	if "manifest" in o:
+		if o.lander_gone: cargo = "%.0f kg in cases" % (o.cases*Program.Cargo.CASE_KG) if o.cases>0 else "Lark released"
+		else: cargo = "%d bays   ·   %.0f kg" % [o.manifest.slots.size(),Program.Cargo.mass(Program.Cargo.loaded(o.manifest,o.exchanged))]
 	if not o.deployed.is_empty(): cargo += "   ·   Deployed"
 	c.metric(x,y+136,354,"Cargo",cargo,UI.SEA)
 	var keys := []
@@ -164,6 +175,19 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 		else:
 			keys.append(["deorbit","Plan deorbit",planner])
 		keys.append(["plan","Plan alignment" if Orbit.metrics(s).inclination>0.04 else "Plan transfer",planner])
+	elif s.body==Orbit.MOON and "manifest" in o:
+		var waiting: bool = o.exchanged<Program.Cargo.transfers(o.manifest).size()
+		if o.state=="docked":
+			if waiting: keys.append(["transfer_pallet","Transfer pallet",true])
+			else: keys.append(["depart","Undock",pilot])
+		elif o.state=="":
+			if waiting: keys.append(["meet_waystation","Meet Waystation",planner and o.link])
+			elif Program.Cargo.landing(o.manifest) and not o.lander_gone:
+				if not s.expedition.synced: keys.append(["sync_base","Sync site",o.link])
+				else: keys.append(["detach","Separate lander",pilot and o.link])
+			keys.append(["plan","Plan return",planner])
+		elif o.state in ["hold","ready","approach","final","capture"]:
+			keys.append(["breakaway","Back away",pilot])
 	elif s.body==Orbit.MOON:
 		if "lander" in o.kits and not o.lander_gone:
 			if s.training.id in Program.Outpost.SURFACE and s.training.id!="scout" and not s.expedition.synced:
@@ -184,8 +208,8 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 			c.metric(x,y+424,354,"Last signal","%.1f° lat   %.1f° lon" % [o.packet.lat,o.packet.lon],UI.SEA)
 			c.metric(x,y+452,354,"Solar flux","%.1f W/m²" % o.packet.flux)
 			c.label(x,y+503,"The satellite is moving on its own orbit.",14,UI.MUTED)
-	elif o.target!="" and s.body==Orbit.HOME:
-		var target := Flight.Rendezvous.target(o.target,s.time)
+	elif o.target!="" and (s.body==Orbit.MOON)==(o.target=="waystation"):
+		var target := Flight.Rendezvous.at(s,o.target,s.time)
 		c.metric(x,y+368,354,"Target",Flight.Rendezvous.TARGETS[o.target][2],UI.SEA)
 		c.metric(x,y+396,354,"Range","%.1f m" % Flight.Rendezvous.distance(s,target))
 		c.metric(x,y+424,354,"Relative speed","%.2f m/s" % Flight.Rendezvous.relative_speed(s,target))

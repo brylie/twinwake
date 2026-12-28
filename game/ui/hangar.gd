@@ -9,6 +9,8 @@ var on_campus := false
 var section: Section
 const Program := preload("res://game/model/program.gd")
 const MissionMap := preload("res://game/ui/program_map.gd")
+const FreightDesk := preload("res://game/ui/freight_desk.gd")
+var logistics := FreightDesk.new()
 const BAY := Rect2(286, 104, 604, 624)
 
 var scene := Studio.new()
@@ -43,6 +45,7 @@ func _ready() -> void:
 
 
 func open_campus(lab: bool=false) -> void:
+	logistics.close(self)
 	close_section()
 	if not link.state.locks.is_empty() and link.seat in link.state.locks.values(): link.send({"op":"release"})
 	browsing = false
@@ -62,6 +65,7 @@ func leave_campus() -> void:
 
 
 func open_program(next: bool = false) -> void:
+	logistics.close(self)
 	leave_campus()
 	close_section()
 	browsing = true
@@ -71,6 +75,7 @@ func open_program(next: bool = false) -> void:
 
 
 func prepare_hangar() -> void:
+	logistics.close(self)
 	leave_campus()
 	close_section()
 	choice = ""
@@ -88,6 +93,9 @@ func prepare_hangar() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if logistics.showing:
+		super(event)
+		return
 	if on_campus and desk.board.showing:
 		if desk.board.pointer(self,event): accept_event()
 		else: super(event)
@@ -129,6 +137,14 @@ func _draw() -> void:
 	if link.state.is_empty():
 		return
 	begin()
+	if logistics.showing:
+		if logistics.accepted(link.state):
+			prepare_hangar()
+			browsing = false
+			modules = true
+		else:
+			logistics.draw(self)
+			return
 	if current!=link.state.assignment:
 		prepare_hangar()
 		browsing = false
@@ -249,11 +265,12 @@ func blueprint(design: Dictionary, shape: Dictionary) -> void:
 	draw_rect(BAY, EDGE, false)
 	box(Rect2(287, 105, 602, 44), Color("081222db"), 2)
 	label(303, 134, "R%03d" % design.revision, 14, SKY, true)
-	button("fit", Rect2(371, 111, 84, 32), "Fit   F", FIELD, true, 14)
-	button("section:open",Rect2(715,111,155,32),"Crew fit    U",FIELD,true,15)
+	button("fit", Rect2(361,111,65,32),"Fit  F",FIELD,true,14)
+	button("section:open",Rect2(768,111,109,32),"Crew fit   U",FIELD,true,14)
+	button("logistics",Rect2(644,111,114,32),"Freight    J",FIELD,true,14)
 	if link.seat == 1:
-		button("empty", Rect2(469, 111, 107, 32), "Confirm?" if confirm == "empty" else "Empty bay", FIELD, true, 14)
-		button("starter", Rect2(586, 111, 107, 32), "Confirm?" if confirm == "starter" else ("Starter" if current=="" else "Reset kit"), FIELD, true, 14)
+		button("empty",Rect2(435,111,95,32),"Confirm?" if confirm=="empty" else "Empty bay",FIELD,true,14)
+		button("starter",Rect2(539,111,95,32),"Confirm?" if confirm=="starter" else ("Starter" if current=="" else "Reset kit"),FIELD,true,14)
 	var scale := BAY.size.y / scene.camera.size
 	var start := clampf(BAY.position.y + scene.socket(0).y, 150, 676)
 	var stop := clampf(BAY.position.y + scene.socket(design.parts.size()).y, 150, 676)
@@ -342,6 +359,16 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 				var key_name: String = Assembly.PAYLOADS[j]
 				var fitted: bool = selected.payload==key_name
 				button("cargo:"+key_name,Rect2(930+j%2*157,230+floori(j/2.0)*44,145,37),Assembly.LOAD_NAMES[key_name],SEA if fitted else FIELD,true,14)
+		elif selected.kind=="lander" and "manifest" in selected:
+			var plan: Dictionary = selected.manifest
+			label(929,209,"LARK XL    /    TWIN BAY" if Program.Cargo.wide(plan) else "LARK    /    SINGLE BAY",14,SKY,true)
+			for j in range(plan.slots.size()):
+				var item: Dictionary = plan.slots[j]
+				var destination: String = Program.Cargo.ROUTE_NAMES[Program.Cargo.ROUTES.find(item.route)]
+				label(929,239+27*j,("A    " if j==0 else "B    ")+Program.Cargo.NAMES[item.kind],15,PAPER,true)
+				label(1104,239+27*j,destination,14,MUTED,false,127,HORIZONTAL_ALIGNMENT_RIGHT)
+			label(929,296,"%.0f kg out    ·    %.0f kg home" % [Program.Cargo.mass(Program.Cargo.loaded(plan)),plan.back*Program.Cargo.CASE_KG],15,MUTED)
+			button("logistics:edit",Rect2(927,309,305,36),"Edit freight plan    J",FIELD,true,15)
 		elif selected.kind=="lander":
 			var cargo: String = selected.payload
 			var idx := Assembly.FREIGHT.find(cargo)
@@ -401,7 +428,7 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 	label(912, 566, "Ideal Δv", 16, MUTED)
 	label(1080, 566, "%.0f m/s" % budget if issue == "" else "—", 16, PAPER, true, 169, HORIZONTAL_ALIGNMENT_RIGHT)
 	if issue=="":
-		issue = Program.preflight(current,design,link.state.records)
+		issue = Program.preflight(current,design,link.state.records,link.state.outpost)
 	if issue != "":
 		paragraph(912,590,340,issue,14,GOLD,18)
 	elif current!="":
@@ -441,6 +468,11 @@ func close_section() -> void:
 func press(id: String) -> void:
 	var param := id.get_slice(":", 1)
 	match id.get_slice(":", 0):
+		"logistics":
+			dragging = false
+			panning = false
+			logistics.open(self,"" if id in ["logistics","logistics:edit"] else param)
+		"ship": logistics.press(self,id)
 		"plan": desk.board.press(self,param)
 		"site_plan": desk.board.open(self,false)
 		"builder_lab": link.send({"op":"rover_lab","exercise":"builder","site":maxi(0,link.state.outpost.site)})
@@ -476,9 +508,11 @@ func press(id: String) -> void:
 		"rover_lab":
 			link.send({"op":"rover_lab"})
 		"program","missions_now":
+			logistics.close(self)
 			if id.begins_with("program:"):
 				if not browsing: open_program()
-				lessons.switch_page(param=="oru",link.state.records)
+				if param=="freight": lessons.projects(link.state.records)
+				else: lessons.switch_page(param=="oru",link.state.records)
 			else: open_program()
 		"hangar_view","assembly_now":
 			leave_campus()
@@ -490,6 +524,7 @@ func press(id: String) -> void:
 				prepare_hangar()
 				browsing = false
 		"brief","need":
+			logistics.close(self)
 			if not browsing: open_program()
 			lessons.choose(param)
 		"equipment","modules":
@@ -547,6 +582,13 @@ func press(id: String) -> void:
 
 
 func key(code: Key, echo: bool) -> void:
+	if logistics.showing:
+		if echo: return
+		match code:
+			KEY_J,KEY_ESCAPE: logistics.close(self)
+			KEY_P: press("program:freight")
+			KEY_K: open_campus()
+		return
 	if on_campus and desk.board.showing:
 		if not echo or code in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]: desk.board.key(self,code)
 		return
@@ -558,6 +600,9 @@ func key(code: Key, echo: bool) -> void:
 		return
 	if code==KEY_K:
 		open_campus()
+		return
+	if code==KEY_J:
+		press("logistics:stock" if on_campus and desk.research else "logistics")
 		return
 	if on_campus:
 		match code:

@@ -3,6 +3,8 @@ extends RefCounted
 ## Equipment and payload ownership follow the current vehicle. Cargo,
 ## people and the detachable lander change the mass used by the integrator.
 const Assembly := preload("res://game/model/assembly.gd")
+const Cargo := Assembly.Cargo
+const Logistics := preload("res://game/model/logistics.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Objectives := preload("res://game/model/objectives.gd")
 const Solar := preload("res://game/model/solar.gd")
@@ -14,7 +16,7 @@ const WING_TIME := 2.4
 const Arm := preload("res://game/model/manipulator.gd")
 const ARM_TIME := Arm.TIME
 const ACTIONS := ["power","link","open_bay","close_bay","deploy_sat","signal",
-	"unload","rescue","grapple","release_sat"]
+	"unload","rescue","grapple","release_sat","transfer_pallet"]
 const STATES := ["","hold","approach","ready","final","capture","locking","docked","releasing","grappled","backing"]
 
 
@@ -23,7 +25,7 @@ static func initial(d: Dictionary) -> Dictionary:
 	for part: Dictionary in d.kits:
 		if part.kind in Assembly.MODULES:
 			kits.append(part.kind)
-	return {"kits":kits,"cargo":Assembly.kit(d,"bay").get("payload","empty"),
+	var result := {"kits":kits,"cargo":Assembly.kit(d,"bay").get("payload","empty"),
 		"freight":Assembly.kit(d,"lander").get("payload","empty"),"remote":false,
 		"power":false,"link":false,"open":false,"deployed":{},"signal":false,"packet":{},
 		"wing_at":-1.0,"door_at":-1.0,"arm_at":-1.0,"operation":"","delivered":false,
@@ -31,6 +33,17 @@ static func initial(d: Dictionary) -> Dictionary:
 		"level":0.0,"slide":0.0,"demand":0.0,"centering":false,"translation":0.0,
 		"cross":0.0,"drift":0.0,"lateral":0.0,"jet_side":0.0,"jet_ahead":0.0,
 		"pace":0,"coupled_at":-1.0,"recheck":""}
+	var kit := Assembly.kit(d,"lander")
+	if "manifest" in kit:
+		result.merge({"manifest":kit.manifest.duplicate(true),"exchanged":0,"cases":0})
+	return result
+
+
+static func normalize(o: Dictionary) -> void:
+	if "manifest" in o:
+		o.manifest.back = int(o.manifest.back)
+		o.exchanged = int(o.exchanged)
+		o.cases = int(o.cases)
 
 
 static func passenger_mass(o: Dictionary) -> float:
@@ -44,6 +57,11 @@ static func mass_change(o: Dictionary) -> float:
 		difference -= Assembly.LOAD_MASS[o.cargo]
 	if o.lander_gone:
 		difference -= Assembly.KIT_MASS.lander+Assembly.CARGO_KG[o.get("freight","empty")]
+		if "manifest" in o:
+			difference -= Cargo.wet_extra(o.manifest)
+			difference += o.cases*Cargo.CASE_KG
+	elif "manifest" in o:
+		difference += Cargo.mass(Cargo.loaded(o.manifest,o.exchanged))-Cargo.mass(Cargo.loaded(o.manifest))
 	if o.get("remote",false): difference -= Assembly.Size.CREW_PAIR
 	return difference
 
@@ -62,6 +80,12 @@ static func command(s: Dictionary, events: Array, op: String) -> String:
 	if busy(s):
 		return "Wait for the mechanism to finish moving."
 	match op:
+		"transfer_pallet":
+			if o.state!="docked" or o.target!="waystation" or "manifest" not in o:
+				return "Dock with Waystation before transferring a pallet."
+			if o.exchanged>=Cargo.transfers(o.manifest).size(): return "All scheduled transfers are complete."
+			o.operation = "transfer_pallet"
+			o.arm_at = s.time
 		"power":
 			if "solar" not in o.kits or o.power:
 				return "Fit folded solar wings first."
@@ -105,6 +129,8 @@ static func command(s: Dictionary, events: Array, op: String) -> String:
 				sat["v"+k] += launch[k]/momentum*0.64
 			if not Orbit.stable(sat):
 				return "Move to a higher orbit for safe payload clearance."
+			if o.cargo=="platform" and s.training.id=="platform" and not Logistics.serviceable(sat):
+				return "Place Waystation in a circular equatorial orbit 5–25 km above Oru for future landings."
 			o.deployed = sat
 			Objectives.record(events,s,o.cargo,Assembly.LOAD_NAMES[o.cargo]+" deployed")
 		"signal":
@@ -151,6 +177,11 @@ static func command(s: Dictionary, events: Array, op: String) -> String:
 
 static func update(s: Dictionary, events: Array) -> void:
 	var o: Dictionary = s.ops
+	if o.operation=="transfer_pallet":
+		if s.time-o.arm_at>=Cargo.TRANSFER:
+			Logistics.exchange(s,events)
+			o.operation = ""
+		return
 	if o.operation=="" or s.time-o.arm_at<ARM_TIME:
 		return
 	match o.operation:
@@ -177,7 +208,13 @@ static func valid(o: Variant, time: float, d: Dictionary) -> bool:
 	if o.get("freight")!=fitted.freight or not o.get("remote") is bool: return false
 	if o.kits!=fitted.kits or o.get("cargo")!=fitted.cargo:
 		return false
-	if o.get("state") not in STATES or o.get("target") not in ["","harbor","kite"] or o.get("operation") not in ["","unload","grapple","release_sat"]:
+	if ("manifest" in o)!=("manifest" in fitted): return false
+	if "manifest" in o:
+		if not Cargo.valid(o.manifest) or o.manifest.slots!=fitted.manifest.slots or o.manifest.back!=fitted.manifest.back or o.manifest.top_up!=fitted.manifest.top_up: return false
+		if not Assembly.whole(o.get("exchanged"),0,Cargo.transfers(o.manifest).size()): return false
+		if not Assembly.whole(o.get("cases"),0,o.manifest.back) or (o.cases and not o.get("lander_gone")): return false
+	elif "exchanged" in o or "cases" in o or o.get("target")=="waystation": return false
+	if o.get("state") not in STATES or o.get("target") not in ["","harbor","kite","waystation"] or o.get("operation") not in ["","unload","grapple","release_sat","transfer_pallet"]:
 		return false
 	for key: String in ["power","link","open","signal","delivered","lander_gone"]:
 		if not o.get(key) is bool:
@@ -200,18 +237,20 @@ static func valid(o: Variant, time: float, d: Dictionary) -> bool:
 		if not Assembly.number(o.get(field),-5,5): return false
 	for field: String in ["slide","demand","drift","lateral"]:
 		if not Assembly.number(o.get(field),-0.25,0.25): return false
-	if o.target!="harbor" or o.state not in ["approach","hold","ready","final","backing"]:
+	if o.target not in ["harbor","waystation"] or o.state not in ["approach","hold","ready","final","backing"]:
 		if o.level!=0 or o.slide!=0 or o.demand!=0 or o.centering or o.cross!=0 or o.drift!=0 or o.lateral!=0:
 			return false
-	if o.state in ["locking","docked","releasing"] and (o.target!="harbor" or o.coupled_at<0 or o.gap>0.12):
+	if o.state in ["locking","docked","releasing"] and (o.target not in ["harbor","waystation"] or o.coupled_at<0 or o.gap>0.12):
 		return false
 	if (o.target!="" and not o.link) or (o.state!="" and o.target==""):
 		return false
-	if (o.target=="harbor" and "port" not in o.kits) or (o.target=="kite" and "arm" not in o.kits):
+	if (o.target in ["harbor","waystation"] and "port" not in o.kits) or (o.target=="kite" and "arm" not in o.kits):
 		return false
 	if o.state=="grappled" and o.target!="kite":
 		return false
-	if o.operation!="" and (o.arm_at<0.0 or "arm" not in o.kits):
+	if o.operation=="transfer_pallet":
+		if o.target!="waystation" or o.state!="docked" or o.arm_at<0 or o.exchanged>=Cargo.transfers(o.manifest).size(): return false
+	elif o.operation!="" and (o.arm_at<0.0 or "arm" not in o.kits):
 		return false
 	if o.operation=="unload" and (o.state!="docked" or not o.open or o.delivered or o.cargo not in ["food","medical"]):
 		return false

@@ -6,7 +6,7 @@ const Skywatch := preload("res://game/model/skywatch.gd")
 const Session := preload("res://game/model/session.gd")
 const Survey := preload("res://game/model/survey.gd")
 const Channel := preload("res://game/net/channel.gd")
-const PROTOCOL := 5
+const PROTOCOL := 6
 const PORT := 42821
 
 var server: TCPServer
@@ -213,6 +213,7 @@ func receive(message: Dictionary) -> void:
 		for key: String in body.locks:
 			body.locks[key] = int(body.locks[key])
 		if body.phase == "flight":
+			Session.Flight.Payload.normalize(body.vessel.ops)
 			Session.Expedition.normalize(body.vessel.expedition)
 			body.vessel.stage = int(body.vessel.stage)
 			body.vessel.training.trial = int(body.vessel.training.trial)

@@ -267,6 +267,8 @@ func draw(v) -> void:
 	var hint := "W/S  drive   ·   A/D  steer   ·   Space  brake"
 	var op := action(e)
 	var caption := "Scan   F" if e.phase=="survey" else "Unload   F"
+	if e.phase=="return": caption = "Reload   F" if Expedition.more(e) else "Park   F"
+	elif e.phase=="collect": caption = "Load   F"
 	var available := false
 	if r.blocked!="":
 		hint = r.blocked+" ahead. Reverse, then steer clear."
@@ -274,17 +276,29 @@ func draw(v) -> void:
 		if e.phase=="survey" and not pilot: hint = "Pick a site with 1–3. Q/E turns the scanner."
 		if e.phase=="haul": hint = Assembly.MANIFEST[e.cargo]+"   ·   Brake inside %.2f m" % radius
 		if e.phase=="return": hint = "Leave Trail at the landing pad for the next flight."
+		if Expedition.more(e): hint = "Return to Lark for "+Assembly.MANIFEST[e.trip.queue[1]]+"."
+		elif e.phase=="collect": hint = "Drive to the beacon to load sample cases."
+		elif e.phase=="return" and r.cargo in ["case","cases"]: hint = "Bring the cases to Lark for the ascent."
 		if e.phase=="survey" and e.samples.size()==1 and here in e.samples:
 			hint = "One scan saved. Drive to a second site."
 	elif not Expedition.stopped(r): hint = "Hold Space to stop and steady the instrument."
 	elif e.phase=="return":
 		hint = "Ready to park. The rover stays on Oru."
 		caption = "Park   F"
+		if Expedition.more(e):
+			caption = "Reload   F"
+			hint = "The next pallet is waiting on Lark."
+		elif "trip" in e and e.trip.top_up: hint = "Park to connect Lark to the fuel reserve."
 		available = pilot and e.walkers.is_empty()
 		if not e.walkers.is_empty(): hint = "Wait for your partner to board Trail."
 	elif e.working>=0:
 		hint = "Keep the mast steady   ·   %d%%" % (100*e.work/Expedition.WORK_TIME)
 		caption = "Scanning" if e.phase=="survey" else "Unloading"
+		if e.phase=="collect": caption = "Loading"
+	elif e.phase=="collect":
+		hint = "Ready to load %.0f kg of science cases." % (e.trip.back*Assembly.Cargo.CASE_KG)
+		caption = "Load   F"
+		available = engineer
 	elif e.phase=="haul" and not Expedition.clear_drop(e):
 		hint = "Clear the equipment. Move closer to the site centre."
 	elif op=="claim_site":
@@ -304,7 +318,7 @@ func draw(v) -> void:
 	if e.job=="crew" and not e.walkers.is_empty():
 		available = false
 		hint = "Both researchers must board Trail to move in."
-	if not pilot and op=="park_rover": caption = "Pilot parks"
+	if not pilot and op=="park_rover": caption = "Pilot reloads" if Expedition.more(e) else "Pilot parks"
 	if not engineer and op!="park_rover": caption = "Engineer"
 	var y := h-96.0
 	v.plate(Rect2(16,y,567,80))
@@ -319,7 +333,7 @@ func draw(v) -> void:
 		marker(v,target,align_target(e,near,aligned),dist)
 	if not e.walkers.is_empty(): partner(v,e)
 	if chart: boots.monitor(v,e,w-344,435)
-	if target>=0 and e.phase!="return" and dist<16 and op=="field_work" and here not in e.samples:
+	if target>=0 and e.phase not in ["return","collect"] and dist<16 and op=="field_work" and here not in e.samples:
 		meter(v,e,target,engineer,y-64)
 	if e.phase=="survey" and e.samples.size()>0 and not chart:
 		var recent: int = e.samples[-1]

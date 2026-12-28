@@ -34,6 +34,12 @@ var construction := {}
 var sensors: Array[Seismometer] = []
 var flags: Array[Node3D] = []
 var cargo_pad: Node3D
+var lab: Node3D
+var mast: Node3D
+var science_beacon: Node3D
+var tank: Node3D
+var indicators := []
+var inventory_key := ""
 
 
 func build(ground: Ground, basalt: ShaderMaterial, sample: ArrayMesh) -> void:
@@ -186,9 +192,10 @@ func quarters(parent: Node3D) -> Node3D:
 		belt(bottle,1.36,0.073,0.242,STEEL)
 	ring(base,3.708,0.141,0.976,STEEL)
 	belt(base,3.78,0.052,0.981,ALLOY)
-	receive_dish(base,Vector3(-0.289,4.017,0),1.196,0.75)
-	strut(base,Vector3(0.529,3.781,0),Vector3(0.529,5.115,0),0.023,INCONEL)
-	light_capsule(base,Vector3(0.529,5.119,0),0.055,HONEY)
+	mast = pivot(base)
+	receive_dish(mast,Vector3(-0.289,4.017,0),1.196,0.75)
+	strut(mast,Vector3(0.529,3.781,0),Vector3(0.529,5.115,0),0.023,INCONEL)
+	light_capsule(mast,Vector3(0.529,5.119,0),0.055,HONEY)
 	var recycler := pivot(base,Vector3(-1.046,1.838,1.929),-0.499)
 	plate(recycler,Vector3.ZERO,Vector3(0.674,0.738,0.217),CARBON,0.063)
 	plate(recycler,Vector3(0,0,0.112),Vector3(0.63,0.68,0.028),STEEL,0.043)
@@ -200,7 +207,7 @@ func quarters(parent: Node3D) -> Node3D:
 	plate(fan,Vector3(0,0,0.021),Vector3(0.152,0.152,0.036),HONEY,0.041)
 	for i in range(-2,3):
 		strut(recycler,Vector3(-0.299,i*0.102,0.226),Vector3(0.299,i*0.102,0.226),0.012,SHADOW)
-	instance_fittings(base,[fan])
+	instance_fittings(base,[fan,mast])
 	return base
 
 
@@ -330,6 +337,15 @@ func update(e: Dictionary, time: float) -> void:
 		var fill := minf(1.0,a/0.72) if test and kit=="habitat" else 1.0
 		habitat.scale.y = lerpf(0.14,0.58+0.42*fill,smoothstep(0.0,2.71,since)) if kit=="habitat" else 1.0
 		fan.rotation.z = fmod(time*8.9,TAU) if not test or kit!="habitat" or b>0.03 else 0.0
+		if "annex" in e.modules or (kit=="annex" and e.get("phase")=="build"):
+			if not lab: laboratory()
+			var extension := 1.0
+			if kit=="annex" and e.phase=="build":
+				extension = {"anchor":0.07,"frame":0.27,"ready":0.38}[e.build.stage]
+			elif kit=="annex" and test: extension = lerpf(0.38,1.0,smoothstep(0,2.4,since))
+			lab.scale.y = extension
+			mast.position.y = extension*2.568
+			science_beacon.rotation.y = b*TAU if test and kit=="annex" else fmod(time*0.279,TAU)
 	if "garden" in e.modules:
 		if not greenhouse: greenhouse = dome(camp)
 		orient(greenhouse,e.layout.garden)
@@ -352,8 +368,89 @@ func update(e: Dictionary, time: float) -> void:
 		light.omni_range = 3.0
 		light.position = Vector3(0,2.796,2.68)
 		occupants.add_child(light)
-	if e.placed>=0 and e.job in ["sustain","crew"] and not stores:
-		stores = Freight.new()
-		camp.add_child(stores)
-		stores.build(e.cargo)
-		stores.position = Vector3(Ground.STORES.x,0.352,Ground.STORES.y)
+	field_stock(e)
+
+
+func laboratory() -> void:
+	# The expandable science loft uses the roof mounting ring and the
+	# two existing service pedestals. Lift the aerial with the roof.
+	lab = pivot(habitat,Vector3.UP*3.745)
+	var flange := turn(lab,[0,0.27,1.511,0.27,1.579,0.136,1.518,0.052,0.979,-0.05,0,-0.05],BRASS,0,32)
+	insulate(flange)
+	turn(lab,[0,2.525,0.937,2.525,1.347,2.401,1.451,2.226,1.451,0.4,1.389,0.23,0,0.23],CERAMIC,1,48)
+	ring(lab,2.532,0.069,0.989,STEEL)
+	for y: float in [0.26,0.534,1.67,2.26]:
+		belt(lab,y,0.094,1.469,STEEL if y!=1.67 else SEA)
+		fasteners(lab,28,y,1.476,0.021,ALLOY,true)
+	for j in range(12):
+		var rib := pivot(lab,Vector3.ZERO,j*TAU/12)
+		strut(rib,Vector3(0,0.198,1.528),Vector3(0,2.285,1.453),0.025,ALLOY)
+		if j%2==0:
+			var pane := pivot(lab,Vector3.ZERO,(j+0.5)*TAU/12)
+			plate(pane,Vector3(0,1.18,1.454),Vector3(0.674,0.638,0.132),STEEL,0.135)
+			plate(pane,Vector3(0,1.18,1.529),Vector3(0.523,0.495,0.031),CARBON,0.086)
+			var window := plate(pane,Vector3(0,1.18,1.549),Vector3(0.471,0.417,0.028),SEA,0.052)
+			window.material_override = material(Color("8ebfc8"),true)
+			block(pane,Vector3(0,1.18,1.567),Vector3(0.029,0.414,0.023),STEEL)
+	for i in range(3):
+		var badge := pivot(lab,Vector3.ZERO,TAU*i/3.0)
+		plate(badge,Vector3(0,1.979,1.513),Vector3(1.0,0.357,0.089),Color("235362"),0.041)
+		stencil(badge,Vector3(0,1.976,1.559),"ORU   /   LAB",0.116,WHITE)
+	for d: float in [-1,1]:
+		var station := pivot(habitat,Vector3.ZERO,d*5.0*Plan.TURN)
+		strut(station,Vector3(0,0.544,2.262),Vector3(0,3.126,2.205),0.083,STEEL)
+		strut(station,Vector3(0,3.126,2.205),Vector3(0,3.945,1.506),0.083,STEEL)
+		for y: float in [0.958,1.694,2.74]:
+			plate(station,Vector3(0,y,2.224),Vector3(0.244,0.106,0.212),HONEY,0.012)
+	science_beacon = pivot(lab,Vector3(1.138,2.487,0))
+	ring(science_beacon,0.195,0.418,0.059,STEEL)
+	plate(science_beacon,Vector3(0,0.443,0),Vector3(0.354,0.132,0.178),ALLOY)
+	block(science_beacon,Vector3(0,0.449,0.09),Vector3(0.298,0.054,0.011),MINT,true)
+	instance_fittings(lab,[science_beacon])
+
+
+func tank_farm() -> void:
+	tank = pivot(camp,Vector3(Ground.STORES.x,0,Ground.STORES.y))
+	for y: float in [0.08,1.674]:
+		plate(tank,Vector3(0,y,0),Vector3(1.525,0.124,0.895),STEEL,0.04)
+	for x: float in [-0.484,0,0.484]:
+		var pod := pivot(tank,Vector3(x,0,0.053))
+		turn(pod,[0,1.542,0.156,1.486,0.212,1.351,0.212,0.332,0.155,0.198,0,0.154],ALLOY,1,24)
+		for y: float in [0.373,1.35]: belt(pod,y,0.094,0.218,HONEY)
+		ring(pod,1.536,0.136,0.043,BRASS)
+		strut(pod,Vector3(0,1.532,0),Vector3(0,1.532,-0.336),0.023,BRASS)
+		strut(pod,Vector3(0,1.532,-0.336),Vector3(0,0.109,-0.336),0.022,ALLOY)
+		for j in range(4):
+			indicators.append(block(pod,Vector3(0,0.604+j*0.154,0.215),Vector3(0.136,0.077,0.022),MINT,true))
+	for d: float in [-1,1]:
+		for z: float in [-0.388,0.388]:
+			strut(tank,Vector3(d*0.703,0.091,z),Vector3(d*0.703,1.697,z),0.034,STEEL)
+		var label := pivot(tank,Vector3(0,1.512,d*0.407),PI if d<0 else 0)
+		plate(label,Vector3.ZERO,Vector3(1.115,0.214,0.038),CARBON,0.023)
+		stencil(label,Vector3(0,0,0.021),"PROPELLANT   /   360",0.077,HONEY)
+	instance_fittings(tank,indicators)
+
+
+func field_stock(e: Dictionary) -> void:
+	var stock: Dictionary = e.get("trip",e.get("stock",{}))
+	var fuel: float = stock.get("fuel",0.0)-stock.get("taken",0.0)
+	if fuel>0:
+		if not tank: tank_farm()
+		for i in range(indicators.size()): indicators[i].visible = fuel>30*i
+	if tank: tank.visible = fuel>0
+	var kind := ""
+	if stock.get("parts",[]).size()==1 and "annex" not in e.modules:
+		kind = stock.parts.front()
+	elif e.placed>=0 and (e.job=="crew" or e.get("cargo","") in Commission.Outpost.SUPPLIES):
+		kind = e.cargo
+	if inventory_key!=kind:
+		inventory_key = kind
+		if stores:
+			stores.free()
+			stores = null
+		if kind!="":
+			stores = Freight.new()
+			camp.add_child(stores)
+			stores.build(kind)
+	if stores:
+		stores.position = Vector3(Ground.STORES.x,2.087 if fuel>0 else 0.352,Ground.STORES.y)

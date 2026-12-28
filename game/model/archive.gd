@@ -6,7 +6,7 @@ const Assembly := preload("res://game/model/assembly.gd")
 const Flight := preload("res://game/model/flight.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Objectives := preload("res://game/model/objectives.gd")
-const FORMAT := 5
+const FORMAT := 6
 const DESIGN := "design.json"
 const COAST := "campaign.json"
 const RECORD := "oru.json"
@@ -111,6 +111,7 @@ func restore(name: String) -> Dictionary:
 	f.s.course = int(s.course)
 	f.s.revision = int(s.revision)
 	f.s.training.trial = int(f.s.training.trial)
+	Flight.Payload.normalize(f.s.ops)
 	Flight.Expedition.normalize(f.s.expedition)
 	for key: String in Flight.Maintenance.INTEGER_FIELDS:
 		f.s.work[key] = int(f.s.work[key])
@@ -169,7 +170,7 @@ static func valid_plan(plan: Variant, s: Dictionary) -> bool:
 		return false
 	if plan.is_empty():
 		return true
-	if plan.get("kind") not in (["transfer","align","deorbit","rendezvous","match"] if s.body == Orbit.HOME else ["capture","return"]):
+	if plan.get("kind") not in (["transfer","align","deorbit","rendezvous","match"] if s.body == Orbit.HOME else ["capture","return","rendezvous","match"]):
 		return false
 	if not plan.get("armed") is bool or not valid_state(plan.get("departure")):
 		return false
@@ -188,7 +189,11 @@ static func valid_plan(plan: Variant, s: Dictionary) -> bool:
 			return Assembly.number(plan.get("pe"),Flight.Planner.TRIAL_LOW,Flight.Planner.TRIAL_HIGH) and absf(Orbit.metrics(plan.departure).pe-plan.pe)<0.1 and absf(plan.dv+s.training.trial)<0.001
 		return Assembly.number(plan.get("pe"), -2010,-1990) and absf(Orbit.metrics(plan.departure).pe-plan.pe)<0.1
 	if plan.kind in ["rendezvous","match"]:
-		if plan.get("target") not in Flight.Rendezvous.TARGETS or plan.target!=s.ops.target or not Assembly.number(plan.get("pe"),Orbit.HOME_CLEAR,45000):
+		if s.body==Orbit.MOON:
+			if plan.get("target")!="waystation" or s.ops.target!="waystation" or "manifest" not in s.ops: return false
+			if not Assembly.number(plan.get("pe"),Orbit.LUNAR_CLEAR,40000) or not Orbit.stable(plan.departure): return false
+			return plan.kind=="match" or Assembly.number(plan.get("arrival"),plan.departure.time+5,plan.departure.time+12000)
+		if plan.get("target")=="waystation" or plan.get("target") not in Flight.Rendezvous.TARGETS or plan.target!=s.ops.target or not Assembly.number(plan.get("pe"),Orbit.HOME_CLEAR,45000):
 			return false
 		return plan.kind=="match" or Assembly.number(plan.get("arrival"),plan.departure.time+5,plan.departure.time+1800)
 	if not Assembly.number(plan.get("pe"), 0, Orbit.SOI):

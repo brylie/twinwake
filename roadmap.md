@@ -84,6 +84,20 @@
   progress separate from the supply campaign. Flight format 5 and
   program format 3 preserve earlier outposts. Both seats use protocol 5.
 
+## Added in 0.6.0
+
+- Projects 22–26 extend the lunar branch. One manually flown shipment
+  can advance several goals. Partial inventories persist across flights.
+- Unlock longer and wider tanks, compare Standard and Heavy carriers,
+  keep an edited design and load Lark XL. The freight desk compares
+  launch, landing and return mass, research days and storage overflow.
+- Meet the actual Waystation orbit, match speed, dock and fit a habitat
+  with four berths. Leave a pallet in orbit or collect one for descent.
+- Deliver two pallets on separate rover trips, assemble a rooftop lab,
+  refill the lander, send samples home and split water at the outpost.
+- Try temporary shipments in Free flight. Design format 4, flight
+  format 6 and program format 4 import earlier saves. LAN protocol 6.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
@@ -98,11 +112,13 @@ The sky and ocean are procedural scenery. There is no forecast simulation.
 
 Harbor and Kite use fixed initial target orbits. Deployed satellites
 persist in their flight save. Waystation also persists in the program as
-an uncrewed navigation relay with a view in Tracking. Harbor is the
-docking destination. There is no fleet simulation between launches.
+a navigation relay with an optional orbital habitat and cargo rack.
+Waystation and Harbor both accept docking. The orbital habitat has no
+simulated residents. The crew flies one active ship at a time. Other
+rockets do not execute planned burns between launches.
 Rescue and supplies use mass and mission state. The passengers are not
 extra playable seats. Harbor assists fine centering after a good brake.
-The grapple and supply transfers follow fixed joint paths. Lark's
+The grapple and transfer mechanisms follow fixed paths. Lark's
 descent, ascent and final approach are assisted. Its two rendezvous
 burns are impulsive.
 
@@ -122,9 +138,9 @@ A public download channel requires a repository with release permissions.
 ## Possible later branches
 
 - Continue a survey pin into targeted recovery or terrain-aware landing.
-- Add docking and servicing at Waystation and independent power budgets
+- Add maintenance calls at Waystation and independent power budgets
   for long eclipses.
-- Expand the Oru landing field with surface walks, interior experiments,
+- Expand the Oru landing field with longer hikes, interior experiments,
   sample choices and overland routes between distant beacons.
 - Add manual descent, docking without fine centering, solid motors and more
   flexible mounting. Other possibilities include space planes and a research economy.

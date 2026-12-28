@@ -7,12 +7,12 @@ the pilot seat between flights so both players practise each job.
 
 ## Pick a route
 
-| Flight | First recover | What you earn or practice |
+| Milestone | First recover | What you earn or practice |
 | --- | --- | --- |
 | 01 First splash | Start here | Longer tanks and a heat shield |
 | 02 Edge of space | 01 | Wider tanks and downrange guidance |
 | 03 Across the bay | 02 | Staging and orbit guidance |
-| 04 Close the orbit | 03 | Full tank range, side boosters, sensors and payload equipment |
+| 04 Close the orbit | 03 | 5.0 × 2.6 m tanks, side boosters, sensors and payload equipment |
 | 05 Pole to pole | 04 | Polar surveying |
 | 06 First signal | 04 | Docking collar and cargo arm |
 | 07 Outside the hatch | 04 | Orbital repairs and the route to Oru |
@@ -24,12 +24,17 @@ the pilot seat between flights so both players practise each job.
 | 13 Around Oru | 07 | Oru lander |
 | 14 Oru and back | 09 and 13 | Return a lunar sample |
 | 15 First tracks | 14 | Land Trail, compare sites and choose a beacon |
-| 16 Waystation | 14 and 06 | Deploy a platform in lunar orbit |
+| 16 Waystation | 14 and 06 | Deploy the relay and unlock 5.8 × 3.0 m tanks |
 | 17 Power and ice | 15 and 16 | Set panel tilt and drill depth |
 | 18 Room to breathe | 17 | Expand a two-person pressure habitat |
 | 19 First residents | 18 | Move in and fly the empty craft home |
 | 20 Under glass | 19 | Grow food with water and power |
 | 21 Supply line | 19 | Send repeat deliveries and extend the research stay |
+| 22 Heavy lift | 15 and 16 | Launch two pallets and qualify two return berths |
+| 23 Orbital harbour | 16 | Fit a habitat and four storage berths to Waystation |
+| 24 Fuel reserve | 17 | Reach 240 kg of usable surface propellant |
+| 25 Field laboratory | 19 | Assemble the hull and instrument bench for sample processing |
+| 26 Bring science home | 25 | Return 64 kg of samples to unlock water electrolysis |
 
 **Shortest path to the landing** — Fly 01–04. Follow the communications
 branch through 06 and 09 and the spacewalk branch through 07 and 13.
@@ -238,9 +243,12 @@ pilot press **F**. Lift off, rendezvous and recover. Only a safe return
 commits the chosen site. The campus **Tracking** building will show it.
 
 **16 Waystation.** Carry the 318 kg platform in the cargo bay. Place
-the ship in stable Oru orbit with power and radio on. The engineer
+the ship in a low circular equatorial orbit with power and radio on.
+Aim for 15 km. The deployment check accepts orbits between 5 and 25 km. The engineer
 opens the doors, deploys Waystation and waits for a verified signal.
 Bring the crew home. Tracking now shows the orbit you actually achieved.
+If an earlier version placed the relay outside docking range, repeat 16
+to put it in a usable orbit. The existing surface work stays in place.
 
 ## 17–19 · Make Oru habitable
 
@@ -313,6 +321,105 @@ To run a shift without launching, choose the crop and confirm **Run four
 days**. If the stores cannot cover it, the clock pauses and the supply
 shipment stays credited. Try a less demanding crop or launch another
 shipment. The running totals track days, harvest, driving and supply runs.
+
+## 22–26 · Lunar freight
+
+The numbers identify objectives. **One flight can finish several objectives
+and one objective can take several flights.** Keep as many projects open
+as you like. Fly one ship at a time. On a safe return the host credits the
+loads you actually delivered and the buildings you commissioned. An
+unfinished project keeps its progress. The next launch can do other work.
+
+Press **J** in assembly or on campus. From the program map, select an
+available project and choose **Plan a shipment**. Pick a pallet for each
+bay and decide where it gets on and off the ship.
+
+| Route | On Ardin | At Waystation | At the outpost |
+| --- | --- | --- | --- |
+| Ardin → site | Launch loaded | Skip the dock | Unload from Lark |
+| Ardin → orbit | Launch loaded | Install the habitat or store the pallet | Skip descent for this load |
+| Orbit → site | Launch empty | Pick up an existing pallet | Unload from Lark |
+
+The rack holds four pallets. Transfers run in bay order. If the rack
+is full, collect first. If the ship is close to its 540 kg pallet limit,
+unload first. Check each leg, including the moment between transfers.
+A stored building kit is unique. Collect that kit to finish the job.
+
+**22 Heavy lift.** After the survey and relay flights, try two approaches
+to the same base. Fly the array and drill (202 kg) first and the habitat
+(285 kg) on another mission. Or put both on **Lark XL**, in that order.
+The second route earns 17, 18 and 22 together after one safe recovery.
+Bring the residents on a separate flight once the air system works.
+
+- In **Flight review**, compare the two rockets with exactly the same load.
+  The heavy preset uses a wider core and longer upper and side tanks.
+  **Two singles** compares launching the pallets separately. Mass adds
+  across the two launches. The smaller of their two Δv budgets is the
+  one to plan around. The stock forecast always describes your selected
+  flight, since two separate supply returns may consume two shifts.
+  The second rack adds 142 kg of hardware and 280 kg of lander fuel.
+  Even an empty second bay costs mass. Compare launch Δv with the same
+  vehicle empty. Compare Lark's Δv with each choice of descent cargo.
+- The pilot flies the stages and arms the lunar burns. Land as in 14.
+  Only one pallet fits on Trail. At the beacon unload the first one,
+  build and run any required test. Drive back to Lark, brake and press
+  **F** to reload. Make the second trip before parking for ascent.
+- For the Heavy lift award, both bays must be loaded at launch. A
+  pickup from Waystation saves launch mass but does not qualify as a
+  second pallet lifted from Ardin. You can fly all supply and building
+  projects using the single bay if you prefer.
+
+**23 Orbital harbour.** Bring the 298 kg orbital habitat on **Ardin →
+orbit**. After capture near 15 km, turn on power and radio. The engineer
+chooses **Meet station**. The pilot checks the predicted path in **M**,
+arms the phasing burn and then arms the velocity match separately.
+A shorter orbit lets you catch the station. A longer one lets it catch you.
+Both seats can vote for warp between burns. Approach as in 09. The pilot
+controls the closing rate and the engineer aligns the collars and locks
+the ring. Run the transfer rail once for each scheduled pallet before
+departing. With no landing scheduled, plan the return when clear.
+
+Try storing a propellant pallet in bay B on the habitat flight. After
+recovery, view it in **Tracking**. Later set **Orbit → site** for the fuel,
+load mixed provisions on Ardin and carry both down. You can use Waystation
+for deliveries once you have placed the beacon and powered the pumps.
+
+**24 Fuel reserve.** Each 156 kg pallet adds 120 kg to a 360 kg tank.
+Deliver two together or split them over separate returns. The award
+records reaching 240 kg before the departure pump runs. Tick **Refuel
+Lark** to draw up to 120 kg, limited by available stock and space in
+Lark's tank. The forecast shows the largest possible draw. The actual
+amount appears at ascent. In **Stores and projects** the fuel cell can
+trade 10 kg for 9 kWh and up to 8 L of water.
+
+**25 Field laboratory.** Once there are residents, deliver the 252 kg
+lab hull and 184 kg instrument bench in either order. The first piece
+waits at the site. On arrival of the second, step out with **V**. Use
+the sockets at the existing habitat, tighten both anchors and weld both
+seams. Run the calibration together, setting the sample temperature and
+the reference wavelength. Recover to activate the lab and prepare the
+first sealed case. Each completed four-day shift packs another, up to six.
+
+**26 Bring science home.** Request one 32 kg case per bay before launch.
+A qualified twin bay can return two in one flight. Try taking food or
+batteries out and filling the same berths with samples for the trip back.
+You can also leave the outward rack empty. At the beacon park Trail and
+press **F** to load the cases after the final delivery. Park at Lark, lift
+off and dock with the return ship. The extra mass travels all the way
+through entry and splashdown. After the first 64 kg have been recovered,
+the host can spend 10 L of water and 18 kWh for 9 kg of propellant.
+
+Open **J → Stores and projects → Plan resupply**. The desk compares
+each of the four single-pallet options using the current crop and site.
+The suggestion covers the most research days, breaking ties by lower
+launch mass and then lower landing mass. You can change either bay,
+carry cases home or switch to another project before flying.
+
+A flight with one or two supply pallets attempts **one** four-day shift.
+The forecast includes that shift, any storage overflow, the next limiting
+resource and how many cases will remain. A shortfall pauses research
+while preserving the delivered stock. Only successful shifts advance the
+research calendar. The program can keep running after all 26 milestones.
 
 ## When something goes wrong
 

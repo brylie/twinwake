@@ -103,7 +103,7 @@ func _initialize() -> void:
 	check(Driver.travel(solo,Ground.site_at(0)) and Driver.scan(solo,0),"Solo can drive and scan")
 	check(solo.command(1,{"op":"tow"})=="","Recover by tow")
 	check(solo.flight.s.expedition.samples==[0],"Tow preserves measurements")
-	for task: String in Driver.Commission.JOBS:
+	for task: String in Outpost.Plan.KINDS:
 		for i in range(3):
 			freight(task,i)
 			if failures: break

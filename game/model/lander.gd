@@ -5,6 +5,8 @@ extends RefCounted
 ## All dynamics, including the plane basis, use GDScript scalar doubles.
 const Orbit := preload("res://game/model/orbit.gd")
 const Assembly := preload("res://game/model/assembly.gd")
+const Cargo := Assembly.Cargo
+const Logistics := preload("res://game/model/logistics.gd")
 const Objectives := preload("res://game/model/objectives.gd")
 const Attitude := preload("res://game/model/attitude.gd")
 const DRY := 445.0
@@ -38,10 +40,14 @@ static func orbiter(s: Dictionary, when: float) -> Dictionary:
 	return Orbit.after(base,when-base.time)
 
 
+static func capacity(l: Dictionary) -> float:
+	return TANK+(Cargo.XL_FUEL if l.get("xl",false) else 0.0)
+
+
 static func dry(l: Dictionary) -> float:
 	# Crew moves from the capsule to Lark. Two backpack systems travel
 	# in Lark's equipment mass until the residents take them to the base.
-	return DRY+l.get("cargo_kg",0.0)+(-2.0*Assembly.Size.PACK_KG if l.get("remote",false) else Assembly.Size.CREW_PAIR)
+	return DRY+(Cargo.XL_DRY if l.get("xl",false) else 0.0)+l.get("cargo_kg",0.0)+(-2.0*Assembly.Size.PACK_KG if l.get("remote",false) else Assembly.Size.CREW_PAIR)
 
 
 static func budget(l: Dictionary) -> float:
@@ -66,6 +72,10 @@ static func command(s: Dictionary, events: Array, op: String, orbiter_port: floa
 			"cargo_kg":Assembly.CARGO_KG[s.ops.get("freight","empty")],"remote":false,
 			"gear":false,"gear_at":-1.0,"sample":false,"sample_at":-1.0,"touch":0.0,"date":-1.0,"arrival":-1.0,
 			"dv":0.0,"gap":0.0,"closing":0.0,"burn_at":-1.0,"contact":orbiter_port+PORT}
+		if "manifest" in s.ops:
+			s.lander.xl = Cargo.wide(s.ops.manifest)
+			s.lander.fuel = capacity(s.lander)
+			s.lander.cargo_kg = Cargo.mass(Cargo.ground(s.ops.manifest))
 		s.ops.lander_gone = true
 		s.rcs = Attitude.initial(s.pitch,s.heading)
 		Objectives.record(events,s,"detach","Lander detached from the return ship")
@@ -285,12 +295,16 @@ static func approach(s: Dictionary, events: Array, dt: float) -> void:
 	Attitude.advance(s,dt)
 	if l.phase=="docking" and l.gap<=l.contact+0.001 and l.closing<0.08:
 		s.merge(parked,true)
+		if "manifest" in s.ops:
+			s.ops.cases = int(s.ops.manifest.back)
 		s.lander = {}
 		# Take the controls in the return ship's existing attitude.
 		s.pitch = PI
 		s.heading = Orbit.attitude(s,t.x,t.y,t.z).heading
 		s.rcs = Attitude.initial(s.pitch,s.heading)
-		Objectives.record(events,s,"rejoin","Remote docking and sample transfer" if s.ops.remote else "Docked and transferred crew and sample")
+		var title := "Remote docking and sample transfer" if s.ops.remote else "Docked and transferred crew and sample"
+		if s.ops.get("cases",0)>0: title = "Docked and transferred %.0f kg of samples" % (Cargo.CASE_KG*s.ops.cases)
+		Objectives.record(events,s,"rejoin",title)
 
 
 static func valid(l: Variant, s: Dictionary) -> bool:
@@ -303,11 +317,14 @@ static func valid(l: Variant, s: Dictionary) -> bool:
 	if not l.get("remote") is bool or l.remote!=s.ops.remote: return false
 	if not s.get("expedition") is Dictionary or s.ops.get("freight") not in Assembly.CARGO_KG: return false
 	var packed: bool = s.expedition.get("phase","packed")=="packed"
-	if l.get("cargo_kg")!=(Assembly.CARGO_KG[s.ops.freight] if packed else 0.0): return false
+	if "manifest" in s.ops:
+		if not Logistics.valid_trip(s.expedition,s) or l.get("xl")!=Cargo.wide(s.ops.manifest): return false
+		if l.get("cargo_kg")!=Logistics.expected_cargo(s.expedition) or s.ops.cases!=0: return false
+	elif "xl" in l or l.get("cargo_kg")!=(Assembly.CARGO_KG[s.ops.freight] if packed else 0.0): return false
 	for k: String in ["fuel","gear_at","touch","date","arrival","dv","gap","closing","burn_at","sample_at"]:
 		if not Assembly.number(l.get(k),-1,1e12):
 			return false
-	if not Assembly.number(l.fuel,0,TANK) or not l.get("gear") is bool or not l.get("sample") is bool:
+	if not Assembly.number(l.fuel,0,capacity(l)) or not l.get("gear") is bool or not l.get("sample") is bool:
 		return false
 	if not Assembly.number(l.get("contact"),2,36) or "port" not in s.ops.kits or not s.ops.link:
 		return false

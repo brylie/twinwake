@@ -14,7 +14,9 @@ const Recovery := preload("res://game/model/recovery.gd")
 const Link := preload("res://game/net/link.gd")
 var failures := 0
 var count := 0
-var folder := OS.get_temp_dir().path_join("twinwake-program-%d" % OS.get_process_id())
+# A long test session can reuse process IDs while the previous pilot's
+# ledger still exists. Always start a campaign in a fresh directory.
+var folder := OS.get_temp_dir().path_join("twinwake-program-%d-%d" % [OS.get_process_id(),int(Time.get_unix_time_from_system()*1000000)])
 var host: Session
 var f: Flight
 
@@ -453,9 +455,9 @@ func come_home(id: String) -> void:
 
 
 func landing(field_job: Callable=Callable()) -> void:
-	if host.assignment in Program.Outpost.SURFACE and host.assignment!="scout":
+	if (host.assignment in Program.Outpost.SURFACE and host.assignment!="scout") or "trip" in f.s.expedition:
 		check(host.command(1,{"op":"detach"})!="","No descent before beacon fix")
-		act("sync_base")
+		act("sync_base",{},3-host.pilot if host.crew.size()==2 else host.pilot)
 	act("detach")
 	var l: Dictionary = f.s.lander
 	if l.is_empty():
