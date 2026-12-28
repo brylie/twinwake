@@ -67,7 +67,7 @@ func task_list(c: UI, state: Dictionary) -> void:
 		c.draw_circle(p,6,accent,stage in done,-1.0 if stage in done else 1.6,true)
 		if stage in done:
 			c.draw_polyline(PackedVector2Array([p+Vector2(-3,0),p+Vector2(-1,2),p+Vector2(3,-2)]),UI.BG,1.8,true)
-		c.label(x+31,at+pitch*0.5+5,Program.STEPS[stage][0],14 if pitch<26 else 15,accent,stage==current or hover)
+		c.label(x+31,at+pitch*0.5+5,Program.cue(stage,s.expedition)[0],14 if pitch<26 else 15,accent,stage==current or hover)
 	var top: float = y+98.0+spec.steps.size()*pitch
 	c.line(x,top,x+360,top)
 	if end and focus=="":
@@ -82,7 +82,7 @@ func task_list(c: UI, state: Dictionary) -> void:
 		c.metric(x,y+479,360,"Water contact","%.2f m/s" % s.recovery.speed if not s.impacted else "Not recovered")
 	else:
 		var key := focus if focus!="" else current
-		var reason: String = spec.why if key=="" else Program.STEPS[key][1]
+		var reason: String = spec.why if key=="" else Program.cue(key,s.expedition)[1]
 		c.label(x,top+25,"WHY THIS STEP" if key!="" else "TAKEAWAY",13,UI.SKY,true)
 		if focus!="": c.button("follow_step",Rect2(x+230,top+6,127,25),"Follow flight",UI.FIELD,true,13)
 		c.paragraph(x,top+49,359,reason,15,UI.PAPER,20)

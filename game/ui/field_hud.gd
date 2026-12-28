@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 extends RefCounted
-## Both seats see one route and instrument fix. The pilot controls wheel
-## torque and brakes. Only the engineer can task or turn the scanner.
+## Both seats see one route and instrument fix. A single rider operates
+## both the drive and the scanner while a partner works on foot.
 const UI := preload("res://game/ui/surface.gd")
 const Expedition := preload("res://game/model/expedition.gd")
 const Rover := Expedition.Rover
 const Ground := Rover.Ground
 const Assembly := Rover.Assembly
 const Commission := Expedition.Commission
+const MoonHUD := preload("res://game/ui/moonwalk_hud.gd")
+const SiteBoard := preload("res://game/ui/site_board.gd")
+var board := SiteBoard.new()
+var boots := MoonHUD.new()
+var on_foot := false
 const PITCH := ["A","B","C"]
 const COLORS := [Color("ffcb66"),Color("94d9ff"),Color("6fe0cc")]
 const PANEL := Color("061225ed")
@@ -27,7 +32,11 @@ static func visible(s: Dictionary) -> bool:
 
 
 static func systems(v) -> bool:
-	return v.link.state.crew.size()==1 or not v.pilot
+	return Expedition.seat_controls(v.s.expedition,v.link.seat,v.link.state.pilot,v.link.state.crew.size()==2,false)
+
+
+static func driver(v) -> bool:
+	return Expedition.seat_controls(v.s.expedition,v.link.seat,v.link.state.pilot,v.link.state.crew.size()==2,true)
 
 
 static func down(v, key: Key, control: String) -> bool:
@@ -35,7 +44,20 @@ static func down(v, key: Key, control: String) -> bool:
 
 
 func read_controls(v, focused: bool) -> void:
-	var enabled: bool = focused and v.drawer=="" and Expedition.active(v.s)
+	var enabled: bool = focused and v.drawer=="" and Expedition.active(v.s) and not board.showing
+	var current: bool = MoonHUD.walking(v) and v.s.expedition.phase!="commission"
+	boots.sample(v.s.expedition,v.s.time,str(v.link.seat))
+	if current!=on_foot:
+		on_foot = current
+		previous = {}
+		last_pan = 0.0
+		chart = false
+		expanded = false
+		boots.reset()
+	if v.s.expedition.phase in ["commission","done"]: board.close()
+	if current:
+		boots.controls(v,enabled)
+		return
 	if v.s.expedition.phase=="commission":
 		previous = {}
 		last_pan = 0
@@ -54,7 +76,7 @@ func read_controls(v, focused: bool) -> void:
 				next_trim[i] = v.clock+0.07
 		return
 	last_trim.fill(0.0)
-	if v.pilot:
+	if driver(v):
 		var gas := int(down(v,KEY_W,"go"))-int(down(v,KEY_S,"reverse")) if enabled else 0
 		var steer := int(down(v,KEY_D,"right"))-int(down(v,KEY_A,"left")) if enabled else 0
 		var brake := not enabled or down(v,KEY_SPACE,"brake") or (gas==0 and steer==0 and absf(v.s.expedition.rover.speed)<0.35)
@@ -86,6 +108,15 @@ static func action(e: Dictionary) -> String:
 
 func press(v, op: String) -> void:
 	match op:
+		"walk_map","walk_close": boots.show_map = not boots.show_map
+		"clear_bearing","stop_route": boots.route = -1
+		"walk_help": boots.help = not boots.help
+		"layout":
+			if v.drawer!="": v.toggle_drawer("")
+			if not v.clean and v.s.expedition.phase not in ["done","commission"]: board.open(v,true)
+		"step_in","step_out","hop","test_kit","recover_seat":
+			v.link.send({"op":op})
+			if op=="recover_seat": v.toggle_drawer("")
 		"chart": chart = not chart
 		"controls": expanded = not expanded
 		"aerial":
@@ -94,14 +125,22 @@ func press(v, op: String) -> void:
 				v.scene.center_camera()
 				v.scene.view_mode = "aerial"
 		"restart_lab","exit":
+			var fresh: bool = op=="restart_lab" and v.s.expedition.job=="builder"
+			if fresh and v.confirm!="reset_lab":
+				v.confirm = "reset_lab"
+				v.confirm_at = v.clock
+				return
 			v.link.show_campus = op=="exit"
-			v.link.send({"op":"hangar" if op=="exit" else "restart_lab"})
+			v.link.send({"op":"hangar" if op=="exit" else "restart_lab","fresh":fresh})
 			v.toggle_drawer("")
 			v.scene.center_camera()
 		"park_rover","field_work","claim_site","tow":
 			v.link.send({"op":op})
 			if op=="tow": v.toggle_drawer("")
 		_:
+			if op.begins_with("route_"):
+				boots.navigate(v,int(op.trim_prefix("route_")))
+				return
 			if op.begins_with("lab_"):
 				v.link.send({"op":"restart_lab","exercise":op.trim_prefix("lab_")})
 				return
@@ -113,6 +152,33 @@ func press(v, op: String) -> void:
 
 func key(v, code: Key) -> void:
 	if v.drawer!="": return
+	if code==KEY_B:
+		press(v,"layout")
+		return
+	var e: Dictionary = v.s.expedition
+	if e.phase not in ["commission","done"]:
+		if code==KEY_V:
+			press(v,"step_in" if MoonHUD.walking(v) else "step_out")
+			return
+		if code==KEY_F and e.phase=="build" and e.build.stage=="ready":
+			# A geologist can keep working elsewhere until the crew is ready.
+			if not MoonHUD.walking(v) or Expedition.Tools.nearest(e,str(v.link.seat)).get("tool")=="check":
+				press(v,"test_kit")
+				return
+		if MoonHUD.walking(v):
+			if code>=KEY_0 and code<=KEY_6:
+				boots.navigate(v,code-KEY_0)
+				return
+			match code:
+				KEY_H: press(v,"walk_help")
+				KEY_T: press(v,"aerial")
+				KEY_C: v.scene.center_camera()
+				KEY_SPACE: press(v,"hop")
+				KEY_M: press(v,"walk_map")
+				KEY_P:
+					if v.s.training.id!="": v.press("tasks")
+			return
+		if (e.phase=="build" or e.job=="builder") and code==KEY_F: return
 	if v.s.expedition.phase=="commission" and code in [KEY_F,KEY_H]: return
 	match code:
 		KEY_M: chart = not chart
@@ -124,7 +190,7 @@ func key(v, code: Key) -> void:
 		KEY_F:
 			var op := action(v.s.expedition)
 			if v.clean and Expedition.active(v.s):
-				if (v.pilot if op=="park_rover" else systems(v)): press(v,op)
+				if (driver(v) if op=="park_rover" else systems(v)): press(v,op)
 			elif ("field:"+op) in v.regions: v.activate("field:"+op)
 		KEY_1,KEY_2,KEY_3:
 			if v.s.expedition.phase=="survey": press(v,"site_"+str(code-KEY_1))
@@ -133,10 +199,17 @@ func key(v, code: Key) -> void:
 func draw(v) -> void:
 	var e: Dictionary = v.s.expedition
 	var r: Dictionary = e.rover
+	if board.showing:
+		board.draw(v)
+		return
+	if MoonHUD.walking(v) and e.phase!="commission":
+		boots.draw(v)
+		return
 	var lab := Expedition.practice(v.s)
-	var pilot: bool = v.pilot
+	var pilot := driver(v)
 	var engineer := systems(v)
 	var job := "Solo" if pilot and engineer else ("Pilot" if pilot else "Engineer")
+	if not e.walkers.is_empty() and e.phase!="commission": job = "At wheel"
 	if r.remote: job = "Remote"
 	var h: float = v.size.y
 	var w: float = v.size.x
@@ -166,6 +239,19 @@ func draw(v) -> void:
 		if chart: report(v,e,w-402,68,engineer)
 		commission_panel(v,e,pilot,engineer)
 		return
+	if not r.remote:
+		v.button("field:step_out",Rect2(153,137,123,31),"Step out   V",UI.SEA,Expedition.stopped(r) and e.working<0,13,"Bring Trail to a stop first.")
+	if maxi(e.site,e.chosen)>=0 and e.phase!="build":
+		v.button("field:layout",Rect2(283,137,121,31),"Site plan   B",UI.FIELD,true,13)
+	if e.phase=="build" or e.job=="builder":
+		if e.phase=="build":
+			build_panel(v,e)
+		else:
+			v.plate(Rect2(16,h-100,566,84))
+			v.label(33,h-68,"Outpost online   ·   Three buildings complete",17,UI.SEA,true)
+			v.label(33,h-42,"Keep exploring or return to campus with Esc.",14,UI.PAPER)
+		site_controls(v,e)
+		return
 	var target := Expedition.target(e)
 	var p := Rover.position(r)
 	var destination := Ground.site_at(target)
@@ -194,7 +280,8 @@ func draw(v) -> void:
 	elif e.phase=="return":
 		hint = "Ready to park. The rover stays on Oru."
 		caption = "Park   F"
-		available = pilot
+		available = pilot and e.walkers.is_empty()
+		if not e.walkers.is_empty(): hint = "Wait for your partner to board Trail."
 	elif e.working>=0:
 		hint = "Keep the mast steady   ·   %d%%" % (100*e.work/Expedition.WORK_TIME)
 		caption = "Scanning" if e.phase=="survey" else "Unloading"
@@ -214,6 +301,9 @@ func draw(v) -> void:
 		available = engineer
 		hint = "In range. Keep the vehicle and mast steady."
 		if e.phase=="haul" and e.job=="crew": caption = "Move in   F"
+	if e.job=="crew" and not e.walkers.is_empty():
+		available = false
+		hint = "Both researchers must board Trail to move in."
 	if not pilot and op=="park_rover": caption = "Pilot parks"
 	if not engineer and op!="park_rover": caption = "Engineer"
 	var y := h-96.0
@@ -227,6 +317,8 @@ func draw(v) -> void:
 	else:
 		inset(v,e,target,Vector2(w-125,h-125))
 		marker(v,target,align_target(e,near,aligned),dist)
+	if not e.walkers.is_empty(): partner(v,e)
+	if chart: boots.monitor(v,e,w-344,435)
 	if target>=0 and e.phase!="return" and dist<16 and op=="field_work" and here not in e.samples:
 		meter(v,e,target,engineer,y-64)
 	if e.phase=="survey" and e.samples.size()>0 and not chart:
@@ -241,6 +333,50 @@ func draw(v) -> void:
 		v.button("field:controls",Rect2(19,137,120,31),"Controls   H",UI.FIELD,true,13)
 
 
+func partner(v, e: Dictionary) -> void:
+	var who := str(3-v.link.seat)
+	if who not in e.walkers: return
+	var other: Dictionary = e.walkers[who]
+	var p := Expedition.Walk.position(other)
+	var dist := p.distance_to(Rover.position(e.rover))
+	var status: String = Expedition.Tools.ACTION.get(other.tool,"On foot")
+	if int(who) not in v.link.state.crew: status = "Offline   ·   Esc to recall"
+	v.plate(Rect2(16,177,315,38))
+	v.label(31,201,"Partner  %.1f m" % dist,14,UI.SEA,true)
+	v.label(144,201,status,14,UI.PAPER,true,172,HORIZONTAL_ALIGNMENT_RIGHT)
+	MoonHUD.tag(v,p,2.1,"Partner   %.0f m" % dist,UI.SEA)
+
+
+func build_panel(v, e: Dictionary) -> void:
+	var y: float = v.size.y-105
+	var ready: bool = e.build.stage=="ready"
+	var issue := Expedition.check_kit(e,str(v.link.seat)) if ready else ""
+	var text := "Choose a footprint with B, then step out with V."
+	if e.build.stage!="plan": text = "Step out to work on the two marked joints."
+	if ready: text = issue if issue!="" else "F starts both checks. Hold both readings in the bands."
+	if e.job=="builder" and e.build.stage=="plan": text = "B selects a building. Step out and approach A or B."
+	v.plate(Rect2(16,y,655,89))
+	v.label(32,y+33,MoonHUD.phase_text(e),17,UI.GOLD,true,458)
+	v.label(32,y+62,text,14,UI.PAPER,false,452)
+	if ready:
+		v.button("field:test_kit",Rect2(491,y+18,163,50),"Test kit   F",UI.GOLD,issue=="",15)
+	else:
+		v.button("field:layout",Rect2(491,y+18,163,50),"Site plan   B",UI.FIELD,true,15)
+
+
+func site_controls(v, e: Dictionary) -> void:
+	if chart:
+		report(v,e,v.size.x-402,68,systems(v))
+		boots.monitor(v,e,v.size.x-344,435)
+	else:
+		if e.phase=="build": MoonHUD.sites(v,e,str(v.link.seat))
+		inset(v,e,e.site,Vector2(v.size.x-125,v.size.y-125))
+	partner(v,e)
+	if expanded: manual(v,driver(v),systems(v))
+	else:
+		v.button("field:controls",Rect2(19,137,120,31),"Controls   H",UI.FIELD,true,13)
+
+
 func align_target(e: Dictionary, near: bool, aligned: bool) -> int:
 	if e.phase=="return" or not near: return 0
 	return 2 if aligned else 1
@@ -248,7 +384,7 @@ func align_target(e: Dictionary, near: bool, aligned: bool) -> int:
 
 func commission_panel(v, e: Dictionary, pilot: bool, engineer: bool) -> void:
 	var y: float = v.size.y-207
-	var kit: Array = Commission.BRIEFS[e.job]
+	var kit: Array = Commission.BRIEFS[e.project]
 	var controls := Commission.dials(e)
 	var panel: Dictionary = e.setup
 	v.plate(Rect2(16,y,602,191))
@@ -330,7 +466,7 @@ func report(v, e: Dictionary, x: float, y: float, engineer: bool) -> void:
 func route(v, e: Dictionary, x: float, y: float) -> void:
 	var r: Dictionary = e.rover
 	var depot: Dictionary = Ground.SITES[e.site]
-	var dest: int = e.site if e.phase=="haul" else -1
+	var dest := Expedition.target(e)
 	var end: String = depot.name if dest>=0 else "Lark"
 	var here := Rover.position(r)
 	var distance := here.distance_to(Ground.site_at(dest))
@@ -384,17 +520,18 @@ func route(v, e: Dictionary, x: float, y: float) -> void:
 
 
 func manual(v, pilot: bool, engineer: bool) -> void:
-	v.plate(Rect2(16,134,288,208))
-	v.button("field:controls",Rect2(24,141,272,31),"Hide controls   H",UI.FIELD,true,13)
+	var y := 223 if not v.s.expedition.walkers.is_empty() else 177
+	v.plate(Rect2(16,y,288,208))
+	v.button("field:controls",Rect2(24,y+7,272,31),"Hide controls   H",UI.FIELD,true,13)
 	for i in range(5):
 		var name: String = ["go","reverse","left","right","brake"][i]
 		var label: String = ["W","S","A","D","Brake"][i]
-		v.button("field:"+name,Rect2(25+i*54,179,51,36),label,UI.FIELD,pilot,13)
-	v.label(30,239,"Drive, reverse, steer and brake",14,UI.MUTED)
-	v.label(30,265,"Q / E   aim mast     ·     F   use tool",14,UI.PAPER)
-	v.label(30,290,"Drag   orbit     ·     Scroll   zoom",14,UI.PAPER)
-	v.label(30,315,"C   chase camera     ·     M   details",14,UI.PAPER)
-	if not engineer: v.label(30,335,"Your partner controls the scanner.",12,UI.SEA)
+		v.button("field:"+name,Rect2(25+i*54,y+45,51,36),label,UI.FIELD,pilot,13)
+	v.label(30,y+105,"Drive, reverse, steer and brake",14,UI.MUTED)
+	v.label(30,y+131,"Q / E   aim mast     ·     F   use tool",14,UI.PAPER)
+	v.label(30,y+156,"Drag   orbit     ·     Scroll   zoom",14,UI.PAPER)
+	v.label(30,y+181,"C   chase camera     ·     M   details",14,UI.PAPER)
+	if not engineer: v.label(30,y+201,"Your partner controls the scanner.",12,UI.SEA)
 
 
 func inset(v, e: Dictionary, target: int, center: Vector2) -> void:
@@ -424,6 +561,10 @@ func inset(v, e: Dictionary, target: int, center: Vector2) -> void:
 	var right := nose.orthogonal()
 	v.draw_line(eye,eye+Ground.forward(r.angle)*18.0,UI.SEA,2,true)
 	v.draw_colored_polygon(PackedVector2Array([eye+nose*9,eye-nose*6+right*5,eye-nose*3,eye-nose*6-right*5]),UI.GOLD)
+	for who: String in e.walkers:
+		var dot := center+Expedition.Walk.position(e.walkers[who])*ratio
+		v.draw_circle(dot,4,UI.PAPER,true,-1,true)
+		v.draw_arc(dot,7,0,TAU,24,UI.SEA if who=="2" else UI.GOLD,1.7,true)
 	v.label(center.x-83,center.y+93,"50 m",12,UI.MUTED)
 	v.line(center.x-45,center.y+89,center.x-45+50*ratio,center.y+89,UI.MUTED,1.5)
 	v.label(center.x+11,center.y+93,"M   sites" if Expedition.scouting(e) else "M   route",12,UI.PAPER,true)

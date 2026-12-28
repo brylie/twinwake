@@ -25,7 +25,7 @@ static func instrument(name: String, units: String, limit: float, goal: float) -
 
 static func dials(e: Dictionary) -> Array:
 	var site: Dictionary = Ground.SITES[e.site]
-	match e.job:
+	match e.get("project",e.job):
 		"grid":
 			return [instrument("Array tilt","°",90.0,site.tilt),instrument("Drill depth"," m",2.0,site.depth)]
 		"habitat":
@@ -73,7 +73,7 @@ static func valid(e: Dictionary) -> bool:
 	var panel: Variant = e.get("setup")
 	if not panel is Dictionary: return false
 	if e.phase!="commission": return panel.is_empty()
-	if e.job not in JOBS or e.job not in e.modules: return false
+	if e.project not in JOBS or e.project not in e.modules: return false
 	if not Assembly.number(panel.get("steady"),0,HOLD): return false
 	for k: String in ["setting","rates","ttl"]:
 		if not panel.get(k) is Array or panel[k].size()!=2: return false

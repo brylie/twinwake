@@ -8,7 +8,7 @@ send intentions through `Session.command`. Only the host advances `Flight`.
 A client renders a snapshot, controls its own camera, and has no separate
 physics simulation to reconcile.
 
-`Link` uses protocol 4 on TCP 42821 for one guest on a trusted LAN. `Channel`
+`Link` uses protocol 5 on TCP 42821 for one guest on a trusted LAN. `Channel`
 frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
 partial reads and writes and times out silent peers after eight seconds.
 Idle seats send a heartbeat every second of wall time. Each poll checks
@@ -45,7 +45,8 @@ Vehicle Assembly, Tracking and Research all read the same host state.
 The Rover Lab borrows the current seats and starts a temporary flight
 at the lunar surface. It uses the actual driving, work and commissioning
 rules. Leaving it restores the prior design and assignment without
-writing an award, save, survey or delivery.
+writing an award, flight save, orbital survey or delivery. Build on Oru
+adds a dedicated lab slot for the plan, completed work and field science.
 
 The pilot controls flight. In paired assignments `Program.SYSTEMS`
 reserves navigation planning, equipment, chute deployment and port-height
@@ -259,16 +260,54 @@ The delivery chart samples ground height and rover clearance every
 at the edge of the rover's clearance radius. The driver steers around
 it. Level braking tests compare the integrated distance to v²/(2a).
 
-The pilot drives and parks. The engineer selects a site and pans a
-stabilized scanner. The host expires unattended inputs after 0.31 s
-and brakes on disconnect. A scan needs 2.4 s at rest within 8 m and
-10° of aim. A delivery uses 3.65 m. Two scans qualify the crew to mark
-a site. Power, habitat and greenhouse commissioning each require two
-independently adjusted readings, stationary in tolerance for 1.85 s.
-Solo players adjust them in turn. Hardware follows the accepted readings.
+With both seats occupied, the pilot drives and parks. The engineer
+selects a site and pans a stabilized scanner. The host expires unattended
+inputs after 0.31 s and brakes on disconnect. A scan needs 2.4 s at rest
+within 8 m and 10° of aim. A delivery uses 3.65 m. Two different sites
+measured with the mast or the corer qualify the crew to mark a site.
+
+### Surface crew and instruments
+
+`Moonwalk` uses the network seat as the suit identity. The rover's
+occupancy mask removes 135 kg per departing crew member, including
+the suit. The last rider has both controls. No one can drive from a
+suit. Bringing the crew to the habitat, parking and towing all require
+everyone back aboard. A guest who drops out leaves a stopped suit.
+They may rejoin it or the host can explicitly recall it to a stopped
+rover. Unattended tools release without setting a bolt.
+
+The client maps movement onto camera-relative horizontal axes. The
+host integrates acceleration, sliding, terrain height and an unpowered
+hop with a 2.05 m/s vertical push under Oru gravity. Each suit collides
+with Trail, the lander, its partner, rocks, deployed instruments and
+building footprints. The renderer solves both legs against terrain and
+both gloves against the hand tool. Footprints, camera motion and the
+rolling signal plot are local. A station's relative signal uses wheel
+contact, motion, load and attenuation with distance to the rover. The
+model is a demonstration of these relationships, without calibrated
+physical units or a simulated subsurface.
+
+### Building and commissioning
+
+`SitePlan` shares a site-relative horizontal offset and heading between
+the editor, rendering, collision checks and tool targets. A proposal
+changes one footprint and names its expected revision. The host
+validates before and after rounding to 0.5 m and 15° increments.
+It reserves the southern access lane, outcrop, instrument and unloading
+pad, checks the rotated entrance and leaves room to stand at both
+joints. Edits cannot move a foundation after it has been levelled.
+
+`Fieldwork` verifies a stationary suit within 1.87 m of each point.
+Each seat can hold one tool. Independent anchors and seams can progress
+together. The foundation locks after 1.35 s of surveying the ground.
+Anchor drivers need release between 1.06 and 1.96 s. Welding both seams
+enables commissioning. The rover must stop within 13 m of the beacon.
+Power, habitat and greenhouse commissioning each require two readings
+stationary in tolerance for 1.85 s. Solo players adjust them in turn.
+Hardware follows the accepted readings.
 
 `Expedition` keeps work in the flight until recovery. The host commits
-the site, Waystation's orbital state, modules and supplies to `Outpost`
+the layout, samples, instruments, orbit, modules and supplies to `Outpost`
 only if the departing revision still matches. Loading the same checkpoint
 twice cannot deliver a second pallet. The relay provides the location
 fix for later landings. Tracking displays its orbit and the selected
@@ -400,15 +439,25 @@ and event history. Only clear 1× coasts qualify. The lunar and splashdown
 records are automatic. Restores start at 1× with the host piloting and no
 locks, votes, observation stops or suits outside. Version 1 upgrades add
 equipment and recompute burn duration for changed dry mass. Unsafe old plans
-are cleared with an event asking for a new plan. Format 4 imports versions
+are cleared with an event asking for a new plan. Format 5 imports versions
 1 and 2 as free flight with default program, work and payload state. It
 updates the collar clearance of version 3 landers. A rescue with two
 passengers already aboard keeps its earlier 160 kg allowance through
-recovery, including after saving again.
+recovery, including after saving again. Version 4 expeditions retain the
+original building coordinates, with both crew seats accounted for and
+no hand samples or field instruments added by migration.
 
 New saves retain the assignment, repair progress, expedition, lander
 epoch and rendezvous when present. `ardin.json` and `program.json`
-are separate host files. Program format 2 imports version 1 records
-with a fresh outpost. Rewinding a flight preserves coverage, qualifications
+are separate host files. Program format 3 imports version 1 records
+with a fresh outpost and version 2 with the prior site, buildings,
+harvests and stores. Rewinding a flight preserves coverage, qualifications
 and committed deliveries. Invalid charts or ledgers are left on disk and
 the affected progress stays in memory with a warning.
+
+
+`building-lab.json` holds one separate lab. `BuildRecord` captures the
+site, plan, installed modules, completed anchors and welds, cores and
+sensors. A restart returns the crew to Trail. Partially completed
+instrument tests resume at the sealed frame. Changes are written only
+when the captured record differs. An unreadable file stays untouched.

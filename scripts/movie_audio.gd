@@ -47,8 +47,8 @@ func mix_loop(track: PackedFloat32Array, channel: AudioStreamPlayer) -> void:
 	cursor.level = level
 
 
-func append(state: Dictionary) -> void:
-	sound.observe(state)
+func append(state: Dictionary, seat: int=0) -> void:
+	sound.observe(state,seat)
 	var track := PackedFloat32Array()
 	track.resize(SAMPLES)
 	for channel: AudioStreamPlayer in loops:

@@ -100,6 +100,7 @@ func _initialize() -> void:
 	legacy(folder.path_join("legacy"))
 	second_release(folder.path_join("second-release"))
 	third_release(folder.path_join("third-release"))
+	fourth_release(folder.path_join("fourth-release"))
 	print("Archive: ", failures, " failures")
 	quit(1 if failures else 0)
 
@@ -232,3 +233,25 @@ func rescue_return(directory: String) -> void:
 		if Flight.Recovery.can_deploy(f.s) and not f.s.recovery.auto: act(host,"deploy")
 		host.advance(0.25)
 	check(Flight.Program.passed(f.s,f.events) and f.s.recovery.speed<=Flight.Recovery.IMPACT_LIMIT,"Recover the 0.3.0 rescue crew")
+
+
+func fourth_release(directory: String) -> void:
+	# Written by the 0.4.0 campaign pilot after the second supply flight.
+	var old := Archive.new(directory)
+	var program: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/program-v2.json"))
+	var vessel: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/supply-v4.json"))
+	check(old.write(Archive.PROGRAM,program)=="" and old.write(Archive.FINISH,vessel)=="","0.4.0 fixtures")
+	var host := Session.new(directory)
+	check(host.records==program.records and host.records.size()==21,"Keep all 21 records")
+	var before: Dictionary = program.outpost
+	var layout := Session.Outpost.Plan.default_layout(true)
+	check(host.outpost.layout==layout and host.outpost.crew and host.outpost.garden,"Retain earlier building positions")
+	check(host.outpost.stock==before.stock and host.outpost.platform==before.platform and host.outpost.runs==2,"Keep the stores, orbit and supply history")
+	check(host.outpost.cores.is_empty() and host.outpost.sensors.is_empty(),"Mast scans do not fabricate hand samples")
+	act(host,"finish")
+	if host.flight==null: return
+	var e: Dictionary = host.flight.s.expedition
+	check(e.layout==layout and e.walkers.is_empty() and e.rover.away==0 and e.job=="sustain" and e.phase=="done","Restore recovered rover and outpost")
+	check(old.read(Archive.FINISH).format==4 and old.read(Archive.PROGRAM).format==2,"Migration leaves 0.4.0 files intact")
+	host.store_program()
+	check(Session.new(directory).outpost==host.outpost,"Reread upgraded program")

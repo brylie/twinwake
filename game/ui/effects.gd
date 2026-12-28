@@ -11,6 +11,7 @@ var switch := AudioStreamPlayer.new()
 var motor := AudioStreamPlayer.new()
 var ratchet := AudioStreamPlayer.new()
 var flow := AudioStreamPlayer.new()
+var soles := AudioStreamPlayer.new()
 var latch: AudioStreamWAV
 var separation: AudioStreamWAV
 var catch: AudioStreamWAV
@@ -26,6 +27,9 @@ func _ready() -> void:
 	add_child(motor)
 	add_child(ratchet)
 	add_child(flow)
+	add_child(soles)
+	soles.stream = noise(0.19,0.096,31.0)
+	soles.volume_db = -22.0
 	engine.stream = noise(2.1, 0.045, 0.0, true)
 	engine.volume_db = -42.0
 	switch.stream = noise(0.055, 0.81, 80.0)
@@ -80,6 +84,7 @@ func toggle() -> void:
 		motor.stop()
 		ratchet.stop()
 		flow.stop()
+		soles.stop()
 
 
 func click() -> void:
@@ -92,7 +97,7 @@ func strike(player: AudioStreamPlayer) -> void:
 	struck.emit(player)
 
 
-func drive_sound(vessel: Dictionary) -> void:
+func drive_sound(vessel: Dictionary, seat: int=0) -> void:
 	# Follow accepted motion, including the short run-down after release.
 	# The motor stays quiet when the brake is on or the arm is at rest.
 	var w: Dictionary = vessel.work
@@ -102,10 +107,27 @@ func drive_sound(vessel: Dictionary) -> void:
 	if expedition.get("phase")=="commission":
 		var rates: Array = expedition.setup.rates
 		effort = 0.54*maxf(absf(rates[0]),absf(rates[1]))
-	elif expedition.get("phase") in ["survey","haul","return"]:
+	elif expedition.get("phase") in ["survey","haul","return","build"]:
 		var r: Dictionary = expedition.rover
 		# Chassis vibration reaches the suited crew through the seats.
-		if not r.remote and r.grounded: effort = minf(0.82,absf(r.speed)*0.103+absf(r.force)*0.063)
+		if not r.remote and r.grounded and str(seat) not in expedition.get("walkers",{}):
+			effort = minf(0.82,absf(r.speed)*0.103+absf(r.force)*0.063)
+		for who: String in expedition.get("walkers",{}):
+			if seat!=0 and int(who)!=seat: continue
+			var boot: Dictionary = expedition.walkers[who]
+			var past: Dictionary = previous.get("expedition",{}).get("walkers",{}).get(who,{})
+			if boot.tool!="":
+				var level: float = {"core":0.74,"driver":0.55,"welder":0.93,"level":0.15,"sensor":0.32}[boot.tool]
+				effort = maxf(effort,level+0.048*sin(boot.age*49.0))
+			if past.is_empty(): continue
+			# Contact reaches this player's helmet through the suit only.
+			if boot.grounded and (not past.grounded or floori(boot.metres/0.63)>floori(past.metres/0.63)):
+				soles.pitch_scale = 0.87 if not past.grounded else 1.0+0.1*sin(boot.metres*3.1)
+				strike(soles)
+			if boot.tool=="driver" and floori(boot.age*8.0)>floori(past.age*8.0): strike(ratchet)
+			if boot.fade>past.fade and boot.result!="":
+				transient.stream = clip if boot.result in ["Too loose","Too tight"] else catch
+				strike(transient)
 	if effort>0.037:
 		motor.volume_db = lerpf(-35.0,-22.0,effort)
 		motor.pitch_scale = 0.51+effort*0.49
@@ -145,7 +167,7 @@ func observe(state: Dictionary, seat: int=0) -> void:
 		previous = {}
 		return
 	var vessel: Dictionary = state.vessel
-	drive_sound(vessel)
+	drive_sound(vessel,seat)
 	air_sound(state,seat)
 	if vessel.throttle > 0:
 		engine.volume_db = lerpf(-34.0, -13.0, sqrt(vessel.throttle))

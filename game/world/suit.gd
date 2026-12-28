@@ -440,6 +440,31 @@ func pose(suit: Dictionary, body_height: float, seconds: float, point: Vector3,
 			jet.basis = Basis(Quaternion(Vector3.UP,direction))
 
 
+# Return local shoulder, elbow and wrist rotations for this shaft.
+# The same solution seats the fingers on portable tools and rover grips.
+func grasp(i: int, grip: Vector3, shaft: Vector3, pole: Vector3) -> Array[Basis]:
+	var offset := grip-arms[i].position
+	var hand := around_handle(offset,shaft,pole)
+	var wrist := offset-hand*Glove.HANDLE
+	var bend := elbow_offset(wrist,pole)
+	var arm := Basis(Quaternion(Vector3.DOWN,bend.normalized()))
+	var fore := Basis(Quaternion(Vector3.DOWN,(wrist-bend).normalized()))
+	return [arm,arm.inverse()*fore,fore.inverse()*hand]
+
+
+func hold_controls(grips: Array[Node3D], seat: int, driving: bool) -> void:
+	readout.text = "DRIVE" if driving else "SCAN"
+	for i in range(2):
+		var d := -1.0 if i==0 else 1.0
+		var point := global_transform.affine_inverse()*grips[seat*2+i].global_transform
+		# The index end of each grip points up. Both thumbs wrap inwards.
+		var pose := grasp(i,point.origin,point.basis.y.normalized()*d,Vector3(d*0.24,-1,-0.04))
+		arms[i].basis = pose[0]
+		elbows[i].basis = pose[1]
+		gloves[i].basis = pose[2]
+		Pressure.drive(rig,true,d,arms[i],elbows[i])
+
+
 func ground_pose(seated: bool, driving: bool=false, steer: float=0.0, gaze: float=0.0) -> void:
 	# The same skeleton, gloves and boots as EVA. Thighs rotate at the hip,
 	# shins fold back and soles stay flat on the floor or pedals.

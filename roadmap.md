@@ -70,6 +70,20 @@
   cannot duplicate deliveries. Flight format 4, program format 2 and
   protocol 4 retain earlier flight records and qualifications on the host.
 
+## Added in 0.5.0
+
+- Walk and jump on Oru. Leave a partner at the wheel, or have both
+  astronauts explore on foot. Each has a camera, collision checks,
+  tools and a place to rejoin after disconnecting.
+- Take cores at four outcrops and install seismometers. Compare the
+  relative ground vibration as Trail moves past.
+- Move and rotate footprints for power and ice, habitat and greenhouse.
+  Level the pad, tighten two anchors, weld the frame and test each system.
+  Site plans are available on campus and at the outpost.
+- Try Build on Oru from the first session. A dedicated lab save keeps
+  progress separate from the supply campaign. Flight format 5 and
+  program format 3 preserve earlier outposts. Both seats use protocol 5.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
@@ -94,8 +108,9 @@ burns are impulsive.
 
 The three site choices share one local field with a 97 m radio radius.
 Later deliveries return to this field. Tracking shows the installed
-equipment. The habitat interior is a scale cutaway. Surface travel uses
-the rover. The game accounts for resident needs only during explicit
+equipment. Each site has a 13 m construction radius and one kit per
+building type. Crews can walk outside. The habitat interior is a scale
+cutaway. The game accounts for resident needs only during explicit
 research shifts and supply runs. Crops offset some of the food demand
 and replenishment remains necessary.
 

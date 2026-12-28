@@ -7,6 +7,10 @@ const Ground := preload("res://game/model/lunar_ground.gd")
 const Commission := preload("res://game/model/commission.gd")
 const Rover := preload("res://game/model/rover.gd")
 const Freight := preload("res://game/world/freight.gd")
+const Seismometer := preload("res://game/world/seismometer.gd")
+const Build := preload("res://game/world/build_site.gd")
+const Plan := Build.Plan
+const Walk := Build.Work.Walk
 const WARM := Color("ffc779")
 const SEA := Color("35a6a4")
 const SEAMS := Color("99a7a4")
@@ -26,16 +30,20 @@ var crops: Node3D
 var bit: Node3D
 var fan: Node3D
 var lamps: OmniLight3D
+var construction := {}
+var sensors: Array[Seismometer] = []
+var flags: Array[Node3D] = []
+var cargo_pad: Node3D
 
 
 func build(ground: Ground, basalt: ShaderMaterial, sample: ArrayMesh) -> void:
 	# The survey instrument points at a real outcrop. No equipment is
 	# installed here until the expedition marks the site.
-	for index in range(Ground.SITES.size()):
-		var stone := pivot(self,ground.point(Ground.site_at(index)+Ground.PROBE))
+	for index in range(4):
+		var stone := pivot(self,ground.point(Walk.rock(index)))
 		var rng := RandomNumberGenerator.new()
 		rng.seed = index+7143
-		var mineral: Color = [Color("ad8561"),Color("adc3d0"),Color("a4563c")][index]
+		var mineral: Color = [Color("ad8561"),Color("adc3d0"),Color("a4563c"),Color("806557")][index]
 		for j in range(13):
 			var a := j*2.39
 			var radius := 0.134*sqrt(j)
@@ -51,6 +59,17 @@ func build(ground: Ground, basalt: ShaderMaterial, sample: ArrayMesh) -> void:
 			var flake := pivot(stone,Vector3(0.45*sin(j*2.39),0.05,0.39*cos(j*2.39)),j*1.7)
 			flake.rotation.z = rng.randf_range(-0.49,0.49)
 			cylinder(flake,0.19,rng.randf_range(0.22,0.61),0.029,0.09,mineral,false,5)
+		var flag := pivot(stone,Vector3(0.55,0,0.3))
+		ring(flag,0.298,0.63,0.017,STEEL)
+		plate(flag,Vector3(0.112,0.536,0),Vector3(0.229,0.137,0.022),HONEY,0.013)
+		stencil(flag,Vector3(0.112,0.535,0.014),"C 0%d" % (index+1),0.049,DARK)
+		flag.visible = false
+		flags.append(flag)
+		var instrument := Seismometer.new()
+		add_child(instrument)
+		instrument.position = ground.point(Walk.sensor(index))
+		instrument.build(index+1)
+		sensors.append(instrument)
 	camp = pivot(self)
 
 
@@ -256,7 +275,15 @@ func dome(parent: Node3D) -> Node3D:
 	return base
 
 
+func orient(node: Node3D, spec: Array) -> void:
+	node.position = Vector3(spec[0],0,spec[1])
+	node.rotation.y = spec[2]
+
+
 func update(e: Dictionary, time: float) -> void:
+	for i in range(sensors.size()):
+		flags[i].visible = i in e.cores
+		sensors[i].present(e,i)
 	var index: int = e.site if e.site>=0 else e.chosen
 	if index<0: return
 	if not camp: camp = pivot(self)
@@ -265,6 +292,22 @@ func update(e: Dictionary, time: float) -> void:
 		var site: Dictionary = Ground.SITES[index]
 		camp.position = Vector3(site.at.x,site.height,site.at.y)
 		beacon = marker(camp)
+	var kit: String = e.project
+	if e.job=="builder":
+		if not cargo_pad:
+			cargo_pad = pivot(camp,Vector3(Ground.STORES.x,0,Ground.STORES.y))
+			plate(cargo_pad,Vector3(0,0.038,0),Vector3(1.7,0.074,1.04),STEEL,0.074)
+			for d: float in [-1,1]:
+				block(cargo_pad,Vector3(0.784*d,0.141,0),Vector3(0.072,0.216,0.93),HONEY)
+			stencil(cargo_pad,Vector3(0,0.048,0.527),"CARGO",0.054,WHITE)
+		cargo_pad.visible = e.phase!="return"
+	for part: String in Plan.KINDS:
+		if part not in construction and (part in e.modules or (kit==part and e.get("phase")=="build")):
+			var builder := Build.new()
+			camp.add_child(builder)
+			builder.make(part)
+			construction[part] = builder
+		if part in construction: construction[part].update(e)
 	var since: float = time-e.placed if e.placed>=0 else 10.0
 	var test: bool = e.get("phase")=="commission"
 	var live: Array = Commission.dials(e) if test else []
@@ -272,9 +315,10 @@ func update(e: Dictionary, time: float) -> void:
 	var b: float = e.setup.setting[1] if test else 1.0
 	if "grid" in e.modules:
 		if not energy: energy = utilities(camp)
-		var opening := smoothstep(0.0,2.5,since) if e.job=="grid" else 1.0
-		var tilt: float = a*live[0].limit if test and e.job=="grid" else Ground.SITES[index].tilt
-		var depth: float = b*live[1].limit if test and e.job=="grid" else Ground.SITES[index].depth
+		orient(energy,e.layout.grid)
+		var opening := smoothstep(0.0,2.5,since) if kit=="grid" else 1.0
+		var tilt: float = a*live[0].limit if test and kit=="grid" else Ground.SITES[index].tilt
+		var depth: float = b*live[1].limit if test and kit=="grid" else Ground.SITES[index].depth
 		for i in range(2):
 			panels[i].rotation.x = (deg_to_rad(tilt)-PI/2)*opening
 			panels[i].rotation.z = (1-2*i)*1.47*(1.0-opening)
@@ -282,13 +326,15 @@ func update(e: Dictionary, time: float) -> void:
 		bit.rotation.y = fmod(time*0.954,TAU)
 	if "habitat" in e.modules:
 		if not habitat: habitat = quarters(camp)
-		var fill := minf(1.0,a/0.72) if test and e.job=="habitat" else 1.0
-		if e.job=="habitat": habitat.scale.y = lerpf(0.14,0.58+0.42*fill,smoothstep(0.0,2.71,since))
-		fan.rotation.z = fmod(time*8.9,TAU) if not test or e.job!="habitat" or b>0.03 else 0.0
+		orient(habitat,e.layout.habitat)
+		var fill := minf(1.0,a/0.72) if test and kit=="habitat" else 1.0
+		habitat.scale.y = lerpf(0.14,0.58+0.42*fill,smoothstep(0.0,2.71,since)) if kit=="habitat" else 1.0
+		fan.rotation.z = fmod(time*8.9,TAU) if not test or kit!="habitat" or b>0.03 else 0.0
 	if "garden" in e.modules:
 		if not greenhouse: greenhouse = dome(camp)
-		if e.job=="garden": greenhouse.scale.y = lerpf(0.23,1.0,smoothstep(0.0,2.51,since))
-		var priming: bool = test and e.job=="garden"
+		orient(greenhouse,e.layout.garden)
+		greenhouse.scale.y = lerpf(0.23,1.0,smoothstep(0.0,2.51,since)) if kit=="garden" else 1.0
+		var priming: bool = test and kit=="garden"
 		crops.visible = e.crop!="idle"
 		var growth := minf(1.0,0.06+a*2.03) if priming else (1.39 if e.crop=="beans" else 1.0)
 		crops.scale.y = growth
@@ -296,6 +342,7 @@ func update(e: Dictionary, time: float) -> void:
 		lamps.light_energy = 2.5*b if priming else (1.48 if crops.visible else 0.0)
 	if "crew" in e.modules and not occupants:
 		occupants = pivot(camp,Vector3(Ground.HAB.x,0,Ground.HAB.y),Ground.HAB_ANGLE)
+		orient(occupants,e.layout.habitat)
 		# Two occupied bunks turn on the pair of EVA porch lamps.
 		for d: float in [-1,1]:
 			light_capsule(occupants,Vector3(d*0.715,2.483,2.386),0.073,MINT)

@@ -20,15 +20,20 @@ static func initial(load: String) -> Dictionary:
 	return {"x":Ground.HOME.x,"z":Ground.HOME.y,"h":0.0,"vertical":0.0,"yaw":0.0,"roll":0.0,"pitch":0.0,
 		"speed":0.0,"steer":0.0,"odometer":0.0,"spin":0.0,"spring":0.0,"force":0.0,"grade":0.0,
 		"charge":1.0,"grounded":true,"remote":false,"cargo":load,"gas":0.0,"turn":0.0,"brake":true,"drive_ttl":0.0,
-		"pan":0.0,"angle":0.0,"pan_ttl":0.0,"blocked":""}
+		"pan":0.0,"angle":0.0,"pan_ttl":0.0,"blocked":"","away":0}
 
 
 static func position(r: Dictionary) -> Vector2:
 	return Vector2(r.x,r.z)
 
 
+static func aboard(r: Dictionary, seat: int) -> bool:
+	return not r.remote and (int(r.away)&seat)==0
+
+
 static func mass(r: Dictionary) -> float:
-	return Size.ROVER_KG+(0.0 if r.remote else SEATED)+Assembly.CARGO_KG[r.cargo]
+	var people := int(aboard(r,1))+int(aboard(r,2))
+	return Size.ROVER_KG+SEATED*0.5*people+Assembly.CARGO_KG[r.cargo]
 
 
 static func sag(r: Dictionary) -> float:
@@ -88,6 +93,17 @@ static func contacts(ground: Ground, r: Dictionary) -> Vector4:
 		(left+aft_r-right-aft_l)*0.25)
 
 
+static func settle(r: Dictionary) -> void:
+	# All four deploy positions must start in contact, even where the
+	# landing field departs slightly from the tangent plane.
+	var pose := contacts(Ground.new(),r)
+	r.h = pose.x
+	r.pitch = pose.y
+	r.grade = pose.y
+	r.roll = pose.z
+	r.spring = sag(r)
+
+
 static func obstruction(p: Vector2, obstacles: Array) -> String:
 	if p.length()>Ground.LIMIT: return "Radio limit"
 	if p.length()<4.25: return "Lark"
@@ -98,7 +114,13 @@ static func obstruction(p: Vector2, obstacles: Array) -> String:
 	return ""
 
 
-static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float) -> void:
+static func clears_person(p: Vector2, yaw: float, point: Vector2, margin: float=0.0) -> bool:
+	var along := Ground.forward(yaw)
+	var delta := point-p
+	return absf(delta.dot(along))>1.91+margin or absf(delta.dot(along.orthogonal()))>1.51+margin
+
+
+static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, people: Dictionary={}) -> void:
 	r.drive_ttl = maxf(0.0,r.drive_ttl-dt)
 	r.pan_ttl = maxf(0.0,r.pan_ttl-dt)
 	if r.drive_ttl<=0:
@@ -115,6 +137,7 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float) -> 
 	var here := contacts(ground,r)
 	r.grade = here.y
 	var normal := g*cos(here.y)*cos(here.z)
+	var old_yaw: float = r.yaw
 	if r.grounded:
 		var drive: float = 4.0*TORQUE*r.gas/Size.TYRE
 		var max_v := (MAX_SPEED if r.gas>=0.0 else 4.2)*lerpf(0.35,1.0,smoothstep(0,0.12,r.charge))
@@ -142,6 +165,11 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float) -> 
 	var ds: float = 0.5*(prev_speed+r.speed)*dt
 	var next := position(r)+Ground.forward(r.yaw)*ds*cos(here.y)
 	r.blocked = obstruction(next,obstacles)
+	for walker: Dictionary in people.values():
+		if not clears_person(next,r.yaw,Vector2(walker.x,walker.z)):
+			r.blocked = "Astronaut"
+			r.yaw = old_yaw
+			break
 	if r.blocked=="":
 		r.x = next.x
 		r.z = next.y

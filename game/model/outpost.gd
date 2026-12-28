@@ -6,6 +6,8 @@ extends RefCounted
 const Ground := preload("res://game/model/lunar_ground.gd")
 const Assembly := preload("res://game/model/assembly.gd")
 const Orbit := preload("res://game/model/orbit.gd")
+const Fieldwork := preload("res://game/model/fieldwork.gd")
+const Plan := Fieldwork.Plan
 const SURFACE := ["scout","grid","habitat","crew","garden","sustain"]
 const JOBS := SURFACE+["platform"]
 const FREIGHT := {"scout":"scout","grid":"grid","habitat":"habitat","crew":"mixed","garden":"garden","sustain":"mixed"}
@@ -33,6 +35,7 @@ const CROPS := {
 static func initial() -> Dictionary:
 	return {"revision":0,"site":-1,"samples":[],"platform":{},"grid":false,"habitat":false,"crew":false,
 		"garden":false,"crop":"idle","days":0,"runs":0,"metres":0.0,"harvest":0.0,
+		"layout":Plan.default_layout(),"cores":[],"sensors":[],
 		"stock":{"food":0.0,"water":0.0,"air":0.0,"power":0.0},"last":""}
 
 
@@ -53,11 +56,13 @@ static func valid_samples(samples: Variant) -> bool:
 
 static func normalize(o: Dictionary) -> void:
 	for k: String in ["days","site","runs","revision"]: o[k] = int(o[k])
-	for i in range(o.samples.size()): o.samples[i] = int(o.samples[i])
+	for k: String in ["cores","sensors","samples"]:
+		for i in range(o[k].size()): o[k][i] = int(o[k][i])
 
 
 static func valid(o: Variant, records: Dictionary) -> bool:
 	if not o is Dictionary or not Assembly.whole(o.get("site"),-1,Ground.SITES.size()-1): return false
+	if Plan.issue(o.get("layout"))!="" or not Fieldwork.valid_science(o): return false
 	if not valid_samples(o.get("samples")) or (o.site>=0)!=("scout" in records): return false
 	if o.site>=0 and (o.site not in o.samples or o.samples.size()<2): return false
 	if o.site<0 and not o.samples.is_empty(): return false
@@ -166,6 +171,9 @@ static func complete(o: Dictionary, s: Dictionary) -> bool:
 		if o.platform.is_empty(): o.platform = s.ops.deployed.duplicate(true)
 	else:
 		o.metres += e.rover.odometer
+		o.layout = e.layout.duplicate(true)
+		o.cores = e.cores.duplicate()
+		o.sensors = e.sensors.duplicate()
 		match e.job:
 			"scout":
 				if o.site<0:

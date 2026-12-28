@@ -58,6 +58,19 @@ func measure(section: Section) -> void:
 	check(gap>0.0 and rows>=0,"No crossing between seats")
 
 
+func measure_controls(rover: Section.Trail) -> void:
+	for seat in range(2):
+		var rider := rover.riders[seat]
+		var pose := "DRIVE" if rover.driver==seat+1 else "SCAN"
+		check(rider.readout.text==pose,"Control assigned to the right seat")
+		for i in range(2):
+			var glove := rider.gloves[i]
+			var grip := rover.grips[2*seat+i]
+			var gap := glove.to_global(rider.Glove.HANDLE).distance_to(grip.global_position)
+			var up := glove.global_basis.x.dot(grip.global_basis.y)*(-1 if i==0 else 1)
+			check(gap<0.003 and up>0.998,"Glove follows the grip with thumb up, error %.1f mm" % (1000*gap))
+
+
 func exercise() -> void:
 	check(DirAccess.make_dir_recursive_absolute(output)==OK,"Temp view directory")
 	root.add_child(game)
@@ -92,9 +105,11 @@ func exercise() -> void:
 	check(section.vehicle.cargo.visible and Section.Rover.mass(section.parked)==781,"Habitat pallet aboard")
 	for direction: float in [-1.0,1.0]:
 		section.parked.steer = Section.Rover.LOCK*direction
-		section.vehicle.update(section.level,section.parked,true,false)
-		await draw_frames()
-		measure(section)
+		for pilot in [1,2]:
+			section.vehicle.update(section.level,section.parked,true,false,pilot)
+			await draw_frames()
+			measure(section)
+			measure_controls(section.vehicle)
 	click("section:habitat")
 	await capture("fit-habitat")
 	check(section.camera.size==framing,"Habitat and rover keep the same reference metre")

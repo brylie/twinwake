@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: Apache-2.0
+extends "res://tests/rover_link.gd"
+## Host and guest each control their own astronaut over the game's TCP
+## path. This includes a real disconnect with a tool trigger held down.
+const Hiker := Driver.Hiker
+const Walk := Hiker.Walk
+const Work := Hiker.Tools
+
+
+func hike_to(point: Vector2) -> void:
+	for step in range(220):
+		var pos := Walk.position(field(guest).walkers["2"])
+		var distance := pos.distance_to(point)
+		if distance<0.24: break
+		guest.send(Hiker.stride((point-pos).normalized()*minf(0.74,distance*1.6)))
+		exchange(2,0.038)
+		if not guest.agreed: return
+	guest.send(Hiker.stride(Vector2.ZERO))
+	exchange(9,0.048)
+	check(Walk.position(field(host).walkers["2"]).distance_to(point)<0.36,"Guest reaches "+str(point))
+
+
+func field_science() -> void:
+	if not board(): return
+	host.send({"op":"rover_lab"})
+	exchange()
+	guest.send({"op":"step_out","seat":1})
+	exchange()
+	check(field(guest).rover.away==2 and field(host).walkers.keys()==["2"],"Server selects guest's own seat")
+	if failures: return
+	guest.send({"op":"drive_rover","gas":1,"turn":0,"brake":false})
+	exchange()
+	check(field(host).rover.gas==0 and "Board" in guest.notice,"No remote driving while on foot")
+	var gas := {"op":"drive_rover","gas":0.84,"turn":0,"brake":false}
+	guest.send({"op":"hop"})
+	for i in range(37):
+		host.send(gas)
+		exchange(2,0.04)
+		if i==6:
+			check(not field(guest).walkers["2"].grounded and field(host).rover.speed>0.3,"Hop while Trail drives off")
+	check(field(guest).rover.odometer>4.0 and field(host).walkers["2"].grounded,"Stay behind on solid ground")
+	hike_to(Walk.PAD_ROCK+Vector2.RIGHT*1.49)
+	if failures: return
+	var op := {"op":"use_tool","tool":"core","index":3}
+	guest.send(op)
+	exchange(4,0.037)
+	check(field(host).walkers["2"].age>0,"Host sees remote corer")
+	var location := Walk.position(field(guest).walkers["2"])
+	guest.stop()
+	exchange(8,0.061)
+	check(field(host).walkers["2"].tool=="" and field(host).cores.is_empty(),"Lost guest cannot keep drilling")
+	if not board(): return
+	check(Walk.position(field(guest).walkers["2"])==location,"Rejoin in place")
+	var before := Rover.position(field(guest).rover)
+	for i in range(25):
+		guest.send(op)
+		host.send(gas)
+		exchange(2,0.04)
+		if not field(host).cores.is_empty(): break
+	exchange(5,0.04)
+	check(guest.agreed and field(guest).cores==[3] and field(host).cores==[3],"Both receive one sealed sample")
+	check(Rover.position(field(guest).rover).distance_to(before)>2 and Walk.position(field(guest).walkers["2"])==location,"Simultaneous driving and sampling")
+	check(field(guest).cores[0] is int and field(guest).rover.away is int,"Normalised identifiers")
+	hike_to(Walk.PAD_ROCK+Vector2(1.48,1.77))
+	hike_to(Walk.sensor(3)+Vector2(0,1.34))
+	if failures: return
+	for i in range(20):
+		guest.send({"op":"use_tool","tool":"sensor","index":3})
+		exchange(2,0.042)
+		if not field(guest).sensors.is_empty(): break
+	check(field(guest).sensors==[3] and field(host).sensors==[3],"Both see new station")
+	host.send({"op":"hangar"})
+	exchange()
+
+
+func field_build() -> void:
+	host.send({"op":"rover_lab","exercise":"builder","site":0})
+	exchange(6,0.03)
+	var proposal := {"op":"plan_site","kind":"habitat","revision":0,"spec":[8.5,-2.5,-PI/4]}
+	guest.send(proposal)
+	exchange(5,0.04)
+	check(field(host).plan_revision==1 and field(guest).layout.habitat[0]==8.5,"Guest updates the footprint")
+	host.send(proposal)
+	check("changed" in host.notice,"No stale proposal")
+	host.send({"op":"step_out"})
+	guest.send({"op":"step_out"})
+	exchange(8,0.03)
+	check(field(guest).rover.away==3 and field(host).walkers.size()==2,"Two on foot")
+	hike_to(Work.point(field(guest),"level",1,true))
+	if failures: return
+	check(Hiker.go(host.authority,1,Work.point(field(host),"level",0,true)),"Host walks to opposite fixture")
+	host.sync()
+	exchange()
+	for i in range(18):
+		guest.send({"op":"use_tool","tool":"level","index":1})
+		exchange(2,0.041)
+		if field(guest).build.stage=="anchor": break
+	check(field(guest).build.stage=="anchor","Foundation visible to both players")
+	var next := proposal.duplicate(true)
+	next.revision = field(guest).plan_revision
+	guest.send(next)
+	exchange()
+	check("fixed" in guest.notice,"Host locks a foundation")
+	for op: String in ["driver","welder"]:
+		for tick in range(18 if op=="driver" else 27):
+			guest.send({"op":"use_tool","tool":op,"index":1})
+			host.send({"op":"use_tool","tool":op,"index":0})
+			exchange(2,0.04)
+			if tick==8:
+				for desk: Link in [host,guest]:
+					var both: Dictionary = field(desk).walkers
+					check(both["1"].tool==op and both["2"].tool==op and both["1"].index!=both["2"].index,"Both hands at different sockets")
+			if field(guest).build.stage=="ready": break
+		guest.send({"op":"release_tool"})
+		host.send({"op":"release_tool"})
+		exchange(7,0.041)
+		var stage := "frame" if op=="driver" else "ready"
+		check(field(host).build.stage==stage and field(guest).build.stage==stage,"Both see "+stage)
+		if failures: return
+	guest.send({"op":"test_kit"})
+	exchange(5,0.03)
+	check(field(guest).phase=="commission" and field(host).walkers.size()==2,"Start together on foot")
+	for tick in range(69):
+		host.send(Driver.adjust(field(host),0))
+		guest.send(Driver.adjust(field(guest),1))
+		exchange(2,0.05)
+		if field(host).phase!="commission": break
+	exchange()
+	check(field(host).modules==["habitat"] and field(guest).project=="grid","Both return to their boots")
+	check(field(host).walkers.size()==2 and guest.agreed,"No forced boarding")
+
+
+func _initialize() -> void:
+	var dir := OS.get_temp_dir().path_join("twinwake-grounds-%d"%OS.get_process_id())
+	if host.host(0,"127.0.0.1",dir):
+		field_science()
+		if not failures: field_build()
+	else: check(false,host.notice)
+	guest.stop()
+	host.stop()
+	print(checks," live moonwalk checks: ",failures," failures")
+	quit(int(failures>0))

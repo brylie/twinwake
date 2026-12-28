@@ -87,7 +87,11 @@ func render_size() -> Vector2i:
 
 
 func _process(delta: float) -> void:
-	super(delta)
+	present(delta,get_window().has_focus())
+
+
+func present(delta: float, focused: bool) -> void:
+	super._process(delta)
 	if is_instance_valid(tools.selection): tools.selection.visible = false
 	if not link.state.has("vessel"):
 		moving = false
@@ -112,7 +116,7 @@ func _process(delta: float) -> void:
 	if FieldHUD.visible(s):
 		if mapping or atlas.visible: show_map(false)
 		if drawer not in ["","menu","tasks"]: toggle_drawer("")
-		field.read_controls(self,get_window().has_focus())
+		field.read_controls(self,focused)
 	if atlas.visible and s.mode != last_mode and s.mode in ["spool", "burn"]:
 		show_map(false)
 	last_mode = s.mode
@@ -189,13 +193,22 @@ func render_snapshot() -> Dictionary:
 	shown.pitch = lerp_angle(previous.pitch,s.pitch,t)
 	shown.heading = lerp_angle(previous.heading,s.heading,t)
 	if Flight.Expedition.active(previous) and Flight.Expedition.active(s):
+		shown.expedition = s.expedition.duplicate()
+		shown.expedition.walkers = s.expedition.walkers.duplicate(true)
+		for who: String in shown.expedition.walkers:
+			if who not in previous.expedition.walkers: continue
+			var w: Dictionary = shown.expedition.walkers[who]
+			var before: Dictionary = previous.expedition.walkers[who]
+			if Flight.Expedition.Walk.position(w).distance_to(Flight.Expedition.Walk.position(before))>1.5: continue
+			for k: String in ["x","z","h","metres","vx","vz"]: w[k] = lerpf(before[k],w[k],t)
+			w.yaw = lerp_angle(before.yaw,w.yaw,t)
+			if w.tool==before.tool: w.age = lerpf(before.age,w.age,t)
 		var r: Dictionary = s.expedition.rover.duplicate()
 		var old: Dictionary = previous.expedition.rover
 		if FieldHUD.Rover.position(r).distance_to(FieldHUD.Rover.position(old))<3:
 			for k: String in ["x","z","h","pitch","roll","spring","steer"]:
 				r[k] = lerpf(old[k],r[k],t)
 			for k: String in ["yaw","spin","angle"]: r[k] = lerp_angle(old[k],r[k],t)
-			shown.expedition = s.expedition.duplicate()
 			shown.expedition.rover = r
 	draw_state.vessel = shown
 	return draw_state
@@ -218,6 +231,10 @@ func magnify(factor: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if field.board.showing:
+		if field.board.pointer(self,event): accept_event()
+		else: super(event)
+		return
 	if outside and not clean and drawer=="" and not atlas.visible and dragging==0 and pressed_id=="":
 		if tools.pointer_event(self,event):
 			accept_event()
@@ -526,7 +543,10 @@ func menu() -> void:
 		button("field:aerial",Rect2(x+121,y+91,112,36),"Above   T",FIELD,true,14)
 	else:
 		button("sun", Rect2(x + 121, y + 91, 112, 36), "Sun  J", FIELD, true, 14)
-	button("surface", Rect2(x + 242, y + 91, 114, 36), "Surface  B", FIELD, can_view_surface(), 14, "Look down from above 180 m with the crew aboard.")
+	if FieldHUD.visible(s):
+		button("field:layout",Rect2(x+242,y+91,114,36),"Plan   B",FIELD,maxi(s.expedition.site,s.expedition.chosen)>=0 and s.expedition.phase not in ["done","commission"],14)
+	else:
+		button("surface", Rect2(x + 242, y + 91, 114, 36), "Surface  B", FIELD, can_view_surface(), 14, "Look down from above 180 m with the crew aboard.")
 	button("hide", Rect2(x, y + 135, 174, 36), "Hide interface  F2", FIELD, true, 14, "Press F2 or Esc to restore the overlay.")
 	button("fullscreen", Rect2(x + 182, y + 135, 174, 36), "Fullscreen  F11", FIELD, true, 14)
 	button("lightning", Rect2(x,y+179,120,36), "Flash %s  F6" % ("on" if scene.weather else "off"), FIELD, true, 13, "Lightning is local and always off during time acceleration.")
@@ -545,10 +565,19 @@ func menu() -> void:
 	line(x, y + 350, x + 356, y + 350)
 	if FieldHUD.visible(s):
 		var is_lab := Flight.Expedition.practice(s)
-		label(x,y+376,"Rover lab" if is_lab else "Surface operations",15,SKY,true)
-		button("field:tow",Rect2(x,y+389,174,38),"Tow to Lark",FIELD,pilot and Flight.Expedition.active(s) and s.expedition.phase!="commission" and Flight.Expedition.stopped(s.expedition.rover),14,"Stop first. Tow returns Trail to the pad with all measurements and cargo.")
+		var building: bool = s.expedition.job=="builder"
+		var status: String = state.get("building_error","")
+		if status=="": status = "Build lab   ·   Progress saved separately"
+		label(x,y+376,status if building else ("Rover lab" if is_lab else "Surface operations"),14,SKY,true)
+		var offshore: bool = state.crew.size()==1 and "2" in s.expedition.walkers
+		var tow_ok: bool = pilot and Flight.Expedition.active(s) and s.expedition.phase!="commission" and Flight.Expedition.stopped(s.expedition.rover)
+		if offshore:
+			button("field:recover_seat",Rect2(x,y+389,174,38),"Recall offline suit",FIELD,tow_ok,14,"Return your disconnected crewmate to Trail.")
+		else:
+			button("field:tow",Rect2(x,y+389,174,38),"Tow to Lark",FIELD,tow_ok and s.expedition.walkers.is_empty() and s.expedition.job!="builder",14,"Stop and board both suits before towing Trail to the pad.")
 		if is_lab:
-			button("field:restart_lab",Rect2(x+182,y+389,174,38),"Start over",FIELD,link.seat==1,14)
+			var resetting := confirm=="reset_lab" and building
+			button("field:restart_lab",Rect2(x+182,y+389,174,38),"Clear lab build?" if resetting else "Start over",RED if resetting else FIELD,link.seat==1,14)
 			button("field:exit",Rect2(x,y+441,174,40),"Campus",SEA,link.seat==1,14)
 		else:
 			if s.training.id!="":
@@ -558,10 +587,10 @@ func menu() -> void:
 			button("hangar",Rect2(x,y+441,174,40),"End flight?" if confirm=="hangar" else "Back to hangar",RED if confirm=="hangar" else FIELD,link.seat==1,14)
 		button("leave",Rect2(x+182,y+441,174,40),"End session?" if confirm=="leave" else "Leave session",RED if confirm=="leave" else FIELD,true,14)
 		if is_lab:
-			for j in range(4):
+			for j in range(5):
 				var id: String = Flight.Expedition.EXERCISES[j]
-				var text: String = ["Survey","Power","Habitat","Crops"][j]
-				button("field:lab_"+id,Rect2(x+j*90,y+491,85,36),text,SEA if s.expedition.job==id else FIELD,link.seat==1,13,"Restart this drill at your marked site or Copper Ridge. No program progress is spent.")
+				var text: String = ["Survey","Power","Habitat","Crops","Build"][j]
+				button("field:lab_"+id,Rect2(x+j*72,y+491,68,36),text,SEA if s.expedition.job==id else FIELD,link.seat==1,13,"Restart this drill at your marked site or Copper Ridge. No program progress is spent.")
 		else: label(x,y+516,"A tow keeps your samples and cargo.",13,MUTED)
 		return
 	var safe: bool = s.mode == "manual" and state.rate == 1 and state.restriction == "" and state.votes.is_empty()
@@ -743,6 +772,9 @@ func show_map(on: bool, system: bool = false) -> void:
 
 func press(id: String) -> void:
 	id = id.trim_prefix("guide:")
+	if id.begins_with("plan:"):
+		field.board.press(self,id.trim_prefix("plan:"))
+		return
 	if id.begins_with("field:"):
 		field.press(self,id.trim_prefix("field:"))
 		return
@@ -930,6 +962,9 @@ func fly(id: String) -> void:
 func key(code: Key, echo: bool) -> void:
 	if s.is_empty():
 		return
+	if field.board.showing:
+		if not echo or code in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]: field.board.key(self,code)
+		return
 	if atlas.visible:
 		if echo:
 			return
@@ -952,6 +987,9 @@ func key(code: Key, echo: bool) -> void:
 		if not echo:
 			if drawer != "":
 				toggle_drawer("")
+			elif FieldHUD.visible(s) and (field.boots.show_map or field.boots.help):
+				field.boots.show_map = false
+				field.boots.help = false
 			elif FieldHUD.visible(s) and field.chart:
 				field.chart = false
 			elif mapping:

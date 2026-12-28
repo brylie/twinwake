@@ -12,7 +12,7 @@ const Expedition := preload("res://game/model/expedition.gd")
 const SLIDE := preload("res://game/model/rendezvous.gd").SIDE
 const SYSTEMS := ["course","queue","trial","deploy","auto_chutes","plan","deorbit","rendezvous",
 	"meet_harbor","meet_kite","dock","gear","sample_rock","plot_join","beam"]+Expedition.ENGINEER+Payload.ACTIONS+SLIDE
-const FORMAT := 2
+const FORMAT := 3
 const TRIAL_LIMIT := 60
 const SUBORBITAL := ["hop", "edge", "arc"]
 const STATION := ["station", "supply", "rescue"]
@@ -111,7 +111,7 @@ const FLIGHTS := {
 		"name":"First tracks", "needs":["land"], "award":"Construction site",
 		"goal":"Land Trail, survey at least two sites, choose a home for the outpost and drive back.",
 		"why":"Light powers the air loop. Ice supplies water. Measure both before committing to a site.",
-		"crew":"Pilot drives and parks. Engineer aims the scanner, compares results and plants the beacon.",
+		"crew":"Use the mast or step out with V to collect cores. Compare sites in M and place the beacon.",
 		"parts":FIELD_KIT, "steps":["lunar_orbit","detach","landed","sample_rock","deploy_rover","survey_one","survey_two","claim_site","park_rover","ascend","rejoin","return_burn","safe"]},
 	"platform":{
 		"name":"Waystation", "needs":["land","relay"], "award":"Oru relay network",
@@ -123,13 +123,13 @@ const FLIGHTS := {
 		"name":"Power and ice", "needs":["scout","platform"], "award":"Water and power",
 		"goal":"Use Waystation to find the beacon, then drive a folded array and drill to the site.",
 		"why":"Traction is limited in low gravity. A heavy load takes more time to stop under the same brake force.",
-		"crew":"Pilot parks Trail and tilts the array. Engineer verifies the beacon and lowers the drill into ice.",
+		"crew":"Unload together. Use V to walk, B to plan and F to build. Pilot sets tilt. Engineer lowers the drill.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"habitat":{
 		"name":"Room to breathe", "needs":["grid"], "award":"Pressure habitat",
 		"goal":"Transport a packed habitat, seal the air loop and leave a safe home for two.",
 		"why":"An expanding hull fits through the transport envelope. Life support needs power before anyone moves in.",
-		"crew":"Pilot drives the heaviest load and pressurises the cabin. Engineer sets the recycler flow rate.",
+		"crew":"Lay the foundation and share the welds. Pilot pressurises the cabin. Engineer sets airflow.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"crew":{
 		"name":"First residents", "needs":["habitat"], "award":"Research shifts",
@@ -141,7 +141,7 @@ const FLIGHTS := {
 		"name":"Under glass", "needs":["crew"], "award":"Crop experiments",
 		"goal":"Assemble a hydroponic greenhouse and bring the flight crew home. Try a crop in Research.",
 		"why":"Growing food offsets shipments but draws water and power. Compare harvests for the same four days.",
-		"crew":"Pilot adjusts the water feed for the first crop. Engineer tunes the energy for the lamps.",
+		"crew":"Seal the frame together. Pilot sets the water feed. Engineer tunes the lamps.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"sustain":{
 		"name":"Supply line", "needs":["crew"], "award":"Repeatable supply flights",
@@ -210,11 +210,11 @@ const STEPS := {
 	"platform":["Deploy Waystation","Open the bay in Oru orbit. Release the platform clear of the return ship."],
 	"sync_base":["Sync with Waystation","The relay holds the landing beacon coordinates. Download them before separating."],
 	"deploy_rover":["Board Trail","Open the equipment pallet after taking a sample. Both suits ride on the same chassis."],
-	"survey_one":["Scan one site","Park within 8 m. Aim the mast at the exposed rock and keep it steady during the scan."],
+	"survey_one":["Measure one site","Aim the mast within 8 m or walk to the marked outcrop and hold F for a core."],
 	"survey_two":["Compare a second site","Check how sunlight and buried ice change the amount of cargo needed from Ardin."],
 	"claim_site":["Mark a surveyed site","Park by the chosen site. The beacon guides later cargo landings. Your choice persists after recovery."],
-	"delivery":["Connect the shipment","Stop near the centre and aim at the beacon. New modules also need two checks. A/D sets the pilot instrument and Q/E sets the engineer’s."],
-	"park_rover":["Park at Lark","Brake beside the landing legs. Leave the rover here for the next flight before lifting off."],
+	"delivery":["Connect the shipment","Park within 3.65 m of the beacon. Aim at it and press F to unload."],
+	"park_rover":["Park at Lark","Reboard with V and drive home. Brake within 3.4 m of the pad and press F."],
 }
 
 
@@ -328,6 +328,23 @@ static func preflight(id: String, design: Dictionary, records: Dictionary) -> St
 
 static func initial(id: String = "") -> Dictionary:
 	return {"id":id, "peak":0.0, "range":0.0, "turn":false, "insert":false,"trial":0}
+
+
+# Keep one scored delivery per flight, including replays at an installed
+# module. Teach the physical step the current kit actually needs.
+static func cue(key: String, e: Dictionary) -> Array:
+	if key!="delivery" or e.get("job") not in Expedition.Plan.KINDS: return STEPS[key]
+	if e.phase=="build":
+		match e.build.stage:
+			"plan": return ["Place a foundation","B moves the footprint. Step out with V. Level the pad at A or B with F."]
+			"anchor": return ["Tighten anchors   %d / 2" % e.build.anchors.size(),"Release F in the teal band. Too little torque lets the joint slip."]
+			"frame": return ["Seal seams   %d / 2" % e.build.seams.size(),"Hold F at each joint. A continuous weld seals the frame before testing."]
+			"ready": return ["Start the test","Park Trail near the beacon for power. Press F beside the frame or aboard."]
+	if e.phase=="commission":
+		return [Expedition.Commission.BRIEFS[e.project][0],"Release both controls in their bands. A steady reading verifies the system."]
+	if e.phase in ["return","done"]:
+		return ["Commission "+Expedition.Plan.NAMES[e.job],"The field test passed. Recover on Ardin to keep the building."]
+	return STEPS[key]
 
 
 static func marks(events: Array, s: Dictionary) -> Dictionary:

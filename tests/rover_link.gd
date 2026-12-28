@@ -134,6 +134,10 @@ func traverse() -> void:
 	host.send({"op":"pan","value":0.0})
 	host.send({"op":"field_work"})
 	exchange(28,0.1)
+	check(field(guest).phase=="build","The pallet opens into a kit")
+	check(Driver.Hiker.assemble(host.authority),"Assemble the habitat before testing it")
+	host.sync()
+	exchange(12)
 	check(field(guest).phase=="commission" and field(host).phase=="commission","Shared equipment panel")
 	if failures: return
 	for i in range(75):

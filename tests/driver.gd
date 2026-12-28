@@ -7,6 +7,7 @@ const Expedition := Session.Expedition
 const Rover := Expedition.Rover
 const Ground := Rover.Ground
 const Commission := Expedition.Commission
+const Hiker := preload("res://tests/hiker.gd")
 
 
 static func steer(r: Dictionary, goal: Vector2, pace: float=5.6) -> Dictionary:
@@ -57,6 +58,7 @@ static func scan(host: Session, index: int, commission: bool=true) -> bool:
 		print("Scanner rejected ",issue)
 		return false
 	host.advance(Expedition.WORK_TIME+0.2)
+	if e.phase=="build" and not Hiker.assemble(host,who): return false
 	if e.phase=="commission": return configure(host) if commission else true
 	return index in e.samples or e.phase=="return"
 
@@ -75,5 +77,5 @@ static func configure(host: Session) -> bool:
 			var who := 3-host.pilot if i==1 and host.crew.size()==2 else host.pilot
 			if host.command(who,adjust(e,i))!="": return false
 		host.advance(0.1)
-		if e.phase=="return": return true
+		if e.phase in ["return","build"]: return true
 	return false

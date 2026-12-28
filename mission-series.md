@@ -221,13 +221,19 @@ find it parked beside the landing pad.
 - **Engineer** · Select A, B or C with 1–3. Once parked within 8 m,
   turn the mast with Q/E to centre the dot. Shift slows the movement.
   Press F and keep the instrument steady for 2.4 s. The mast holds its
-  compass heading as the rover turns. Scan at least two separate sites.
+  compass heading as the rover turns. Measure at least two separate sites.
+- **Field scientist** · Either seat can step out with **V**. Walk to
+  the outcrop, stop within 1.8 m of the marker and hold **F** to take
+  a core instead of using the mast. The other player can drive on.
+  A second hold at the nearby instrument point installs a seismometer.
+  Try comparing two passes at different speeds. The outcrop at Lark
+  is for practice and does not qualify as one of the three sites.
 - **Together** · Compare sunlight and ice in **M**. Which resource will
   run short if you grow food here? Park at a measured site and press
   **F** to plant the beacon. On a replay the existing beacon stays put.
   You can still add readings for the third site.
 
-Drive back to the marked pad next to Lark. Stop inside 3.4 m and have the
+Reboard stopped Trail with **V**. Drive back to Lark. Stop within 3.4 m and have the
 pilot press **F**. Lift off, rendezvous and recover. Only a safe return
 commits the chosen site. The campus **Tracking** building will show it.
 
@@ -246,14 +252,25 @@ If you see a red marker, go around the obstacle. Watch the braking estimate
 on the descent. Compare the stop from 6 m/s with the same reading on the
 empty trip back to Lark.
 
-Park within 3.65 m of the site centre, leaving room
-for the equipment. Aim the mast at the beacon and press **F**. The
-rover brakes while a module unfolds.
+Park within 3.65 m of the site centre, leaving room for the equipment.
+Aim the mast at the beacon and press **F**. For 17, 18 and 20 this
+unloads a kit on the cargo pad. Before laying the foundation, press **B**
+to plan the site together. You can also do this on campus between flights.
+Choose one footprint, drag or use the arrows, turn it with **Q/E** and
+apply with **Enter**. Keep the southern approach and the stairs clear.
+
+Step out with **V**. Approach A or B and stand outside the footprint.
+Hold **F** to lay the foundation and lock its position. Divide the
+two anchors between the crew. Hold **F**, then release in the teal band
+to set the torque. Weld both joints by holding **F** at each one.
+One person can also work around the frame in sequence. Park Trail
+within 13 m of the beacon and press **F** beside the frame or from
+a seat to begin testing.
 
 For each paired test the pilot uses **A/D**, the engineer uses **Q/E**.
 Release the controls with both markers in the teal bands. Solo, set one
 and then the other. The rig checks both settings before it releases the
-rover. Finish every trip at Lark and recover the return vehicle on Ardin.
+rover. Both players reboard with **V**. Finish every trip at Lark and recover the return vehicle on Ardin.
 
 **17 Power and ice.** Angle the array for local sunlight and lower
 the drill to the surveyed layer. A sunlit shelf can be short of water.

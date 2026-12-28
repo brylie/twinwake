@@ -3,9 +3,58 @@ extends SceneTree
 const Pilot := preload("res://tests/expeditions.gd")
 
 
+class SurveyPilot extends Pilot:
+	func prepare(id: String) -> void:
+		if id=="grid":
+			var desk := Session.new(folder)
+			desk.join()
+			check(desk.outpost.cores==[0,2] and desk.outpost.sensors==[2],"Samples and station survive two recoveries")
+			var cmd := {"op":"plan_site","kind":"habitat","spec":[8.5,-2.5,-PI/4],"revision":desk.outpost.revision}
+			check(desk.command(2,cmd)=="","Plan the next habitat on the guest desk")
+			check(desk.command(1,cmd)!="","Stale campus plan refused")
+			check(Session.new(folder).outpost.layout.habitat[0]==8.5,"Plan persisted to the host")
+		super(id)
+		if id in ["grid","habitat","garden","sustain","crew"]:
+			check(f.s.expedition.layout.habitat[0]==8.5 and f.s.expedition.sensors==[2],"Next launch carries layout and instruments")
+
+	func operations() -> void:
+		var e: Dictionary = f.s.expedition
+		if e.job!="scout":
+			super()
+			if e.job in Driver.Commission.JOBS:
+				var work_log := f.events.map(func(ev: Dictionary): return ev.id).filter(func(id: String): return id in ["kit","foundation","anchors","seams","built","delivery"])
+				check(work_log==["kit","foundation","anchors","seams","built","delivery"],"Assembly milestones in order")
+			return
+		var hiker := Driver.Hiker
+		act("deploy_rover",{},2)
+		for i: int in [0,2]:
+			check(Driver.travel(host,Ground.site_at(i)),"Rover reaches field site")
+			act("step_out",{},2)
+			var point := hiker.Walk.rock(i)
+			check(hiker.go(host,2,point+Vector2.RIGHT*1.52),"Guest approaches the outcrop")
+			check(hiker.work(host,2,"core",i),"Hand core counts as survey")
+			check(i in e.samples and i in e.cores,"Light, ice and geology logged")
+			if i==2:
+				check(hiker.go(host,2,hiker.Walk.sensor(2)+Vector2(0,1.21)),"Walk to sensor pad")
+				check(hiker.work(host,2,"sensor",2),"Start the instrument")
+			check(hiker.board(host,2),"Board for next leg")
+			if failures: return
+		check(f.events.filter(func(ev: Dictionary): return ev.id=="core").size()==2,"Each core in the flight log")
+		check(f.events.any(func(ev: Dictionary): return ev.id=="sensor"),"Station recorded in the flight log")
+		act("claim_site",{},2)
+		act("plan_site",{"kind":"grid","spec":[-7.5,-1.5,PI/6],"revision":e.plan_revision},2)
+		check(host.outpost.cores.is_empty() and host.outpost.layout.grid[0]!=-7.5,"New field work is pending")
+		check(Driver.travel(host,Ground.HOME),"Return to Lark")
+		act("park_rover")
+
+
 func _initialize() -> void:
-	var pilot := Pilot.new()
+	var pilot := SurveyPilot.new()
 	pilot.certify()
 	if not pilot.failures: pilot.build_outpost()
+	if not pilot.failures:
+		var done := Pilot.Session.new(pilot.folder)
+		pilot.check(done.outpost.layout.grid[0]==-7.5 and done.outpost.layout.habitat[0]==8.5 and done.outpost.sensors==[2],"All launches preserve custom foundations")
+		pilot.check(done.command(1,{"op":"plan_site","kind":"grid","spec":[-6.5,-1.5,0.0],"revision":done.outpost.revision})!="","A finished station no longer moves")
 	print(pilot.count," mission series checks: ",pilot.failures," failures")
 	quit(1 if pilot.failures else 0)

@@ -18,6 +18,9 @@ var mast: Node3D
 var eye: MeshInstance3D
 var cargo: Freight
 var yoke: Node3D
+var sticks: Array[Node3D] = []
+var grips: Array[Node3D] = []
+var driver := 0
 var headlights: SpotLight3D
 var last_steer := INF
 var last_gaze := INF
@@ -65,7 +68,7 @@ func build(load: String="empty", crew: bool=true) -> void:
 		cargo.build(load)
 		cargo.position = Vector3(0,0.411,0.841)
 	for wheel: Vector2 in Rover.WHEELS: build_wheel(wheel)
-	instance_fittings(deck,[mast,yoke,cargo]+lights)
+	instance_fittings(deck,[mast,yoke,cargo]+lights+sticks)
 	if crew:
 		for i in range(2):
 			var suit := Suit.new()
@@ -107,12 +110,23 @@ func seat(x: float, d: float) -> void:
 		yoke = pivot(n,Vector3(0,0.846,-0.574))
 		strut(n,Vector3(0,0.805,-0.738),Vector3(0,0.846,-0.574),0.041,CARBON)
 		strut(yoke,Vector3(-0.214,0,0),Vector3(0.214,0,0),0.024,STEEL)
-		for side: float in [-1,1]:
-			strut(yoke,Vector3(side*0.214,-0.101,0),Vector3(side*0.214,0.117,0),0.031,SHADOW)
+		# The riders face -Z. Their local hand order is reversed on deck.
+		for side: float in [1,-1]:
+			var grip := pivot(yoke,Vector3(side*0.214,0,0))
+			strut(grip,Vector3(0,-0.101,0),Vector3(0,0.117,0),0.028,SHADOW)
+			grips.append(grip)
 	else:
-		for side: float in [-1,1]:
-			strut(n,Vector3(0.22*side,0.685,-0.663),Vector3(0.22*side,0.849,-0.587),0.03,STEEL)
-			strut(n,Vector3(0.22*side,0.801,-0.588),Vector3(0.22*side,0.922,-0.559),0.029,DARK)
+		# The scanner sticks double as steering and brake controls when
+		# the right-hand seat takes over. The empty yoke stays centred.
+		for side: float in [1,-1]:
+			var stick := pivot(n,Vector3(0.22*side,0.685,-0.646))
+			sticks.append(stick)
+			strut(n,Vector3(0.22*side,0.541,-0.719),stick.position,0.031,STEEL)
+			strut(stick,Vector3.ZERO,Vector3.UP*0.16,0.021,ALLOY)
+			var grip := pivot(stick,Vector3.UP*0.172)
+			strut(grip,Vector3.DOWN*0.091,Vector3.UP*0.095,0.028,DARK)
+			ring(grip,0.101,0.015,0.026,HONEY)
+			grips.append(grip)
 
 
 func instruments() -> void:
@@ -169,24 +183,31 @@ func build_wheel(wheel: Vector2) -> void:
 		rods.append(cylinder(self,0,1.0,0.027 if i<2 else 0.038,0.027 if i<2 else 0.038,ALLOY if i<2 else HONEY,false,10))
 
 
-func update(ground: Ground, r: Dictionary, aboard: bool, working: bool) -> void:
+func update(ground: Ground, r: Dictionary, aboard: bool, working: bool, pilot: int=1) -> void:
 	position = Vector3(r.x,r.h,r.z)
 	basis = Basis(Vector3.UP,-r.yaw)
 	deck.basis = Basis(Vector3.RIGHT,r.pitch)*Basis(Vector3.BACK,r.roll)
 	deck.position = Vector3.UP*(Size.DECK_HEIGHT+0.05-r.spring)
-	yoke.rotation.z = -0.424*r.steer
+	var active := pilot if Rover.aboard(r,pilot) else 3-pilot
+	if not aboard or not Rover.aboard(r,active): active = 0
+	yoke.rotation.z = -0.424*r.steer if active==1 else 0.0
+	for stick in sticks:
+		stick.rotation = Vector3(0.345,0,-0.493*r.steer if active==2 else 0.0)
 	mast.rotation.y = r.yaw-r.angle
 	eye.material_override = material(MINT if working else HONEY,true)
 	for lamp: MeshInstance3D in lights:
 		lamp.material_override = material(Color("ed4527") if r.brake else Color("632b20"),r.brake)
 	if cargo: cargo.visible = r.cargo!="empty"
-	for suit: Suit in riders: suit.visible = aboard and not r.remote
+	for i in range(riders.size()): riders[i].visible = aboard and Rover.aboard(r,i+1)
 	var gaze := clampf(angle_difference(r.angle,r.yaw),-0.64,0.64)
-	if aboard and (absf(r.steer-last_steer)>0.001 or absf(gaze-last_gaze)>0.001):
+	if aboard and (active!=driver or absf(r.steer-last_steer)>0.001 or absf(gaze-last_gaze)>0.001):
+		driver = active
 		last_steer = r.steer
 		last_gaze = gaze
 		for i in range(riders.size()):
-			riders[i].ground_pose(true,true,r.steer if i==0 else 0.0,-0.27*r.steer if i==0 else gaze)
+			var steering := driver==i+1
+			riders[i].ground_pose(true,true,0.0,-0.27*r.steer if steering else gaze)
+			riders[i].hold_controls(grips,i,steering)
 	for i in range(4):
 		var wheel: Vector2 = Rover.WHEELS[i]
 		var point := Rover.axle(r,wheel)

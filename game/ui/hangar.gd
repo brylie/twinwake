@@ -88,6 +88,10 @@ func prepare_hangar() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if on_campus and desk.board.showing:
+		if desk.board.pointer(self,event): accept_event()
+		else: super(event)
+		return
 	if on_campus and desk.tracking and event is InputEventMouse:
 		if CampusDesk.Tracking.FRAME.has_point(event.position) or desk.scope.dragging:
 			desk.scope.pointer(event)
@@ -437,6 +441,9 @@ func close_section() -> void:
 func press(id: String) -> void:
 	var param := id.get_slice(":", 1)
 	match id.get_slice(":", 0):
+		"plan": desk.board.press(self,param)
+		"site_plan": desk.board.open(self,false)
+		"builder_lab": link.send({"op":"rover_lab","exercise":"builder","site":maxi(0,link.state.outpost.site)})
 		"section":
 			if not section:
 				section = Section.new()
@@ -540,6 +547,9 @@ func press(id: String) -> void:
 
 
 func key(code: Key, echo: bool) -> void:
+	if on_campus and desk.board.showing:
+		if not echo or code in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]: desk.board.key(self,code)
+		return
 	if echo:
 		return
 	if section:
@@ -556,6 +566,9 @@ func key(code: Key, echo: bool) -> void:
 			KEY_C:
 				if desk.tracking: desk.scope.reset()
 			KEY_R: press("rover_lab")
+			KEY_B:
+				if desk.tracking or desk.research: press("site_plan")
+				elif link.seat==1: press("builder_lab")
 			KEY_ESCAPE:
 				if desk.research or desk.tracking: open_campus()
 				else: leave_campus()

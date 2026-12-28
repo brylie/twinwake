@@ -9,7 +9,9 @@ case "$scene" in
     duet) rate=16700 ;;
     preview) rate=10600 ;;
     field) rate=12200 ;;
-    *) echo "Use repair, duet, preview or field." >&2; exit 2 ;;
+    boots) rate=12100 ;;
+    groundcrew) rate=18400 ;;
+    *) echo "Use repair, duet, preview, field, boots or groundcrew." >&2; exit 2 ;;
 esac
 ffmpeg=${FFMPEG:-ffmpeg}
 encoders=$("$ffmpeg" -hide_banner -encoders)

@@ -52,8 +52,9 @@ class ExpeditionPilot extends Pilot:
 
 	func install(id: String) -> void:
 		align(f.s.expedition.site)
-		host.advance(2.12)
+		host.advance(2.61)
 		var e: Dictionary = f.s.expedition
+		if e.phase=="build": check(Driver.Hiker.assemble(host,2),"Anchor and seal "+id)
 		for tick in range(215):
 			if e.phase=="commission" and tick>=20:
 				for seat in range(2):
@@ -114,12 +115,12 @@ func mark(title: String) -> void:
 	chapters.append([frame,title])
 
 
-func write_chapters() -> void:
+func write_chapters(title: String="Twinwake • The Oru outpost") -> void:
 	var file := FileAccess.open(output.path_join("chapters.ffmeta"),FileAccess.WRITE)
 	check(file!=null,"Create video chapters")
 	if not file: return
 	file.store_line(";FFMETADATA1")
-	file.store_line("title=Twinwake • The Oru outpost")
+	file.store_line("title="+title)
 	for i in range(chapters.size()):
 		var stop: int = chapters[i+1][0] if i+1<chapters.size() else frame
 		file.store_line("[CHAPTER]")
@@ -140,7 +141,7 @@ func expose(tag: String, index: int, count: int) -> void:
 				var name := tag+("-end" if index==count-3 else "")
 				check(pixels.save_png(output.path_join(name+".png"))==OK,"Save "+name)
 			if not stills:
-				soundtrack.append(game.link.state)
+				soundtrack.append(game.link.state,game.link.seat)
 				check(pixels.save_jpg(output.path_join("%05d.jpg" % frame),0.955)==OK,"Save frame")
 	frame += 1
 

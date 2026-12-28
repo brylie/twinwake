@@ -1,4 +1,4 @@
-# Twinwake 0.4.0
+# Twinwake 0.5.0
 
 ## Scope and assumptions
 
@@ -38,13 +38,16 @@ The host can also launch a practice drive directly from the campus.
 | Cargo | Open both doors. Use two fixed links, short wrist slide and jaws to move supplies to the receiving rail or capture, service and release Kite. | `tests/robot.gd`, `tests/operations.gd` |
 | Lander | Leave the orbiter on a moving trajectory, extend legs, land at ≤ 2.5 m/s, sample Oru, ascend, save and resume a timed rendezvous and return to the same craft. | `tests/pilot.gd`, `tests/operations.gd` |
 | Rover | Pilot drives and brakes. Engineer steers the scanner, compares two or three sites, marks a beacon and operates cargo. Loading a pallet changes acceleration, stopping distance and suspension sag. | `tests/rover.gd`, `tests/field_views.gd`, `tests/rover_link.gd` |
+| On foot | Leave a stationary rover independently. Walk and jump under Oru gravity. Reboard nearby. A lone rider drives and scans while the other seat can take a core or place a seismometer. Reconnect in place. | `tests/moonwalk.gd`, `tests/surface_link.gd`, `tests/boots.gd` |
+| Construction | Both seats can propose an offset and heading. Reject stale or obstructed plans. Level the pad, set the anchors in the torque band, weld two independent seams and test the building. Preserve results after recovery. | `tests/program.gd`, `tests/moonwalk.gd`, `tests/surface_link.gd`, `tests/boots.gd` |
+| Build lab | Start at a site with all three kits, restore a partial build from its own file and clear it explicitly without spending campaign resources. | `tests/moonwalk.gd`, `tests/boots.gd` |
 | Free flight | Assemble Lark and its support equipment without unlocks. Land each of eight loads, finish its field task, recover and leave the program unchanged. | `tests/free_flight.gd`, `tests/campus_views.gd` |
 | Outpost | Place Waystation in Oru orbit. Deliver and commission the grid and habitat. Settle two researchers, return remotely, plant crops and fly repeat supplies. | `tests/expeditions.gd`, `tests/lab.gd`, `tests/outpost_views.gd` |
 | Research | Forecast oxygen, water, food and energy by site, cargo and crop. Four-day shifts pause on shortage. Recovery commits a delivery once. The host can reopen the site between launches. | `tests/outpost.gd`, `tests/expeditions.gd`, `tests/campus_views.gd` |
 | Exploration | Flight fills the window. Orbit and roll pass through the poles. Five shared stops reveal sunrise, reefs, aurora, daytime storms and local night flashes. Flash settings are local and acceleration suppresses lightning. | `tests/views.gd`, `tests/weather.gd`, `tests/observations.gd`, `tests/checks.gd` |
 | Outbound | Finite departure and capture burns yield bounded, engines-off orbits. Ardin requires periapsis altitude ≥ 8 km and apoapsis radius < 395 km. Oru requires ≥ 2 km and < 85 km respectively. | `tests/transfer_windows.gd`, `tests/design_flights.gd`, `tests/mission.gd` |
 | Return | Preview, arm and fly a finite escape burn. Release the pod, consume ablator and deploy the drogue and mains. Recovery requires mains and speed ≤ 12 m/s. | `tests/recovery.gd`, `tests/mission.gd`, `tests/design_flights.gd` |
-| Continuity | Host saves retain design revision, flight, readings, work and log. Flight formats 1–3 and program format 1 upgrade. Survey and program survive rewinds. A returning guest gets a complete 1× refresh. Incompatible peers get an explanation. | `tests/archive.gd`, `tests/hangar.gd`, `tests/teamwork.gd`, `tests/rover_link.gd`, `scripts/smoke` |
+| Continuity | Host saves retain design revision, flight, readings, work and log. Flight formats 1–4 and program formats 1–2 upgrade. Survey and program survive rewinds. A returning guest gets a complete 1× refresh. Incompatible peers get an explanation. | `tests/archive.gd`, `tests/hangar.gd`, `tests/teamwork.gd`, `tests/rover_link.gd`, `scripts/smoke` |
 | Distribution | Versioned desktop and source ZIPs can be built locally or via the Desktop builds workflow. The extracted Mac game can host a guest. | `scripts/export all`, `scripts/test-macos` |
 
 The end-to-end pass requires both processes to agree on the design, lunar

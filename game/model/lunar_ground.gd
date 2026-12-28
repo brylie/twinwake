@@ -23,7 +23,7 @@ const SUN_BANK := Vector2(-6.0,-2.0)
 const HAB := Vector2(5.8,-2.5)
 const HAB_ANGLE := -0.657
 const STAIRS := HAB+Vector2(sin(HAB_ANGLE),cos(HAB_ANGLE))*3.08
-const STORES := Vector2(5.77,0.49)
+const STORES := Vector2(6.0,3.0)
 const FARM := Vector2(3.0,-7.2)
 const PROBE := Vector2(0,-4.5)
 var relief := FastNoiseLite.new()
@@ -67,7 +67,7 @@ func sample_at(x: float, z: float) -> Vector2:
 		material += rim*0.136-inside*0.14
 	surface = (surface-r*r/(2.0*Orbit.LUNAR_R))*smoothstep(5.25,10.25,r)
 	for site: Dictionary in SITES:
-		var blend := 1.0-smoothstep(9.7,25.0,here.distance_to(site.at))
+		var blend := 1.0-smoothstep(14.5,30.0,here.distance_to(site.at))
 		surface = lerpf(surface,site.height,blend)
 		material += (site.ice-45.0)*blend*0.002
 	return Vector2(surface,clampf(material,0.42,1.0))

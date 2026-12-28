@@ -6,7 +6,7 @@ const Skywatch := preload("res://game/model/skywatch.gd")
 const Session := preload("res://game/model/session.gd")
 const Survey := preload("res://game/model/survey.gd")
 const Channel := preload("res://game/net/channel.gd")
-const PROTOCOL := 4
+const PROTOCOL := 5
 const PORT := 42821
 
 var server: TCPServer
@@ -228,6 +228,7 @@ func receive(message: Dictionary) -> void:
 
 
 static func valid_snapshot(body: Dictionary) -> bool:
+	if not body.get("has_building") is bool or not body.get("building_error") is String: return false
 	if not body.get("design") is Dictionary or not body.design.get("kits") is Array:
 		return false
 	if not body.get("assignment") is String or not Session.Program.valid_records(body.get("records")) or not body.get("program_error") is String:

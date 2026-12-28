@@ -14,6 +14,8 @@ const Trail := preload("res://game/world/trail.gd")
 const Tracks := preload("res://game/world/wheel_tracks.gd")
 const Expedition := preload("res://game/model/expedition.gd")
 const Camp := preload("res://game/world/research_site.gd")
+const SurfaceSuit := preload("res://game/world/surface_suit.gd")
+var ground_crew := {}
 var camp: Camp
 var rover: Trail
 var tracks: Tracks
@@ -42,7 +44,7 @@ func spawn(kind: String) -> Asset:
 	return asset
 
 
-func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float) -> void:
+func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float, pilot: int) -> void:
 	local = frame.transposed()
 	craft.position = Vector3.ZERO
 	craft.visible = true
@@ -55,7 +57,7 @@ func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float) -> voi
 	gap = Vector3.ZERO
 	sat_offset = Vector3.ZERO
 	if not s.lander.is_empty():
-		lunar(s,craft,seconds)
+		lunar(s,craft,seconds,pilot)
 		return
 	var o: Dictionary = s.ops
 	if not o.deployed.is_empty() and o.deployed.body==s.body:
@@ -110,7 +112,7 @@ func release(s: Dictionary, craft: Rig, o: Dictionary) -> void:
 	satellite.extend(smoothstep(0.75,3.9,age))
 
 
-func lunar(s: Dictionary, craft: Rig, seconds: float) -> void:
+func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
 	if not module:
 		module = Lark.new()
 		add_child(module)
@@ -138,8 +140,21 @@ func lunar(s: Dictionary, craft: Rig, seconds: float) -> void:
 				tracks = Tracks.new()
 				site.add_child(tracks)
 			var r: Dictionary = e.rover if not e.rover.is_empty() else Expedition.Rover.initial("empty")
-			rover.update(site.ground,r,aboard,e.working>=0)
+			rover.update(site.ground,r,aboard,e.working>=0,pilot)
 			tracks.update(site.ground,r,s.time)
+			for id: String in ["1","2"]:
+				if not aboard or id not in e.walkers:
+					if id in ground_crew:
+						ground_crew[id].visible = false
+						ground_crew[id].initialized = false
+					continue
+				if id not in ground_crew:
+					var suit := SurfaceSuit.new()
+					site.add_child(suit)
+					suit.build_surface(id=="1")
+					ground_crew[id] = suit
+				ground_crew[id].visible = true
+				ground_crew[id].update_surface(site.ground,e.walkers[id],e,s.time)
 			site.terrain.set_shader_parameter("vehicle",Vector3(r.x,r.z,r.h-site.ground.elevation(Expedition.Rover.position(r))))
 	var l: Dictionary = s.lander
 	var age: float = s.time-l.parked.time

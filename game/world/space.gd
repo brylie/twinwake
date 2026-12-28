@@ -28,6 +28,11 @@ const Cable := preload("res://game/world/umbilical.gd")
 var lines := {}
 var walking := false
 var driving := false
+var on_foot := false
+var walk_start := true
+var work_view := 0.0
+var work_frame := Basis.IDENTITY
+var work_eye := Vector3.ZERO
 var reversing := false
 var plant_view := 0.0
 var plant_target := Vector3.ZERO
@@ -106,6 +111,8 @@ func center_suit() -> void:
 
 
 func center_camera() -> void:
+	walk_start = true
+	work_view = 0.0
 	zoom = 1.0
 	reversing = false
 	plant_view = 0.0
@@ -203,7 +210,7 @@ func update_world(state: Dictionary, seconds: float) -> void:
 	key_light.light_energy = 1.34 * sunlit
 	fill.light_energy = 0.62 + 0.075 * sunlit
 	world_3d.environment.ambient_light_energy = 0.45 + 0.064 * sunlit
-	operations.update_ship(s,craft,local_up,seconds)
+	operations.update_ship(s,craft,local_up,seconds,int(state.get("pilot",1)))
 	if capsule:
 		landing.update(craft, s, m.alt, sun, seconds)
 	update_walk(state, seconds, dt)
@@ -232,8 +239,11 @@ func update_sky(s: Dictionary, normal_time: bool) -> void:
 		craft.port_glass.set_shader_parameter("moon",lunar/Orbit.LUNAR_R)
 		craft.port_glass.set_shader_parameter("daylight",sunlit)
 		skies.append(craft.port_glass)
-	for model: Suit in walkers.values():
+	for model: Suit in walkers.values()+operations.ground_crew.values():
 		if is_instance_valid(model) and model.visible:
+			if model is Operations.SurfaceSuit:
+				var other_id := "2" if model.layer==2 else "1"
+				model.update_visor(operations.ground_crew.get(other_id),sunlit)
 			model.visor_material.set_shader_parameter("moon", lunar / Orbit.LUNAR_R)
 			skies.append(model.visor_material)
 	for mat: ShaderMaterial in skies:
@@ -297,6 +307,71 @@ func update_walk(state: Dictionary, seconds: float, dt: float) -> void:
 		center_camera()
 
 
+func boot_camera(e: Dictionary, dt: float) -> void:
+	var w: Dictionary = e.walkers[local_seat]
+	var terrain := operations.site
+	var origin := terrain.global_position
+	var eye := Vector3(w.x,w.h+1.22,w.z)
+	camera.fov = 49
+	if view_mode=="aerial":
+		rotation_frame = Basis(Vector3.RIGHT,-1.49)
+	elif view_mode=="horizon" and walk_start:
+		var yaw: float = w.yaw
+		var next := Operations.Expedition.Tools.nearest(e,local_seat)
+		if not next.is_empty() and (next.distance<12.0 or e.phase=="build"):
+			yaw = Operations.Expedition.Ground.bearing(next.point-Vector2(w.x,w.z))
+		rotation_frame = Basis(Vector3.UP,-yaw)*Basis(Vector3.RIGHT,-0.309)
+	walk_start = false
+	var frame := rotation_frame
+	var desired := (19.8 if view_mode=="aerial" else 5.26)/zoom
+	# On the standard follow camera, ease past the pack to see the hands.
+	# A manual orbit always keeps the player's chosen angle.
+	if view_mode!="horizon":
+		work_view = 0.0
+	elif w.tool!="":
+		var point := Operations.Expedition.Tools.point(e,w.tool,w.index)
+		var line := point-Vector2(w.x,w.z)
+		var angle := Operations.Expedition.Ground.bearing(line)
+		var centre := terrain.ground.point(point,0.84 if w.tool=="welder" else 0.42)
+		work_eye = eye.lerp(centre,0.47)
+		work_frame = Basis(Vector3.UP,1.04-angle)*Basis(Vector3.RIGHT,-0.24)
+		work_view = move_toward(work_view,1.0,dt*2.7)
+	else:
+		work_view = move_toward(work_view,0.0,dt*1.95)
+	if work_view>0:
+		var blend := smoothstep(0.0,1.0,work_view)
+		frame = frame.slerp(work_frame,blend).orthonormalized()
+		eye = eye.lerp(work_eye,blend)
+		desired = lerpf(desired,3.54/zoom,blend)
+	# Swing up over the shoulder when the orbit would put the lens inside
+	# the lander, research station or moving vehicle.
+	var roofs := [Vector4(0,0,3.35,6.1),Vector4(e.rover.x,e.rover.z,1.66,e.rover.h+2.48)]
+	if e.site>=0:
+		for k: String in Operations.Expedition.Tools.locked(e):
+			if k not in Operations.Expedition.Plan.KINDS: continue
+			var centre := Operations.Expedition.Ground.site_at(e.site)+Operations.Expedition.Plan.offset(e.layout,k)
+			roofs.append(Vector4(centre.x,centre.y,Operations.Expedition.Plan.RADIUS[k],terrain.ground.elevation(centre)+4.22))
+	for retry in range(6):
+		var blocked := false
+		for roof: Vector4 in roofs:
+			var across := Vector2(frame.z.x,frame.z.z)
+			var delta := Vector2(roof.x-eye.x,roof.y-eye.z)
+			var t := clampf(delta.dot(across)/maxf(0.0001,across.length_squared()),0.0,desired)
+			if t>0.0 and eye.y+t*frame.z.y<roof.w and (delta-t*across).length()<roof.z:
+				blocked = true
+				break
+		if not blocked: break
+		var az := atan2(frame.x.z,frame.x.x)
+		frame = Basis(Vector3.UP,-az)*Basis(Vector3.RIGHT,-minf(1.56,asin(frame.z.y)+0.282))
+	var candidate := eye+frame.z*desired
+	candidate.y = maxf(candidate.y,terrain.ground.elevation(Vector2(candidate.x,candidate.z))+0.23)
+	var axis := (eye-candidate).normalized()
+	camera.basis = Basis.looking_at(axis,frame.y if absf(axis.dot(frame.y))<0.999 else frame.x)
+	camera.position = candidate+origin
+	last_target = eye+origin
+	last_span = desired
+
+
 func trail_camera(e: Dictionary, dt: float) -> void:
 	var r: Dictionary = e.rover
 	var rover := operations.rover
@@ -320,9 +395,9 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 		var setting: bool = e.phase=="commission"
 		if setting:
 			var site := Operations.Expedition.Ground.site_at(e.site)
-			var points := {"grid":Operations.Expedition.Ground.SUN_BANK,"habitat":Operations.Expedition.Ground.HAB,"garden":Operations.Expedition.Ground.FARM}
-			plant_target = terrain.to_global(terrain.ground.point(site+points[e.job],1.61))
-			plant_angle = {"grid":0.74,"habitat":-0.973,"garden":0.186}[e.job]
+			var center := Operations.Expedition.Plan.offset(e.layout,e.project)
+			plant_target = terrain.to_global(terrain.ground.point(site+center,1.61))
+			plant_angle = e.layout[e.project][2]+{"grid":0.74,"habitat":-0.305,"garden":0.186}[e.project]
 		plant_view = move_toward(plant_view,1.0 if setting else 0.0,dt*1.25)
 		if plant_view>0:
 			var t := smoothstep(0.0,1.0,plant_view)
@@ -362,6 +437,13 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		driving = active
 		center_camera()
 	if driving and operations.rover:
+		var walking_here: bool = local_seat in s.expedition.walkers and s.expedition.phase!="commission"
+		if on_foot!=walking_here:
+			on_foot = walking_here
+			center_camera()
+		if on_foot:
+			boot_camera(s.expedition,dt)
+			return
 		trail_camera(s.expedition,dt)
 		return
 	if view_mode=="work" and not can_watch_work(state): center_camera()

@@ -10,6 +10,10 @@ const Program := preload("res://game/model/program.gd")
 
 const Outpost := Program.Outpost
 const Expedition := Flight.Expedition
+const BuildRecord := preload("res://game/model/build_record.gd")
+var building := {}
+var building_error := ""
+var damaged_building := false
 var outpost := Outpost.initial()
 var lab_return := {}
 var lab_round := 0
@@ -39,9 +43,18 @@ var scored := false
 
 func _init(directory: String = "") -> void:
 	archive = Archive.new(directory)
+	if archive.exists(Archive.BUILDER):
+		var saved := archive.read(Archive.BUILDER)
+		if BuildRecord.valid(saved):
+			building = saved
+		else:
+			building_error = "Unreadable lab save. Working in memory."
+			damaged_building = true
 	if archive.exists(Archive.PROGRAM):
 		var saved := archive.read(Archive.PROGRAM)
 		if saved.get("format")==1: saved.outpost = Outpost.initial()
+		if saved.get("format")==2 and saved.get("outpost") is Dictionary:
+			saved.outpost.merge({"layout":Outpost.Plan.default_layout(true),"cores":[],"sensors":[]},true)
 		if Assembly.whole(saved.get("format"),1,Program.FORMAT) and Program.valid_records(saved.get("records")) and Outpost.valid(saved.get("outpost"),saved.records):
 			records = saved.records
 			outpost = saved.outpost
@@ -72,6 +85,7 @@ func connect_survey() -> void:
 
 func snapshot() -> Dictionary:
 	var result := {
+		"building_error":building_error,"has_building":not building.is_empty(),
 		"assignment":assignment, "records":records, "program_error":program_error, "outpost":outpost,
 		"crew": crew, "pilot": pilot, "design": design, "locks": locks,
 		"phase": phase, "guided": guided, "saved_revision": saved_revision, "saved_time": saved_time,
@@ -159,14 +173,24 @@ func store_program() -> void:
 		program_error = archive.write(Archive.PROGRAM,{"format":Program.FORMAT,"records":records,"outpost":outpost})
 
 
-func practice(task: String="practice", site: int=2) -> String:
+func save_building() -> void:
+	if not flight or flight.s.expedition.get("job")!="builder": return
+	var record := BuildRecord.capture(flight.s.expedition)
+	if record==building: return
+	building = record.duplicate(true)
+	if not damaged_building and archive.root!="":
+		building_error = archive.write(Archive.BUILDER,building)
+
+
+func practice(task: String="practice", site: int=2, fresh: bool=false) -> String:
 	# The simulator borrows the regular two seats but never overwrites the
 	# rocket being edited, the program ledger or any flight checkpoint.
 	if task not in Expedition.EXERCISES or site<0 or site>=Expedition.Ground.SITES.size(): return "Choose a lab exercise and site."
+	if task=="builder" and not building.is_empty() and not fresh: site = int(building.site)
 	if 2 in locks.values(): return "Ask your crewmate to release their part first."
 	locks.clear()
 	lab_return = {"design":design,"assignment":assignment,"guided":guided,"record_status":record_status,"saved_time":saved_time}
-	design = Program.blueprint("scout" if task=="practice" else task,design.next_id)
+	design = Program.blueprint("scout" if task in ["practice","builder"] else task,design.next_id)
 	design.revision = lab_return.design.revision+1
 	assignment = ""
 	guided = true
@@ -184,7 +208,7 @@ func practice(task: String="practice", site: int=2) -> String:
 	s.ops.wing_at = 0.0
 	s.ops.link = true
 	lab_round += 1
-	s.expedition = Expedition.training_field(s.ops.freight,site,lab_round)
+	s.expedition = Expedition.yard(site,lab_round) if task=="builder" else Expedition.training_field(s.ops.freight,site,lab_round)
 	var issue := Flight.Lander.command(s,flight.events,"detach",flight.port_offset())
 	if issue!="":
 		finish_practice()
@@ -196,6 +220,9 @@ func practice(task: String="practice", site: int=2) -> String:
 	if issue!="":
 		finish_practice()
 		return issue
+	if task=="builder" and not building.is_empty():
+		if fresh: save_building()
+		else: BuildRecord.restore(s.expedition,building,s.time)
 	saved_time = -1.0
 	record_status = "Rover lab"
 	phase = "flight"
@@ -203,6 +230,7 @@ func practice(task: String="practice", site: int=2) -> String:
 
 
 func finish_practice() -> void:
+	save_building()
 	design = lab_return.design
 	assignment = lab_return.assignment
 	guided = lab_return.guided
@@ -236,6 +264,14 @@ func command(player: int, cmd: Dictionary) -> String:
 		pilot = 3 - pilot
 		return ""
 	if phase == "hangar":
+		if cmd.op=="plan_site":
+			if outpost.site<0: return "Recover a site survey before drawing plans."
+			if cmd.get("revision")!=outpost.revision: return "The other desk updated your plan. Reopen it."
+			var reason := Outpost.Plan.edit(outpost.layout,Outpost.Plan.installed(outpost),cmd)
+			if reason!="": return reason
+			outpost.revision += 1
+			store_program()
+			return ""
 		if cmd.op=="rover_lab":
 			if player!=1: return "The host starts shared rover training."
 			if cmd.get("exercise","practice") not in Expedition.EXERCISES or not Assembly.whole(cmd.get("site",2),0,2):
@@ -313,14 +349,28 @@ func command(player: int, cmd: Dictionary) -> String:
 		if cmd.op in ["hangar","restart_lab"] and player==1:
 			var e: Dictionary = flight.s.expedition
 			var task: Variant = cmd.get("exercise",e.job)
+			var fresh: bool = e.job=="builder" and task=="builder" and cmd.get("fresh")==true
 			if task not in Expedition.EXERCISES: return "Choose a rover exercise."
 			var site := maxi(e.site,e.chosen)
 			finish_practice()
-			return practice(task,site if site>=0 else 2) if cmd.op=="restart_lab" else ""
-		if cmd.op not in Expedition.PILOT+Expedition.ENGINEER: return "Finish the rover exercise or return to campus."
+			return practice(task,site if site>=0 else 2,fresh) if cmd.op=="restart_lab" else ""
+		if cmd.op not in Expedition.PILOT+Expedition.ENGINEER+Expedition.PERSONAL+["recover_seat"]: return "Finish the rover exercise or return to campus."
+	if cmd.op=="recover_seat":
+		var e: Dictionary = flight.s.expedition
+		if crew.size()!=1 or not Expedition.active(flight.s) or "2" not in e.walkers or e.phase=="commission" or not Expedition.stopped(e.rover):
+			return "Park Trail before recovering an offline seat."
+		e.walkers.erase("2")
+		e.rover.away = int(e.rover.away)&1
+		return ""
+	if cmd.op in Expedition.PERSONAL:
+		if flight.rate!=1: return "Return to 1× to work outside."
+		var issue := flight.field.personal(flight.s,flight.events,player,cmd)
+		if issue=="" and cmd.op in ["plan_site","release_tool"]: save_building()
+		return issue
 	if cmd.op in Expedition.ENGINEER+Expedition.PILOT:
 		var drive: bool = cmd.op in Expedition.PILOT
-		if crew.size()==2 and (player==pilot)!=drive:
+		if not Expedition.seat_controls(flight.s.expedition,player,pilot,crew.size()==2,drive):
+			if str(player) in flight.s.expedition.get("walkers",{}): return "Board Trail to operate the vehicle."
 			return "The pilot drives Trail." if drive else "The engineer controls the field instruments."
 		return flight.control(cmd)
 	var systems: bool = crew.size()==2 and assignment!="" and cmd.op in Program.SYSTEMS
@@ -368,7 +418,9 @@ func command(player: int, cmd: Dictionary) -> String:
 func advance(delta: float) -> void:
 	if flight:
 		flight.advance(delta)
-		if not lab_return.is_empty(): return
+		if not lab_return.is_empty():
+			save_building()
+			return
 		write_delay -= delta
 		if write_delay <= 0.0:
 			flush_survey()

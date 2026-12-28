@@ -3,6 +3,8 @@ extends RefCounted
 ## Local views over a common program. A player can compare sites, inspect
 ## supply loads or review a crop without moving the other player's camera.
 const UI := preload("res://game/ui/surface.gd")
+const SiteBoard := preload("res://game/ui/site_board.gd")
+var board := SiteBoard.new()
 const Tracking := preload("res://game/world/tracking.gd")
 var scope: Tracking
 var tracking := false
@@ -22,6 +24,7 @@ var program_revision := -1
 
 
 func open(c: UI, lab: bool=false) -> void:
+	board.close()
 	tracking = false
 	if scope: scope.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if not scene:
@@ -36,6 +39,7 @@ func open(c: UI, lab: bool=false) -> void:
 
 
 func close() -> void:
+	board.close()
 	tracking = false
 	if scope: scope.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if scene: scene.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -47,6 +51,7 @@ func draw(c: UI) -> void:
 	var o: Dictionary = state.outpost
 	if tracking:
 		feeds(c,o)
+		if board.showing: board.draw(c)
 		return
 	if o.revision!=program_revision:
 		crop = o.crop
@@ -58,6 +63,7 @@ func draw(c: UI) -> void:
 	if research:
 		c.draw_rect(screen,Color("031221b5"))
 		lab_view(c,o)
+		if board.showing: board.draw(c)
 		return
 	c.box(Rect2(24,22,1232,70),DARK,13,RIM)
 	UI.Art.logo(c,Vector2(59,57),0.92)
@@ -81,7 +87,8 @@ func draw(c: UI) -> void:
 	c.label(45,727,("Prepared    " if state.assignment!="" else "Up next    ")+Program.number(active)+"    "+next.name,18,UI.GOLD,true)
 	var msg: String = c.link.notice if c.link.notice!="" and Time.get_ticks_msec()-c.link.notice_at<5000 else c.tip
 	if state.program_error!="": msg = state.program_error
-	c.label(45,753,next.goal if msg=="" else msg,14,UI.PAPER,false,869)
+	c.label(45,753,next.goal if msg=="" else msg,14,UI.PAPER,false,678)
+	c.button("builder_lab",Rect2(735,715,184,41),"Resume build    B" if state.get("has_building",false) else "Build on Oru    B",UI.SEA,c.link.seat==1,15,"Build together. The host saves completed work in a separate lab slot.")
 	c.button("assembly_now",Rect2(930,715,135,41),"Assembly    V",UI.FIELD,true,14)
 	c.button("missions_now",Rect2(1076,715,161,41),"Missions    P",UI.GOLD,true,15)
 
@@ -121,7 +128,7 @@ func lab_view(c: UI, o: Dictionary) -> void:
 	c.button("campus",Rect2(1070,37,147,40),"Campus   K",UI.FIELD,true,15)
 	c.line(55,97,1222,97)
 	c.label(56,134,site.name if known else "Site survey",23,UI.GOLD,true)
-	c.label(58,161,"ROVER   /   %.0f m on Oru" % o.metres,13,UI.MUTED,true)
+	c.label(58,161,"%.0f m driven    ·    %d cores    ·    %d sensors" % [o.metres,o.cores.size(),o.sensors.size()],13,UI.MUTED,true)
 	for j in range(3):
 		var place: Dictionary = Ground.SITES[j]
 		var y := 178.0+79*j
@@ -140,7 +147,7 @@ func lab_view(c: UI, o: Dictionary) -> void:
 		c.draw_circle(Vector2(66,yy-5),4.5,UI.SEA if ready else UI.EDGE)
 		c.label(82,yy,text,14,UI.PAPER if ready else UI.MUTED)
 		c.button("brief:"+id,Rect2(290,yy-22,111,30),"Online" if ready else "Mission "+Program.number(id),UI.FIELD,true,13)
-	c.button("brief:scout",Rect2(56,677,345,45),"Survey flight   ·   15" if known else "How to survey a site",UI.FIELD,true,15)
+	c.button("site_plan" if known else "brief:scout",Rect2(56,677,345,45),"Plan the outpost    B" if known else "How to survey a site",UI.FIELD,true,15)
 	c.line(429,115,429,729)
 	c.label(461,134,"Next four days",22,UI.PAPER,true)
 	if o.crew:
@@ -229,6 +236,7 @@ func feeds(c: UI, o: Dictionary) -> void:
 	c.label(52,65,"Tracking",28,UI.PAPER,true)
 	c.button("orbit_feed",Rect2(302,37,173,39),"Waystation",UI.SEA if scope.orbital else UI.FIELD,true,16)
 	c.button("site_feed",Rect2(485,37,173,39),"Surface",UI.SEA if not scope.orbital else UI.FIELD,true,16)
+	c.button("site_plan",Rect2(670,37,168,39),"Site plan   B",UI.FIELD,o.site>=0,15,"Recover the survey flight to plan the outpost.")
 	c.button("research",Rect2(850,37,181,39),"Research desk",UI.FIELD,true,15)
 	c.button("campus",Rect2(1043,37,183,39),"Campus    K",UI.FIELD,true,15)
 	c.box(Tracking.FRAME.grow(2),UI.PANEL,3,UI.EDGE)
