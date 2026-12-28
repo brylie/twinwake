@@ -41,6 +41,31 @@ func drive_keys() -> void:
 	advance(0.45)
 
 
+func check_tracks() -> void:
+	# Measure the straight run after the tow. A fixed number of seconds
+	# covers different ground when acceleration or landing time changes.
+	var tracks = game.view.scene.operations.tracks
+	var r: Dictionary = f.s.expedition.rover
+	var before: int = tracks.printed
+	var start: float = r.odometer
+	var dust_before: int = tracks.lifted
+	for tick in range(80):
+		control_steps(1)
+		if r.odometer-start>=16: break
+	var metres: float = r.odometer-start
+	check(metres>=16.0,"Drive 16 metres with the keyboard")
+	var lanes := [0,0]
+	for i in range(before,tracks.printed):
+		var mark: Vector3 = tracks.marks.get_instance_transform(i).origin
+		check(absf(absf(mark.x)-Assembly.Size.TRACK*0.5)<0.01,"Tread at the rear tyre centre")
+		lanes[0 if mark.x<0 else 1] += 1
+	print("Rear tyre patches ",lanes," over ",metres," m    grains ",tracks.lifted-dust_before)
+	# Short gaps are expected over crests. Each wheel must imprint most
+	# of the traverse and the two straight tracks must be equal in length.
+	check(mini(lanes[0],lanes[1])*tracks.SPAN>metres*0.5 and lanes[0]==lanes[1],"Two matching tracks")
+	check(tracks.lifted>dust_before and tracks.dust.visible,"Fresh dust is airborne")
+
+
 func exercise() -> void:
 	check(DirAccess.make_dir_recursive_absolute(output)==OK,"Output")
 	root.add_child(game)
@@ -63,8 +88,7 @@ func exercise() -> void:
 	scene.center_camera()
 	drive_keys()
 	hold(KEY_W,true)
-	control_steps(44)
-	check(scene.operations.tracks.printed>110 and scene.operations.tracks.dust.visible,"Both wheels print and loft grains")
+	check_tracks()
 	await capture("driving")
 	key(KEY_F2)
 	scene.view_mode = "free"
