@@ -4,6 +4,7 @@ extends Node
 ## local to this player. No system or global bus settings are changed.
 signal struck(player: AudioStreamPlayer)
 const HZ := 22050
+const Field := preload("res://game/model/fieldwork.gd")
 var enabled := true
 var engine := AudioStreamPlayer.new()
 var transient := AudioStreamPlayer.new()
@@ -176,12 +177,15 @@ func drive_sound(vessel: Dictionary, seat: int=0) -> void:
 		# Chassis vibration reaches the suited crew through the seats.
 		if not r.remote and r.grounded and str(seat) not in expedition.get("walkers",{}):
 			effort = minf(0.82,absf(r.speed)*0.103+absf(r.force)*0.063)
+			if r.unload>0: effort = 0.38+0.07*sin(9.0*r.unload)
+			if r.scoop: effort = maxf(effort,r.depth*(0.39+0.16*absf(r.speed)+0.06*sin(43.0*vessel.time)))
 		for who: String in expedition.get("walkers",{}):
 			if seat!=0 and int(who)!=seat: continue
 			var boot: Dictionary = expedition.walkers[who]
 			var past: Dictionary = previous.get("expedition",{}).get("walkers",{}).get(who,{})
 			if boot.tool!="":
 				var level: float = {"core":0.74,"driver":0.55,"welder":0.93,"level":0.15,"sensor":0.32,
+					"sinter":0.29,"lift":0.33,"lay":0.61,
 					"take":0.24,"mount":0.57,"pressure":0.37,"align":0.18,"crimp":0.49}[boot.tool]
 				effort = maxf(effort,level+0.048*sin(boot.age*49.0))
 			if past.is_empty(): continue
@@ -190,8 +194,10 @@ func drive_sound(vessel: Dictionary, seat: int=0) -> void:
 				soles.pitch_scale = 0.87 if boot.touches>past.touches else 1.0+0.1*sin(boot.metres*3.1)
 				strike(soles)
 			if boot.tool=="driver" and floori(boot.age*8.0)>floori(past.age*8.0): strike(ratchet)
+			if boot.tool=="lay" and past.tool=="lay":
+				if floori(boot.age-Field.INSERT)>floori(past.age-Field.INSERT): strike(ratchet)
 			if boot.fade>past.fade and boot.result!="":
-				transient.stream = clip if boot.result in ["Too loose","Too tight"] else catch
+				transient.stream = clip if boot.result in ["Too loose","Too tight","Missed band"] else catch
 				strike(transient)
 	if effort>0.037:
 		motor.volume_db = lerpf(-35.0,-22.0,effort)

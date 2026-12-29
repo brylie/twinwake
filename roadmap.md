@@ -151,6 +151,20 @@
   program format 5 and building format 1 continue. Both players need
   LAN protocol 9.
 
+## Added in 0.10.0
+
+- Collect regolith with Trail once the construction kit is on site.
+  Drive while a partner surveys the footprint. Tip the hopper and use
+  the two solar dies to make six blocks each.
+- Lay the blocks, share partly used stacks and secure both anchors
+  before the imported floor sections and ribs open. Compare local
+  material requirements at the freight desk. Carry spare soil between
+  projects and across safe campaign recoveries.
+- Bring electronics, structural hardware and instruments from Ardin.
+  Use an existing habitat foundation for its field laboratory.
+- Design format 6 continues. Flights use format 9, programs use format
+  6 and the building lab uses format 2. Both players need LAN protocol 10.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
@@ -180,7 +194,10 @@ the collar protect against an off-axis or fast contact.
 The three site choices share one local field with a 97 m radio radius.
 Later deliveries return to this field. Tracking shows the installed
 equipment. Each site has a 13 m construction radius and one kit per
-building type. Kits contain a fixed bill of materials. Components are
+building type. Kits contain a fixed bill of materials. The collector
+cuts a shallow layer per metre of contact. The tracks are visual.
+Repeated passes can cut the same area. Individual grains, soil depletion
+and heat flow through a block are outside this model. Components are
 fitted at marked sites on the planned footprint. Crews can walk
 outside. The habitat interior is a scale
 cutaway. The game accounts for resident needs only during explicit

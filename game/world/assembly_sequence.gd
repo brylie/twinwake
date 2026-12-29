@@ -22,7 +22,7 @@ var last := Vector4(-1,-1,-1,-1)
 static func progress(e: Dictionary, kind: String, time: float) -> Vector4:
 	if e.project!=kind: return COMPLETE
 	if e.get("phase")=="build":
-		if e.build.stage in ["plan","anchor"]: return Vector4.ZERO
+		if e.build.stage in ["plan","pave","anchor"]: return Vector4.ZERO
 		var frame := clampf((time-e.build.get("raised_at",time-RAISE))/RAISE,0.0,1.0)
 		var stage := Vector4(frame,0,0,0)
 		for i in 2:

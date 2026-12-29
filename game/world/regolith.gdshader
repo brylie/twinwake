@@ -9,6 +9,9 @@ uniform float height;
 uniform float foot_y;
 uniform float foot_r;
 uniform vec3 vehicle = vec3(500.0,500.0,0.0);
+// Temporary survey light. The XY centre and radius come from the same
+// site coordinates and transfer gate that the host uses when tipping.
+uniform vec3 receiving = vec3(0.0);
 uniform bool rock = false;
 varying vec3 rest;
 varying vec3 axis;
@@ -64,6 +67,21 @@ void fragment() {
 		stone *= occlusion*(1.0-contact*0.60);
 		vec2 trail = p.xz - vehicle.xy;
 		stone *= 1.0 - 0.44 * exp(-dot(trail,trail)*0.84 - max(0.0,vehicle.z)*2.1);
+		if (receiving.z>0.0) {
+			vec2 local = abs(p.xz-receiving.xy);
+			float edge_distance = length(local)-receiving.z;
+			float aa = max(0.005,0.53*pixel);
+			float rim = 1.0-smoothstep(0.029-aa,0.029+aa,abs(edge_distance));
+			// Four pairs of chevrons point into the drop area. Keep the
+			// footprint stakes and their short dotted lines distinct.
+			float side = min(local.x,local.y);
+			float point = max(local.x,local.y)-receiving.z-0.18-side*0.62;
+			float tick = min(abs(point),abs(point-0.215));
+			float guide = (1.0-smoothstep(0.049-aa,0.049+aa,tick))*(1.0-smoothstep(0.44-aa,0.44+aa,side));
+			float light = max(rim,guide)*(1.0-smoothstep(0.096,0.32,pixel));
+			stone *= 1.0-0.72*light;
+			EMISSION = vec3(0.018,0.82,0.64)*light;
+		}
 	}
 	ALBEDO = stone;
 	ROUGHNESS = 0.978;

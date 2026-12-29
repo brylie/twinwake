@@ -208,6 +208,11 @@ func recover(id: String) -> void:
 	check(host.program_error=="" and not desk.damaged_program,"ledger readable")
 	check(desk.outpost.freight.flights==previous.freight.flights+1 and equal_ledger(desk.outpost,host.outpost),"atomic recovery")
 	var expected := Outpost.preview(previous,itinerary)
+	check(expected.after.regolith.pads==desk.outpost.regolith.pads,"Review predicts the new local foundations")
+	var pads: int = desk.outpost.regolith.pads.size()-previous.regolith.pads.size()
+	check(expected.soil_kg==120*pads and expected.block_kg==96*pads,"Forecast separates loose input from the dry mass of installed blocks")
+	var actual: float = expected.soil_kg+desk.outpost.regolith.kg-previous.regolith.kg
+	check(actual>=expected.collect and actual<=expected.loads*Outpost.Soil.HOPPER,"Hopper trips cover the planned material and actual surplus")
 	check(expected.after.stock==desk.outpost.stock and expected.after.days==desk.outpost.days,"review predicted shift and stores")
 	for key: String in ["parts","depot","rack","cases","returned","fuel","pallets","cold","ferries","truss","pier","relayed"]:
 		check(expected.after.freight[key]==desk.outpost.freight[key],"review predicted "+key)

@@ -75,6 +75,8 @@ func _init(directory: String = "", lunar: bool = false) -> void:
 		if saved.get("format")==4 and saved.get("outpost") is Dictionary and saved.outpost.get("freight") is Dictionary:
 			Outpost.Logistics.upgrade_station(saved.outpost.freight)
 			saved.outpost.freight.merge({"relayed":0,"ferries":0})
+		if Assembly.whole(saved.get("format"),1,5) and saved.get("outpost") is Dictionary:
+			saved.outpost.regolith = Outpost.Soil.initial()
 		if Assembly.whole(saved.get("format"),1,Program.FORMAT) and Program.valid_records(saved.get("records")) and Outpost.valid(saved.get("outpost"),saved.records):
 			records = saved.records
 			outpost = saved.outpost
@@ -214,17 +216,23 @@ func save_building(live: bool=false) -> void:
 	if not flight or flight.s.expedition.get("job")!="builder": return
 	var e: Dictionary = flight.s.expedition
 	var record := BuildRecord.capture(e)
-	# Checkpoint a moving feed at quarter turns, never every physics
-	# tick. Release, interruption and exit retain the exact travel.
+	# Checkpoint at each block, quarter turn or 5 kg of travel.
+	# Release, interruption and exit retain the exact measurement.
 	if live:
 		var saved: Dictionary = building.get("build",{})
+		if record.hopper>0 and e.rover.scoop:
+			var last: float = building.get("hopper",0.0)
+			record.hopper = minf(record.hopper,maxf(last,floorf(record.hopper/5.0)*5.0))
 		for w: Dictionary in e.walkers.values():
-			if w.tool in ["mount","welder"]:
+			if w.tool in ["mount","welder","lay"]:
 				var i: int = w.index
-				var turn := floorf(record.build.feed[i]*4.0)*0.25
+				var turn := floorf(record.build.feed[i]*4.0)/4.0
+				if w.tool=="lay":
+					var seated := Expedition.Tools.laid_count(record.build.feed[i])
+					turn = 0.0 if seated==0 else (Expedition.Tools.INSERT+seated)/Expedition.Tools.SECONDS.lay
 				# A release by the other seat can save a finer position
 				# between marks. Never wind that pawl back on disk.
-				if building.get("project")==e.project and "feed" in saved and saved.courses[i]==e.build.courses[i]:
+				if building.get("project")==e.project and saved.get("stage")==e.build.stage and "feed" in saved and saved.courses[i]==e.build.courses[i]:
 					turn = maxf(turn,saved.feed[i])
 				record.build.feed[i] = turn
 	if record==building: return

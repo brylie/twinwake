@@ -1,4 +1,4 @@
-# Twinwake 0.9.0
+# Twinwake 0.10.0
 
 A 3D space program for one or two people. Design a rocket, map Ardin,
 service a satellite, dock at Harbor and fly to Oru. Choose a research
@@ -6,11 +6,11 @@ site together, build a lunar outpost and plan the next supply flight.
 Start with a short hop, open the hangar with every part available or
 step straight onto Oru to practise driving, sampling and building.
 
-**New in 0.9.0** · Try **Beam lift** from the title screen.
-[Fly an 84 kg crossbeam together](#lift-a-crossbeam), one jet pack on each
-end. Or choose **Build on Oru** to [assemble an outpost](#build-a-base-together)
-from delivered kits. Carry the cases, close the shell and test your work.
-Both exercises support solo and two-player sessions.
+**New in 0.10.0** · Choose **Build on Oru** to [make a foundation](#build-a-base-together)
+from lunar regolith. Drive Trail, run the solar press and lay twelve
+blocks together. The same equipment travels on campaign construction
+flights. For an orbital challenge, try [Beam lift](#lift-a-crossbeam).
+Both exercises support one or two players.
 
 ## Connect
 
@@ -26,7 +26,7 @@ From a terminal, `./scripts/godot` finds `godot4`,
    You can fly alone.
 2. On the second computer choose **Join** with the host's LAN address.
    Use the Wi-Fi or Ethernet IPv4 address if the hangar suggests a VPN.
-   Both computers need the same build. This version uses protocol 9.
+   Both computers need the same build. This version uses protocol 10.
 3. Keep the host running. Rejoin it after a disconnect for a fresh
    snapshot at 1×. The host keeps the design, program, chart and saves.
 
@@ -123,35 +123,62 @@ the base. One player can also complete every step alone.
    it in 15° steps with **Q/E**. Leave room for the steps, rover,
    cargo and tools. **Enter** applies one change to the shared plan.
    In the lab this also selects which kit to build next.
-2. **V** steps out. Walk to either marked joint, **A** or **B**.
-   Stand clear of the footprint and hold **F** to level the foundation.
-   Once laid, it stays put.
-3. At each anchor hold **F** and release **inside the teal band**.
+2. Collect soil and survey in either order. One suit can step out with
+   **V**, stand at A or B and hold **F** to level the site while the
+   other drives. The survey locks the footprint. With both aboard,
+   the pilot drives and the engineer controls the drums and hopper.
+   A lone rider has both controls.
+3. In Trail, lower the drums with **R**. From the lab start, reverse
+   south with **S** beyond the inner circle. Watch the hopper and white
+   target mark. Only rolling contact with loose soil earns material.
+   **R** raises the drums early. A full hopper stops automatically.
+   The return cue adapts to your heading. Drive back with **W** from
+   the lab's starting route. Follow the **Space** cue to brake inside
+   the teal unloading circle with inward arrows. Press **F** to unload
+   and wait until the hopper returns upright.
+4. With the survey complete, press **V** to step out if needed. Press
+   **5** to find the solar press at Cargo. Hold **F** to heat a die.
+   Release in the teal band around 1050 °C. Above the band, keep **F**
+   down and hold **Shift** to cool. A miss costs time. Each successful
+   charge takes 60 kg and produces six 8 kg blocks after screening.
+5. Hold **F** again to lift the stack. Follow **5** to its matching
+   socket and hold **F** to feed blocks onto the rails. You can stop,
+   set the carrier down with **G** and let a partner finish that side.
+   Open **B** for the material ledger. Both sides work independently.
+   In solo play return to Cargo for the second batch.
+6. At each anchor hold **F** and release **inside the teal band**.
    If a bolt is loose or overtight, try it again. The second anchor
    releases the hinges. Watch the ribs rise from the foundation.
-4. Visit the **Cargo** pallet. Stand still and hold **F** to lift a case.
+7. Visit the **Cargo** pallet. Stand still and hold **F** to lift a case.
    Take different cases to work in parallel. **5** guides you to your
    next socket. **G** sets the case down for a partner to pick up.
    Open **B** for the shared parts list. Squares show cases and circles
    show work points. **I** switches between the list and the site plan.
-5. Hold **F** to install one set of parts, release, then walk to the
+8. Hold **F** to install one set of parts, release, then walk to the
    next marker. Work from front to back on your half. Each case holds
    three sets of fittings. The top left shows both counts. If you stop
    halfway through a fitting, the feed screw holds it for either player.
-6. Finish both sides with the tool for this building. Hold the welder
+9. Finish both sides with the tool for this building. Hold the welder
    steady on the habitat. For the other tools, release in the marked
    band. The two sides can have different targets. Read the jaw width
    in millimetres, seal pressure in kPa or sight error in degrees.
    If you overshoot a pressure or sight reading, keep **F** held and add
    **Shift** to back up at half speed. A weld can resume partway along.
-7. Stop Trail within 13 m of the beacon. Stand by the frame or board
+10. Stop Trail within 13 m of the beacon. Stand by the frame or board
    Trail, then press **F** to test. Pilot uses **A/D** and engineer uses
    **Q/E**. Hold **Shift** for fine adjustment. Release both controls
    in their target bands and wait for the test to finish.
-8. Add the other two buildings. Try placing the greenhouse where you
+11. Add the other two buildings. Try placing the greenhouse where you
    can see it from the habitat steps. Leave with **Esc → Campus**.
    **Resume build** restores the plan, completed work and instruments.
    **Start over** asks for confirmation before replacing the lab.
+
+Each new foundation turns 120 kg of soil into 96 kg of blocks. The sieve
+removes 24 kg of coarse rock. A full 180 kg hopper leaves 60 kg in the
+bin for the next project. Two full loads can supply all three pads.
+The drums stop when you have enough soil for all remaining foundations.
+A site with less sun heats the dies more slowly. The press uses its own
+reflectors, so the first power plant can be built from a cold start.
 
 | Project | Fit and finish | Test together |
 | --- | --- | --- |
@@ -163,7 +190,9 @@ the base. One player can also complete every step alone.
 The lab is separate from the flight program. In the program, choose
 your site in **First tracks** and deploy **Waystation core**. Plan from Research
 or Tracking, then take one or two kits per flight. Bring the crew home
-safely to keep the new work.
+safely to keep the new work and spare soil. The pallet supplies the
+press, frame, electronics and fittings. The field laboratory mounts
+on an existing habitat and shares its foundation.
 
 ## Assemble Waystation
 
@@ -409,13 +438,16 @@ persist separately across flights. Each new save replaces its own slot.
 
 Godot stores these under `user://`. On macOS look in
 `~/Library/Application Support/Godot/app_userdata/Twinwake/`.
-Designs use format 6, flights use format 8 and the program uses format 5.
+Designs use format 6, flights use format 9 and the program uses format 6.
+Earlier programs keep their foundations and start with no loose material.
 A previous orbital habitat keeps its stored cargo. The truss, pier and
 courier open through play.
 Opening an older lander design moves Lark to the nose and preserves
 its load. Existing orbital checkpoints start with the fairing gone.
-The separate `building-lab.json` holds the construction lab. Reopening
-it puts both seats back aboard Trail and repeats an unfinished test.
+The separate `building-lab.json` uses format 2. It retains the hopper,
+site stock, fired batches and partially laid rows. A transfer interrupted
+by closing the lab returns to Trail. Reopening puts both seats aboard
+and repeats an unfinished test.
 Completed sections and cases set down on site persist. A case carried
 when the lab closes returns to the pallet with its remaining fittings.
 **Lunar start** keeps its own set of these files under `user://lunar-start/`.
@@ -443,6 +475,8 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   records a portrait video of orbital construction, cargo storage and
   sample collection. `./scripts/film outpost` records a portrait tour of
   the rover jump, low-gravity footwork and all three building exercises.
+  `./scripts/film regolith` follows a two-player collection run, firing,
+  block placement and habitat commissioning in portrait format.
 - `./scripts/test-visuals --minimize lark_views` checks the fairing,
   launch, relay deployment, separation, landing, port camera and clamps.
   `./scripts/film lark` records this flight with a crew-flown docking.
@@ -471,7 +505,7 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   on Linux for pull requests. To share a build with your crew, use
   **Actions → Desktop builds → Run workflow**, choose the branch and
   download its desktop artifact when the build finishes. A matching
-  version tag such as `v0.9.0` publishes the ZIPs on GitHub Releases in
+  version tag such as `v0.10.0` publishes the ZIPs on GitHub Releases in
   a repository with release permissions. There is no in-game updater.
 
 The Mac build is signed ad hoc and lacks notarization. On the Apple

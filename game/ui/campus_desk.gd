@@ -90,7 +90,7 @@ func draw(c: UI) -> void:
 	c.label(45,753,next.goal if msg=="" else msg,14,UI.PAPER,false,450)
 	c.button("logistics",Rect2(511,715,121,41),"Freight    J",UI.FIELD,true,15,"Plan repeat flights, stage pallets in orbit or rehearse with a temporary site.")
 	c.button("eva_lab",Rect2(641,715,127,41),"EVA lab    E",UI.FIELD,c.link.seat==1,15,"Practise working together at Waystation.")
-	c.button("builder_lab",Rect2(777,715,168,41),"Resume build    B" if state.get("has_building",false) else "Build on Oru    B",UI.SEA,c.link.seat==1,15,"Build together. The host saves completed work in a separate lab slot.")
+	c.button("builder_lab",Rect2(777,715,168,41),"Resume build    B" if state.get("has_building",false) else "Build on Oru    B",UI.SEA,c.link.seat==1,15,"Collect regolith with Trail, fire blocks and build together. Your lab has its own save.")
 	c.button("assembly_now",Rect2(954,715,132,41),"Assembly    V",UI.FIELD,true,14)
 	c.button("missions_now",Rect2(1095,715,142,41),"Missions    P",UI.GOLD,true,15)
 
@@ -150,6 +150,8 @@ func lab_view(c: UI, o: Dictionary) -> void:
 		c.draw_circle(Vector2(66,yy-5),4.5,UI.SEA if ready else UI.EDGE)
 		c.label(82,yy,text,14,UI.PAPER if ready else UI.MUTED)
 		c.button("brief:"+id,Rect2(290,yy-22,111,30),"Online" if ready else "View brief",UI.FIELD,true,13)
+	if known:
+		c.label(57,661,"Regolith    %.1f kg     ·     %d local pads" % [o.regolith.kg,o.regolith.pads.size()],14,UI.SEA,true,344)
 	c.button("site_plan" if known else "brief:scout",Rect2(56,677,345,45),"Plan the outpost    B" if known else "How to survey a site",UI.FIELD,true,15)
 	c.line(429,115,429,729)
 	c.label(461,134,"Next four days",22,UI.PAPER,true)
@@ -277,7 +279,10 @@ func feeds(c: UI, o: Dictionary) -> void:
 		c.label(x,246+39*i,rows[i][0],15,UI.MUTED)
 		c.label(x+103,246+39*i,rows[i][1],15,UI.PAPER,true,200,HORIZONTAL_ALIGNMENT_RIGHT)
 	c.line(x,464,1218,464)
-	c.paragraph(x,495,301,detail,16,UI.PAPER,21)
+	if live and not scope.orbital:
+		c.label(x,487,"Regolith    %.1f kg     ·     %d local pads" % [o.regolith.kg,o.regolith.pads.size()],14,UI.SEA,true,301)
+		c.paragraph(x,512,301,detail,15,UI.PAPER,19)
+	else: c.paragraph(x,495,301,detail,16,UI.PAPER,21)
 	c.button("reset_feed",Rect2(x,584,301,40),"Reset camera    C",UI.FIELD,true,15)
 	c.button("program:waystation" if scope.orbital else "program:oru",Rect2(x,638,144,44),"Station map" if scope.orbital else "Oru missions",UI.FIELD,true,15)
 	c.button("logistics",Rect2(x+154,638,147,44),"Freight   J",UI.GOLD,true,15)

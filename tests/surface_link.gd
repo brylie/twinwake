@@ -84,6 +84,22 @@ func field_build() -> void:
 	check(field(host).plan_revision==1 and field(guest).layout.habitat[0]==8.5,"Guest updates the footprint")
 	host.send(proposal)
 	check("changed" in host.notice,"No stale proposal")
+	guest.send({"op":"lower_drum"})
+	exchange(7,0.07)
+	check(field(host).rover.scoop,"Guest operates the drum")
+	for i in 124:
+		host.send({"op":"drive_rover","turn":0,"gas":-1,"brake":false})
+		exchange(2,0.05)
+		if not field(guest).rover.scoop: break
+	exchange(14,0.1)
+	check(field(guest).rover.hopper==Work.Soil.HOPPER and field(host).regolith.kg==0,"Raw soil belongs to the rover")
+	drive(host,Ground.site_at(0)+Vector2(0,1.3))
+	guest.send({"op":"tip_hopper"})
+	exchange(8,0.06)
+	check(field(guest).rover.unload>0 and field(host).regolith.kg==0,"Both see the tipper before the bin fills")
+	exchange(26,0.1)
+	check(field(guest).regolith.kg==Work.Soil.HOPPER and field(host).rover.hopper==0,"Hopper transferred exactly once")
+	if failures: return
 	host.send({"op":"step_out"})
 	guest.send({"op":"step_out"})
 	exchange(8,0.03)
@@ -96,34 +112,61 @@ func field_build() -> void:
 	for i in range(18):
 		guest.send({"op":"use_tool","tool":"level","index":1})
 		exchange(2,0.041)
-		if field(guest).build.stage=="anchor": break
-	check(field(guest).build.stage=="anchor","Foundation visible to both players")
+		if field(guest).build.stage=="pave": break
+	check(field(guest).build.stage=="pave","Site surveyed by one suit")
 	var next := proposal.duplicate(true)
 	next.revision = field(guest).plan_revision
 	guest.send(next)
 	exchange()
 	check("fixed" in guest.notice,"Host locks a foundation")
-	for op: String in ["driver","take","mount","mount","mount","welder"]:
+	for op: String in ["sinter","lift","lay","driver","take","mount","mount","mount","welder"]:
 		if op!="driver":
 			hike_to(Work.point(field(guest),op,1,true))
 			check(Hiker.go(host.authority,1,Work.point(field(host),op,0,true)),"Host walks to "+op)
 			host.sync()
 			exchange()
 			if failures: return
-		for tick in range({"driver":18,"take":12,"mount":ceili(Work.SECONDS.mount/0.08)+6,"welder":27}[op]):
+		if op=="sinter":
+			guest.send({"op":"use_tool","tool":"sinter","index":1})
+			exchange(5,0.04)
+			guest.stop()
+			exchange(6,0.06)
+			check(field(host).regolith.kg==180 and field(host).build.fired.is_empty(),"A lost trigger leaves raw stock untouched")
+			if not board(): return
+		for tick in range({"sinter":29,"lift":22,"lay":ceili(Work.SECONDS.lay/0.08)+6,"driver":18,"take":12,"mount":ceili(Work.SECONDS.mount/0.08)+6,"welder":27}[op]):
 			guest.send({"op":"use_tool","tool":op,"index":1})
 			host.send({"op":"use_tool","tool":op,"index":0})
 			exchange(2,0.04)
+			if not guest.agreed:
+				check(false,"Disconnected during "+op+" tick "+str(tick))
+				return
 			if tick==8:
 				for desk: Link in [host,guest]:
 					var both: Dictionary = field(desk).walkers
 					check(both["1"].tool==op and both["2"].tool==op and both["1"].index!=both["2"].index,"Both hands at different sockets")
-			if field(guest).build.stage=="ready" or (op=="mount" and field(host).walkers["1"].tool==""): break
+			if field(guest).build.stage=="ready" or (op in ["mount","lay","lift"] and field(host).walkers["1"].tool==""): break
 		guest.send({"op":"release_tool"})
 		host.send({"op":"release_tool"})
 		exchange(7,0.041)
+		if not guest.agreed:
+			var data: Dictionary = JSON.parse_string(JSON.stringify(host.authority.snapshot()))
+			var e: Dictionary = data.vessel.expedition
+			print("Tools ",Work.valid(e)," raw ",Work.Soil.valid(e)," field ",Expedition.valid(data.vessel,true)," ",e.build," ",e.walkers)
+			check(false,"Disconnected after "+op)
+			return
 		var stage := "ready" if op=="welder" else "frame"
+		if op in ["sinter","lift"]: stage = "pave"
+		if op=="lay": stage = "anchor"
 		check(field(host).build.stage==stage and field(guest).build.stage==stage,"Both see "+stage)
+		if op=="sinter":
+			check(field(guest).build.fired.size()==2 and field(host).regolith.kg==60,"A separate batch for each press")
+		if op=="lift":
+			guest.stop()
+			exchange(6,0.06)
+			if not board(): return
+			check(field(guest).walkers["2"].bundle==1 and field(guest).regolith.kg==60,"Rejoin with blocks still carried")
+		if op=="lay":
+			check(field(guest).regolith.pads==["habitat"] and field(host).regolith.kg==60,"Footings paid for once")
 		if failures: return
 	guest.send({"op":"test_kit"})
 	exchange(5,0.03)

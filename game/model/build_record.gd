@@ -6,12 +6,13 @@ const Expedition := preload("res://game/model/expedition.gd")
 const Plan := Expedition.Plan
 const Tools := Expedition.Tools
 const Assembly := Expedition.Assembly
-const FORMAT := 1
+const FORMAT := 2
+const Soil := Expedition.Soil
 const FIELDS := ["site","layout","plan_revision","modules","project","build","cores","sensors"]
 
 
 static func capture(e: Dictionary) -> Dictionary:
-	var record := {"format":FORMAT}
+	var record := {"format":FORMAT,"regolith":e.regolith.duplicate(true),"hopper":e.rover.hopper}
 	for k: String in FIELDS: record[k] = e[k]
 	# A dial test has to pass as a unit. A quit mid-test keeps the
 	# finished sides but asks for fresh pressure or power readings.
@@ -23,11 +24,13 @@ static func capture(e: Dictionary) -> Dictionary:
 		record.build = record.build.duplicate(true)
 		Tools.upgrade(record.build)
 		record.build.erase("raised_at")
+		if "fired_at" in record.build: record.build.fired_at = [-1.0,-1.0]
 	return record
 
 
 static func valid(record: Dictionary) -> bool:
-	if record.get("format")!=FORMAT or record.size()!=FIELDS.size()+1: return false
+	if not Assembly.whole(record.get("format"),1,FORMAT): return false
+	if record.size()!=FIELDS.size()+(1 if record.format==1 else 3): return false
 	for k: String in FIELDS:
 		if k not in record: return false
 	if not Assembly.whole(record.site,0,Expedition.Ground.SITES.size()-1): return false
@@ -40,7 +43,10 @@ static func valid(record: Dictionary) -> bool:
 	if not state.build is Dictionary or (not state.build.is_empty() and not state.build.get("seams") is Array): return false
 	Tools.upgrade(state.build)
 	state.merge({"walkers":{},"rover":{},"phase":"return" if done else "build"})
-	return Tools.valid(state)
+	if not Tools.valid(state): return false
+	if record.format==1: return state.build.get("stage")!="pave"
+	if not Soil.valid(state) or not Assembly.number(record.get("hopper"),0,Soil.HOPPER): return false
+	return state.regolith.kg+record.hopper<=Soil.remaining(state)+0.00001
 
 
 static func restore(e: Dictionary, record: Dictionary, time: float) -> void:
@@ -48,6 +54,10 @@ static func restore(e: Dictionary, record: Dictionary, time: float) -> void:
 		var value: Variant = record[k]
 		e[k] = value.duplicate(true) if value is Array or value is Dictionary else value
 	Tools.upgrade(e.build)
+	e.regolith = record.get("regolith",Soil.initial()).duplicate(true)
+	if not e.rover.is_empty():
+		e.rover.hopper = record.get("hopper",0.0)
+		Expedition.Rover.settle(e.rover)
 	Expedition.normalize(e)
 	if "garden" in e.modules: e.crop = "greens"
 	if e.project=="":

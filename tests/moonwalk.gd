@@ -134,6 +134,7 @@ func site_plans() -> void:
 func fasteners() -> void:
 	var host := start("builder")
 	var e: Dictionary = host.flight.s.expedition
+	check(Hiker.gather(host),"Collect a hopper before levelling")
 	for i in range(2):
 		check(host.command(i+1,{"op":"step_out"})=="","Both leave")
 		check(Hiker.go(host,i+1,Tools.point(e,"level",i,true)),"Stand at "+str(i))
@@ -143,7 +144,9 @@ func fasteners() -> void:
 	check(host.command(2,{"op":"use_tool","tool":"level","index":1})!="","Only one leveller")
 	host.advance(0.7)
 	check(e.build.stage=="plan","Timeout cancels work")
-	check(Hiker.work(host,1,"level",0),"Place a foundation")
+	check(Hiker.work(host,1,"level",0),"Survey a foundation")
+	for i in 2: check(Hiker.pave(host,i+1,i),"Set six foundation blocks on side "+str(i))
+	if failures: return
 	var w: Dictionary = e.walkers["1"]
 	check(not Hiker.work(host,1,"driver",0,0.3) and w.result=="Too loose","Undertorque")
 	check(not Hiker.work(host,2,"driver",1,2.7) and e.walkers["2"].result=="Too tight","Overtorque")
@@ -173,8 +176,9 @@ func fasteners() -> void:
 func case_handoff() -> void:
 	var host := start("builder")
 	var e: Dictionary = host.flight.s.expedition
+	check(Hiker.gather(host),"Mine before carrying parts")
 	check(host.command(1,{"op":"step_out"})=="","start a build")
-	for job: Array in [["level",0],["driver",0],["driver",1],["take",0],["mount",0]]:
+	for job: Array in Hiker.steps(e).slice(0,9)+[["take",0],["mount",0]]:
 		check(Hiker.go(host,1,Tools.point(e,job[0],job[1],true)) and Hiker.work(host,1,job[0],job[1]),"fit "+str(job))
 	if failures: return
 	var first: Dictionary = e.walkers["1"]
@@ -294,6 +298,7 @@ func instruments() -> void:
 				check(dial.x>=0 and dial.x<=1 and (dial.x>=dial.y and dial.x<=dial.z)==Tools.matched(tool,i,age),"display and physics agree "+tool)
 	var host := start("builder")
 	var e: Dictionary = host.flight.s.expedition
+	check(Hiker.gather(host),"Gather the material for both welds")
 	host.command(1,{"op":"step_out"})
 	for job: Array in Hiker.steps(e):
 		check(Hiker.go(host,1,Tools.point(e,job[0],job[1],true)),"weld station "+str(job))
@@ -309,6 +314,7 @@ func instruments() -> void:
 func seal_recovery() -> void:
 	var host := start("builder")
 	var e: Dictionary = host.flight.s.expedition
+	check(Hiker.gather(host),"Prepare stock for the greenhouse")
 	check(host.command(2,{"op":"plan_site","kind":"garden","revision":0,"spec":e.layout.garden.duplicate()})=="","Select the glass kit")
 	check(e.project=="garden" and host.command(2,{"op":"step_out"})=="","Guest prepares to seal")
 	if failures: return

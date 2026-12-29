@@ -6,7 +6,7 @@ const Assembly := preload("res://game/model/assembly.gd")
 const Flight := preload("res://game/model/flight.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Objectives := preload("res://game/model/objectives.gd")
-const FORMAT := 8
+const FORMAT := 9
 const DESIGN := "design.json"
 const COAST := "campaign.json"
 const RECORD := "oru.json"
@@ -98,6 +98,8 @@ func restore(name: String) -> Dictionary:
 			s.lander.remote = false
 	if raw.format==4 and s is Dictionary and s.get("expedition") is Dictionary and not s.expedition.is_empty():
 		Flight.Expedition.upgrade(s.expedition)
+	if raw.format<9 and s is Dictionary and s.get("expedition") is Dictionary and not s.expedition.is_empty():
+		Flight.Expedition.Soil.upgrade(s.expedition)
 	if raw.format<8 and s is Dictionary and s.get("expedition") is Dictionary:
 		for key: String in ["stock","trip"]:
 			if s.expedition.get(key) is Dictionary:

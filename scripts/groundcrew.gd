@@ -132,6 +132,9 @@ func begin() -> void:
 	if failed: return
 	for view in views: view.set_process(false)
 	check(guest.state.crew==[1,2],"Two seats")
+	check(Hiker.gather(pilot.host),"Collect soil before crossing the site")
+	route()
+	for view in views: view.present(STEP,true)
 	describe("Walk to the amber breccia","Choose a habitat footprint","FIELD SCIENCE","SITE PLANNING")
 	press(1,"field:step_out")
 	await scene("stop",9)
@@ -165,7 +168,27 @@ func begin() -> void:
 	for view in views: view.scene.center_camera()
 	describe("Install the seismometer","Level the foundation","SEISMOLOGY","CONSTRUCTION")
 	await scene("different",83,setup)
-	check(e.sensors==[0] and e.build.stage=="anchor","New sensor and footing")
+	check(e.sensors==[0] and e.build.stage=="pave","New sensor and survey")
+	held(1)
+	held(2)
+	describe("Fire side A","Fire side B","SOLAR PRESS","SOLAR PRESS")
+	walk_pair("sinter")
+	await scene("sinter",118,func(i):
+		for seat in [1,2]: held(seat,"tool" if i>=6 and i<75 else ""))
+	check(e.build.fired.size()==2,"Each suit fired six blocks")
+	describe("Carry stack A","Carry stack B","FOOTINGS","FOOTINGS")
+	await scene("stacks",65,func(i):
+		for seat in [1,2]: held(seat,"tool" if i>=6 and i<56 else ""))
+	walk_pair("lay")
+	describe("Feed side A","Feed side B","FOOTINGS","FOOTINGS")
+	var lay_frames := ceili(Tools.SECONDS.lay*30)+11
+	await scene("footings",lay_frames+10,func(i):
+		for seat in [1,2]: held(seat,"tool" if i>=6 and i<lay_frames else ""))
+	check(e.build.stage=="anchor","Both halves of the footing")
+	# Return to the science marker for the approach to the torque driver.
+	check(Hiker.go(pilot.host,1,Walk.sensor(0)+Vector2(0,1.34)),"Leave the first socket clear")
+	route()
+	soundtrack.cut()
 	if failed: return
 	describe("Approach anchor A","Set torque at B","SITE CREW","SITE CREW")
 	face(1,-1.15,0.26,0.75)

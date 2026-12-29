@@ -91,7 +91,7 @@ func operate(id: String, length_m: float, t: float, bank: int) -> void:
 	beam.rotation.z = chuck.rotation.z
 	beam.material_override = material(MINT,true) if laser else (material(BRASS) if corer else material(ALLOY))
 	tip.position.z = length_m
-	shoe.visible = id in ["sensor","crimp","take","mount"]
+	shoe.visible = id in ["sensor","crimp","take","mount","lift","lay","sinter"]
 	for i in 2:
 		var gap := Work.reading(id,bank,t)*0.0005+0.033 if id=="crimp" else 0.069
 		jaws[i].position.x = gap*(i*2-1)
