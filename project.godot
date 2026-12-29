@@ -1,0 +1,27 @@
+; Twinwake
+config_version=5
+
+[application]
+
+config/name="Twinwake"
+config/version="0.9.0"
+run/main_scene="res://game/main.tscn"
+config/icon="res://game/icon.svg"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+run/max_fps=60
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/size/window_width_override=1280
+window/size/window_height_override=800
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=0
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.031, 0.058, 0.105, 1)

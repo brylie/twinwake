@@ -1,0 +1,205 @@
+# Twinwake roadmap
+
+## Playable in 0.1.0
+
+- Shared 3D hangar with procedural tanks, snapping, reservations and a starter.
+- Host-authoritative flight, guided ascent, staging, transfer and Oru capture.
+- Two-seat pilot handover, unanimous coasting votes and independent maps.
+- Joint panel repair, host checkpoints, reconnect and desktop export workflow.
+
+## Added in 0.2.0
+
+- Fixed-scale workshop, resizable paired side boosters, protective interstage,
+  heat shield, parachutes and two science instruments.
+- A waiting launch pad, explicit ignition, guided ascent cues, finite RCS
+  turns, a predicted return trajectory, atmospheric heating and splashdown.
+- Independent thruster packs, drift and braking, joint latch repair and
+  recorded measurements around Ardin and Oru.
+- Window-filling flight, unrestricted camera rotation, compact controls
+  and an Aster system view. Optional viewing stops for reefs, aurora,
+  sunrise, sunlit storms and night lightning.
+- Volumetric clouds, relief and biome shading, ocean depth, surface waves,
+  craters on Oru and sky lighting driven by orbital position.
+- Separate Oru and recovery records, version 1 save migration, protocol 2
+  and a two-process mission test through all six milestones.
+
+## Added in 0.3.0
+
+- [Fourteen assigned flights](mission-series.md), a branch map, module
+  unlocks, prediction questions, step explanations and recovery debriefs.
+- Pilot and engineer controls for the same flight. Shared circularization
+  and entry planning, including a live comparison of trial orbits.
+- Independent six-axis EVA, slack safety lines and separate work sites.
+  The operator can watch the load from a work camera while trimming it.
+  The technician turns a portable crank at the hinge or handles the
+  antenna cable with insulated pliers and points the dish. Both tools
+  return to the suit. A mechanical brake holds the load in solo play.
+- A persistent shared radar survey, pins, polar launches and plane changes.
+- Powered radio, wings, a loaded bay and a folding arm inside the doors.
+  Kite and Tern orbit after deployment. Transfer supplies, bring two
+  stranded crew home or service Kite.
+- Harbor rendezvous, port optics, independent closing and translation
+  controls, two-axis braking prediction, soft capture and six clamps.
+- Lark landing, sample drill, ascent and rendezvous with the waiting
+  orbiter before a crewed return and splashdown.
+- Procedural suit skinning, glove poses, visor reflections and an optional
+  fist bump. Curved pressure glass, rocket finishes, engine startup,
+  plume trails, airflow, ablation, wave shading, vibration controls and
+  local lunar terrain. Mechanical feedback for tool motion and docking.
+- Format 3 designs and saves with migration, protocol 3, independent
+  program and survey files, desktop visual tests and preview scripts.
+
+## Added in 0.4.0
+
+- One metre per local unit across the launch stack, suits, lander,
+  rover and outpost. Inspect seat, hatch and pallet clearances in Crew Fit.
+- A coastal campus with a Vehicle Assembly Building, Mission Control,
+  Rover Lab, Research and Tracking. Enter the lab on day one to practise
+  surveying, driving and setting up equipment.
+- [Seven more assignments](mission-series.md)
+  after sample return. Fly First tracks and Waystation in either order,
+  then ferry the grid, habitat, crew, greenhouse and repeat supplies.
+- A two-person rover with four tyre contacts, load-dependent motor
+  acceleration, spring travel, tracks, dust and ballistic motion on Oru.
+  Drive and operate the scanner independently.
+- Three sites with different light and ice. Pitch the array, drill for ice,
+  test pressure and airflow, then balance irrigation and grow lights.
+  Leave two residents at the habitat and fly an uncrewed return.
+- Persistent stock, four-day research shifts, crop forecasts and a
+  repeatable choice of four supply manifests. Replaying a checkpoint
+  cannot duplicate deliveries. Flight format 4, program format 2 and
+  protocol 4 retain earlier flight records and qualifications on the host.
+
+## Added in 0.5.0
+
+- Walk and jump on Oru. Leave a partner at the wheel, or have both
+  astronauts explore on foot. Each has a camera, collision checks,
+  tools and a place to rejoin after disconnecting.
+- Take cores at four outcrops and install seismometers. Compare the
+  relative ground vibration as Trail moves past.
+- Move and rotate footprints for power and ice, habitat and greenhouse.
+  Level the pad, tighten two anchors, weld the frame and test each system.
+  Site plans are available on campus and at the outpost.
+- Try Build on Oru from the first session. A dedicated lab save keeps
+  progress separate from the supply campaign. Flight format 5 and
+  program format 3 preserve earlier outposts. Both seats use protocol 5.
+
+## Added in 0.6.0
+
+- Freight projects extend the lunar branch. One manually flown shipment
+  can advance several goals. Partial inventories persist across flights.
+- Start the main program at first launch or take over Copper Ridge
+  after Waystation core with a separate set of saves in Lunar start.
+- Unlock longer and wider tanks, compare Standard and Heavy carriers,
+  keep an edited design and load Lark XL. The freight desk compares
+  launch, landing and return mass, research days and storage overflow.
+- Meet the actual Waystation orbit, match speed, dock and fit a habitat
+  with four berths. Leave a pallet in orbit or collect one for descent.
+- Deliver two pallets on separate rover trips, assemble a rooftop lab,
+  refill the lander, send samples home and split water at the outpost.
+- Try temporary shipments in Free flight. Design format 4, flight
+  format 6 and program format 4 import earlier saves. LAN protocol 6.
+
+## Added in 0.7.0
+
+- Fit Lark above the orbiter. Inspect its launch fairing in assembly,
+  launch through Ardin's atmosphere and watch the shell halves separate.
+  The cargo bay remains available for a satellite or station delivery.
+- Separate Lark from the pilot seat in low Oru orbit. Watch small jets
+  move it clear before its twin engines light. Fly back in the same
+  lander and dock nose to nose to transfer the crew and samples.
+- Fly the reunion together. The engineer steers across the sight and
+  locks the clamps. The pilot controls the closing speed and can
+  enable docking assist during the approach.
+- Leave Lark attached on orbital delivery runs. The unused stage departs
+  with the nose adapter at capsule release.
+- Import earlier lander blueprints and flights. Design format 5, flight
+  format 7, program format 4 and LAN protocol 7.
+
+## Added in 0.8.0
+
+- Pick a named route on the map. Spaceflight, Oru outpost, Lunar freight
+  and Waystation share prerequisites and progress.
+- Practise with a friend in the EVA lab, then use the same skills outside
+  the docked ship. Carry or recover a spinning part, align a keyed
+  connector with suit jets and seat it. The other suit controls a torque
+  driver. Test the connection together and deploy from the cabin.
+- Build the orbital habitat, solar truss and ferry pier. Deliver individual
+  kits or combine two loads. Follow the station from Tracking after
+  recovery. Bring supplies down from orbit and keep cases chilled for
+  collection by a later crew flying without a lander.
+- Keep existing saves and cargo. Design format 6, flight format 8,
+  program format 5 and LAN protocol 8.
+
+## Added in 0.9.0
+
+- Lift the truss crossbeam in orbit. Each player takes an end, flies
+  their own jets, catches a socket and drives a bolt. Try **Beam lift**
+  to practise turning about the first catch. A powered sling assists a
+  lone crew member.
+- Raise the Waystation roof on scissor towers. Fit the lower walls,
+  windows and roof collar in pairs. Connect the pier's two cold berths
+  and their radiators. The cargo and station arms now run on rails with
+  fixed links, elbow stops and folding wrists.
+- Bound across the surface and land on alternate boots. Use short steps
+  around tools. Drive Trail off a crater rim, coast while the wheels are
+  clear and feel the suspension take the load again.
+- Bring cases from the cargo pad. Use the fittings in order, hand off
+  a case or return to an unfinished seam. Weld, crimp, pressure test
+  and align optics. Each system still needs commissioning.
+- Resume earlier building labs. Design format 6, flight format 8,
+  program format 5 and building format 1 continue. Both players need
+  LAN protocol 9.
+
+## Limits and next validation
+
+The game serves one trusted LAN, one host and one guest. Each flight uses
+one crew-controlled ship, one or two carrier stages, one optional pair
+of liquid side boosters and an optional lunar stage.
+The planner favors low equatorial orbits. Arbitrary designs can run out
+of propellant. The model omits planetary rotation, wind forces, lift,
+independent booster debris physics and finite suit or attitude-jet fuel. Flight
+and landing use spherical surfaces. Trail drives on local terrain.
+Close approach translation, Lark's separation jets and lander thrust use fuel.
+The sky and ocean are procedural scenery. There is no forecast simulation.
+
+Harbor and Kite use fixed initial target orbits. Deployed satellites
+persist in their flight save. Waystation also persists in the program as
+a navigation relay with a buildable terminal, solar wings, cargo rack
+and cold storage. The station has a single active approach corridor.
+Waystation and Harbor both accept docking. The orbital habitat has no
+simulated residents. The crew flies one active ship at a time. Other
+rockets do not execute planned burns between launches.
+Rescue and supplies use mass and mission state. The passengers are not
+extra playable seats. Harbor assists fine centering after a good brake.
+The grapple and transfer mechanisms follow fixed paths. Lark's descent
+and ascent are assisted. Its two rendezvous burns are impulsive.
+The crew can fly the last approach. Fine centering and braking near
+the collar protect against an off-axis or fast contact.
+
+The three site choices share one local field with a 97 m radio radius.
+Later deliveries return to this field. Tracking shows the installed
+equipment. Each site has a 13 m construction radius and one kit per
+building type. Kits contain a fixed bill of materials. Components are
+fitted at marked sites on the planned footprint. Crews can walk
+outside. The habitat interior is a scale
+cutaway. The game accounts for resident needs only during explicit
+research shifts and supply runs. Crops offset some of the food demand
+and replenishment remains necessary.
+
+Next, playtest on two physical computers and on Windows, Linux and Intel
+Mac. Evaluate slower integrated graphics and high-resolution displays.
+Developer ID signing and notarization would improve Mac distribution.
+A public download channel requires a repository with release permissions.
+
+## Possible later branches
+
+- Continue a survey pin into targeted recovery or terrain-aware landing.
+- Add maintenance calls at Waystation and independent power budgets
+  for long eclipses.
+- Expand the Oru landing field with longer hikes, interior experiments,
+  sample choices and overland routes between distant beacons.
+- Add manual descent, docking without fine centering, solid motors and more
+  flexible mounting. Other possibilities include space planes and a research economy.
+- Revisit browser delivery with a compatible transport and an export and
+  performance review.

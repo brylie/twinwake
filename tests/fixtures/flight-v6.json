@@ -1,0 +1,482 @@
+{
+  "format": 6.0,
+  "design": {
+    "version": 4.0,
+    "revision": 2.0,
+    "next_id": 28.0,
+    "parts": [
+      {
+        "id": 14.0,
+        "kind": "nose"
+      },
+      {
+        "id": 15.0,
+        "kind": "command"
+      },
+      {
+        "id": 16.0,
+        "kind": "tank",
+        "length": 3.2,
+        "diameter": 2.4
+      },
+      {
+        "id": 17.0,
+        "kind": "engine"
+      },
+      {
+        "id": 18.0,
+        "kind": "decoupler"
+      },
+      {
+        "id": 19.0,
+        "kind": "tank",
+        "length": 4.1,
+        "diameter": 2.8
+      },
+      {
+        "id": 20.0,
+        "kind": "engine"
+      }
+    ],
+    "kits": [
+      {
+        "id": 21.0,
+        "kind": "radial",
+        "length": 3.6,
+        "diameter": 1.5
+      },
+      {
+        "id": 22.0,
+        "kind": "chute"
+      },
+      {
+        "id": 23.0,
+        "kind": "shield"
+      },
+      {
+        "id": 24.0,
+        "kind": "radio"
+      },
+      {
+        "id": 25.0,
+        "kind": "solar"
+      },
+      {
+        "id": 26.0,
+        "kind": "port"
+      },
+      {
+        "id": 27.0,
+        "kind": "lander",
+        "payload": "empty",
+        "manifest": {
+          "slots": [
+            {
+              "kind": "grid",
+              "route": "direct"
+            },
+            {
+              "kind": "habitat",
+              "route": "direct"
+            }
+          ],
+          "back": 0.0,
+          "top_up": false
+        }
+      }
+    ],
+    "connections": [
+      {
+        "bottom_of": 14.0,
+        "top_of": 15.0
+      },
+      {
+        "bottom_of": 15.0,
+        "top_of": 16.0
+      },
+      {
+        "bottom_of": 16.0,
+        "top_of": 17.0
+      },
+      {
+        "bottom_of": 17.0,
+        "top_of": 18.0
+      },
+      {
+        "bottom_of": 18.0,
+        "top_of": 19.0
+      },
+      {
+        "bottom_of": 19.0,
+        "top_of": 20.0
+      },
+      {
+        "mount": 19.0,
+        "part": 21.0,
+        "socket": "port"
+      },
+      {
+        "mount": 19.0,
+        "part": 21.0,
+        "socket": "starboard"
+      },
+      {
+        "mount": 15.0,
+        "part": 22.0,
+        "socket": "chute"
+      },
+      {
+        "mount": 15.0,
+        "part": 23.0,
+        "socket": "shield"
+      },
+      {
+        "mount": 16.0,
+        "part": 24.0,
+        "socket": "radio"
+      },
+      {
+        "mount": 16.0,
+        "part": 25.0,
+        "socket": "solar"
+      },
+      {
+        "mount": 15.0,
+        "part": 26.0,
+        "socket": "port"
+      },
+      {
+        "mount": 16.0,
+        "part": 27.0,
+        "socket": "lander"
+      }
+    ]
+  },
+  "vessel": {
+    "time": 2008.452934755166,
+    "body": "Oru",
+    "x": -9766.43150594808,
+    "y": 27011.30848428691,
+    "z": 2.2392514415237812e-14,
+    "vx": -135.86899017306192,
+    "vy": -49.29414621298655,
+    "vz": 1.0856092546054495e-14,
+    "stage": 2.0,
+    "fuel": [
+      0.0,
+      0.0,
+      5674.714399907015
+    ],
+    "throttle": 0.0,
+    "pitch": -6.23157006500856e-14,
+    "heading": 3.141592653589793,
+    "mode": "manual",
+    "guided": true,
+    "course": 0.0,
+    "ascent": "complete",
+    "insert_at": 99.2297399001751,
+    "release_at": 2.8,
+    "release_power": 0.43435621670749847,
+    "rcs": {
+      "mode": "hold",
+      "pitch": -6.23157006500856e-14,
+      "heading": 3.141592653589793,
+      "pitch_rate": 0.0,
+      "heading_rate": 0.0,
+      "jet_pitch": 0.0,
+      "jet_heading": 0.0
+    },
+    "recovery": {
+      "phase": "stowed",
+      "chutes": true,
+      "shield": true,
+      "ablator": 36.0,
+      "heat": 0.0,
+      "peak": 0.0,
+      "released": -1.0,
+      "drogue": -1.0,
+      "mains": -1.0,
+      "speed": 0.0,
+      "auto": true
+    },
+    "science": {},
+    "revision": 2.0,
+    "beam": 0.0,
+    "panel": "loose",
+    "cool_until": 141.75000000000335,
+    "impacted": false,
+    "plan": {},
+    "training": {
+      "id": "",
+      "peak": 0.0,
+      "range": 0.0,
+      "turn": false,
+      "insert": false,
+      "trial": 0.0
+    },
+    "ops": {
+      "kits": [
+        "radio",
+        "solar",
+        "port",
+        "lander"
+      ],
+      "cargo": "empty",
+      "freight": "empty",
+      "remote": false,
+      "power": true,
+      "link": true,
+      "open": false,
+      "deployed": {},
+      "signal": false,
+      "packet": {},
+      "wing_at": 142.75000000000574,
+      "door_at": -1.0,
+      "arm_at": -1.0,
+      "operation": "",
+      "delivered": false,
+      "passengers": 0.0,
+      "target": "",
+      "state": "",
+      "gap": 0.0,
+      "closing": 0.0,
+      "lander_gone": false,
+      "level": 0.0,
+      "slide": 0.0,
+      "demand": 0.0,
+      "centering": false,
+      "translation": 0.0,
+      "cross": 0.0,
+      "drift": 0.0,
+      "lateral": 0.0,
+      "jet_side": 0.0,
+      "jet_ahead": 0.0,
+      "pace": 0.0,
+      "coupled_at": -1.0,
+      "recheck": "",
+      "manifest": {
+        "slots": [
+          {
+            "kind": "grid",
+            "route": "direct"
+          },
+          {
+            "kind": "habitat",
+            "route": "direct"
+          }
+        ],
+        "back": 0.0,
+        "top_up": false
+      },
+      "exchanged": 0.0,
+      "cases": 0.0
+    },
+    "lander": {},
+    "work": {
+      "begun": false,
+      "kind": "panel",
+      "operator": 1.0,
+      "target": 0.65,
+      "depth": 0.0,
+      "reserve": false,
+      "surveyed": false,
+      "position": 0.0,
+      "lift": 0.0,
+      "vx": 0.0,
+      "vy": 0.0,
+      "drive_x": 0.0,
+      "drive_y": 0.0,
+      "pulse": 0.0,
+      "braced": false,
+      "fitted": false,
+      "stroke": 0.0,
+      "credit": 0.17,
+      "fastened": false,
+      "packed": false,
+      "plug_x": 0.13500000536441803,
+      "plug_y": -0.2189999967813492,
+      "routed": false,
+      "bearing": 0.0,
+      "aim": 0.0,
+      "tilt": 0.0,
+      "tested": false
+    },
+    "expedition": {
+      "job": "heavy",
+      "cargo": "grid",
+      "base": 0.0,
+      "phase": "packed",
+      "site": 0.0,
+      "waypoint": -1.0,
+      "chosen": -1.0,
+      "samples": [],
+      "modules": [],
+      "synced": false,
+      "work": 0.0,
+      "working": -1.0,
+      "walkers": {},
+      "build": {},
+      "layout": {
+        "grid": [
+          -6.5,
+          -1.5,
+          0.0
+        ],
+        "habitat": [
+          7.0,
+          -3.0,
+          -1.0471975511965976
+        ],
+        "garden": [
+          2.0,
+          -9.5,
+          0.0
+        ]
+      },
+      "plan_revision": 0.0,
+      "project": "grid",
+      "cores": [],
+      "sensors": [],
+      "rover": {},
+      "setup": {},
+      "crop": "idle",
+      "platform": {
+        "x": 29000.0,
+        "y": 0.0,
+        "z": 0.0,
+        "vx": 0.0,
+        "vy": 143.83899044561525,
+        "vz": 0.0,
+        "time": 0.0,
+        "body": "Oru"
+      },
+      "placed": -1.0,
+      "started": -1.0,
+      "trip": {
+        "queue": [
+          "grid",
+          "habitat"
+        ],
+        "done": [],
+        "back": 0.0,
+        "loaded": false,
+        "top_up": false,
+        "taken": 0.0,
+        "parts": [],
+        "fuel": 0.0,
+        "rack": [],
+        "depot": true
+      }
+    }
+  },
+  "events": [
+    {
+      "id": "launch",
+      "title": "Launch from Ardin",
+      "time": 0.0,
+      "revision": 2.0
+    },
+    {
+      "id": "liftoff",
+      "title": "Clamps released",
+      "time": 2.8,
+      "revision": 2.0
+    },
+    {
+      "id": "ascent",
+      "title": "Turning east",
+      "time": 22.283333333333353,
+      "revision": 2.0
+    },
+    {
+      "id": "stage",
+      "title": "Side boosters released",
+      "time": 27.85642650370177,
+      "revision": 2.0
+    },
+    {
+      "id": "ascent",
+      "title": "Coasting to apoapsis",
+      "time": 44.49999999999876,
+      "revision": 2.0
+    },
+    {
+      "id": "panel",
+      "title": "Panel rattled loose during ascent",
+      "time": 48.3666666666652,
+      "revision": 2.0
+    },
+    {
+      "id": "ascent",
+      "title": "Circularization burn",
+      "time": 99.2297399001751,
+      "revision": 2.0
+    },
+    {
+      "id": "home_orbit",
+      "title": "Orbit Ardin",
+      "time": 139.51666666666983,
+      "revision": 2.0
+    },
+    {
+      "id": "stage",
+      "title": "Core stage separated",
+      "time": 139.75000000000335,
+      "revision": 2.0
+    },
+    {
+      "id": "power",
+      "title": "Solar wings extended",
+      "time": 142.75000000000574,
+      "revision": 2.0
+    },
+    {
+      "id": "link",
+      "title": "Radio connected",
+      "time": 145.3500000000078,
+      "revision": 2.0
+    },
+    {
+      "id": "ignition",
+      "title": "Transfer ignition",
+      "time": 222.6801530689432,
+      "revision": 2.0
+    },
+    {
+      "id": "transfer_burn",
+      "title": "Transfer burn complete",
+      "time": 230.48622289769932,
+      "revision": 2.0
+    },
+    {
+      "id": "frame",
+      "title": "Tracking Oru",
+      "time": 1528.0474829441357,
+      "revision": 2.0
+    },
+    {
+      "id": "encounter",
+      "title": "Reach Oru",
+      "time": 1528.0474829441357,
+      "revision": 2.0
+    },
+    {
+      "id": "ignition",
+      "title": "Capture ignition",
+      "time": 2004.412641529201,
+      "revision": 2.0
+    },
+    {
+      "id": "capture_burn",
+      "title": "Capture burn complete",
+      "time": 2008.3329347551744,
+      "revision": 2.0
+    },
+    {
+      "id": "lunar_orbit",
+      "title": "Orbit Oru",
+      "time": 2008.3329347551744,
+      "revision": 2.0
+    }
+  ]
+}

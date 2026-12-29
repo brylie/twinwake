@@ -1,0 +1,243 @@
+{
+  "format": 2,
+  "design": {
+    "version": 2,
+    "revision": 1,
+    "next_id": 13,
+    "parts": [
+      {
+        "id": 1,
+        "kind": "nose"
+      },
+      {
+        "id": 2,
+        "kind": "command"
+      },
+      {
+        "id": 3,
+        "kind": "tank",
+        "length": 2.4,
+        "diameter": 1.6
+      },
+      {
+        "id": 4,
+        "kind": "engine"
+      },
+      {
+        "id": 5,
+        "kind": "decoupler"
+      },
+      {
+        "id": 6,
+        "kind": "tank",
+        "length": 3.8,
+        "diameter": 2.0
+      },
+      {
+        "id": 7,
+        "kind": "engine"
+      }
+    ],
+    "kits": [
+      {
+        "id": 8,
+        "kind": "radial",
+        "length": 3.2,
+        "diameter": 1.2
+      },
+      {
+        "id": 9,
+        "kind": "chute"
+      },
+      {
+        "id": 10,
+        "kind": "shield"
+      },
+      {
+        "id": 11,
+        "kind": "gravity"
+      },
+      {
+        "id": 12,
+        "kind": "light"
+      }
+    ],
+    "connections": [
+      {
+        "bottom_of": 1,
+        "top_of": 2
+      },
+      {
+        "bottom_of": 2,
+        "top_of": 3
+      },
+      {
+        "bottom_of": 3,
+        "top_of": 4
+      },
+      {
+        "bottom_of": 4,
+        "top_of": 5
+      },
+      {
+        "bottom_of": 5,
+        "top_of": 6
+      },
+      {
+        "bottom_of": 6,
+        "top_of": 7
+      },
+      {
+        "mount": 6,
+        "part": 8,
+        "socket": "port"
+      },
+      {
+        "mount": 6,
+        "part": 8,
+        "socket": "starboard"
+      },
+      {
+        "mount": 2,
+        "part": 9,
+        "socket": "chute"
+      },
+      {
+        "mount": 2,
+        "part": 10,
+        "socket": "shield"
+      },
+      {
+        "mount": 3,
+        "part": 11,
+        "socket": "gravity"
+      },
+      {
+        "mount": 3,
+        "part": 12,
+        "socket": "light"
+      }
+    ]
+  },
+  "vessel": {
+    "time": 141.50000000000475,
+    "body": "Ardin",
+    "x": 98725.45260703268,
+    "y": 53109.516657451655,
+    "z": 0.0,
+    "vx": -282.91285758192726,
+    "vy": 525.8102619637317,
+    "vz": 0.0,
+    "stage": 2,
+    "fuel": [
+      0.0,
+      0.0,
+      2412.743157956961
+    ],
+    "throttle": 0.0,
+    "pitch": 0.0009230133518679908,
+    "heading": 0.0,
+    "mode": "manual",
+    "guided": true,
+    "ascent": "complete",
+    "insert_at": 110.39517933545841,
+    "rcs": {
+      "mode": "burn",
+      "pitch": 0.0009230133518679908,
+      "heading": 0.0,
+      "pitch_rate": 0.0,
+      "heading_rate": 0.0,
+      "jet_pitch": 0.0,
+      "jet_heading": 0.0
+    },
+    "recovery": {
+      "phase": "stowed",
+      "chutes": true,
+      "shield": true,
+      "ablator": 36.0,
+      "heat": 0.0,
+      "peak": 0.0,
+      "released": -1.0,
+      "drogue": -1.0,
+      "mains": -1.0,
+      "speed": 0.0,
+      "auto": true
+    },
+    "science": {},
+    "revision": 1,
+    "panel": "loose",
+    "cool_until": 134.99999999999798,
+    "impacted": false,
+    "plan": {
+      "kind": "transfer",
+      "start": 180.80564068437292,
+      "dv": 163.5042091197071,
+      "duration": 2.470120176439931,
+      "pitch": 0.0009230133518679908,
+      "heading": 0.0,
+      "armed": true,
+      "departure": {
+        "x": 84439.05128840232,
+        "y": 73735.30862342524,
+        "z": 0.0,
+        "vx": -498.5530919054567,
+        "vy": 574.4282195687468,
+        "vz": 0.0,
+        "time": 183.2757608608148,
+        "body": "Ardin"
+      },
+      "arrival": 1483.3537597392315,
+      "pe": 15130.00637004666
+    }
+  },
+  "events": [
+    {
+      "id": "launch",
+      "title": "Launch from Ardin",
+      "time": 0.0,
+      "revision": 1
+    },
+    {
+      "id": "ascent",
+      "title": "Turning east",
+      "time": 5.733333333333318,
+      "revision": 1
+    },
+    {
+      "id": "stage",
+      "title": "Side boosters released",
+      "time": 13.57168026350837,
+      "revision": 1
+    },
+    {
+      "id": "ascent",
+      "title": "Coasting to apoapsis",
+      "time": 20.30000000000013,
+      "revision": 1
+    },
+    {
+      "id": "panel",
+      "title": "Panel rattled loose during ascent",
+      "time": 39.21666666666572,
+      "revision": 1
+    },
+    {
+      "id": "ascent",
+      "title": "Circularization burn",
+      "time": 110.39517933545841,
+      "revision": 1
+    },
+    {
+      "id": "home_orbit",
+      "title": "Orbit Ardin",
+      "time": 123.7333333333276,
+      "revision": 1
+    },
+    {
+      "id": "stage",
+      "title": "Core stage separated",
+      "time": 132.99999999999798,
+      "revision": 1
+    }
+  ]
+}

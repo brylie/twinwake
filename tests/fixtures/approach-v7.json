@@ -1,0 +1,523 @@
+{
+  "format": 7,
+  "design": {
+    "version": 5,
+    "revision": 2,
+    "next_id": 28,
+    "parts": [
+      {
+        "id": 14,
+        "kind": "nose"
+      },
+      {
+        "id": 15,
+        "kind": "command"
+      },
+      {
+        "id": 16,
+        "kind": "tank",
+        "length": 3.2,
+        "diameter": 2.4
+      },
+      {
+        "id": 17,
+        "kind": "engine"
+      },
+      {
+        "id": 18,
+        "kind": "decoupler"
+      },
+      {
+        "id": 19,
+        "kind": "tank",
+        "length": 4.1,
+        "diameter": 2.8
+      },
+      {
+        "id": 20,
+        "kind": "engine"
+      }
+    ],
+    "kits": [
+      {
+        "id": 21,
+        "kind": "radial",
+        "length": 3.6,
+        "diameter": 1.5
+      },
+      {
+        "id": 22,
+        "kind": "chute"
+      },
+      {
+        "id": 23,
+        "kind": "shield"
+      },
+      {
+        "id": 24,
+        "kind": "radio"
+      },
+      {
+        "id": 25,
+        "kind": "solar"
+      },
+      {
+        "id": 26,
+        "kind": "port"
+      }
+    ],
+    "connections": [
+      {
+        "bottom_of": 27,
+        "top_of": 14
+      },
+      {
+        "bottom_of": 14,
+        "top_of": 15
+      },
+      {
+        "bottom_of": 15,
+        "top_of": 16
+      },
+      {
+        "bottom_of": 16,
+        "top_of": 17
+      },
+      {
+        "bottom_of": 17,
+        "top_of": 18
+      },
+      {
+        "bottom_of": 18,
+        "top_of": 19
+      },
+      {
+        "bottom_of": 19,
+        "top_of": 20
+      },
+      {
+        "mount": 19,
+        "part": 21,
+        "socket": "port"
+      },
+      {
+        "mount": 19,
+        "part": 21,
+        "socket": "starboard"
+      },
+      {
+        "mount": 15,
+        "part": 22,
+        "socket": "chute"
+      },
+      {
+        "mount": 15,
+        "part": 23,
+        "socket": "shield"
+      },
+      {
+        "mount": 16,
+        "part": 24,
+        "socket": "radio"
+      },
+      {
+        "mount": 16,
+        "part": 25,
+        "socket": "solar"
+      },
+      {
+        "mount": 15,
+        "part": 26,
+        "socket": "port"
+      }
+    ],
+    "lander": {
+      "id": 27,
+      "kind": "lander",
+      "payload": "empty",
+      "manifest": {
+        "slots": [
+          {
+            "kind": "loft",
+            "route": "store"
+          },
+          {
+            "kind": "fuel",
+            "route": "store"
+          }
+        ],
+        "back": 0,
+        "top_up": false
+      }
+    }
+  },
+  "vessel": {
+    "time": 2063.0278896049945,
+    "body": "Oru",
+    "x": -16696.240170037556,
+    "y": 23359.83784196,
+    "z": 0.21319603883760121,
+    "vx": -116.78959359742913,
+    "vy": -94.02063953024175,
+    "vz": 0.6434686376087301,
+    "stage": 2,
+    "fuel": [
+      0.0,
+      0.0,
+      5622.99282830625
+    ],
+    "throttle": 0.0,
+    "pitch": -1.024173775636321,
+    "heading": 0.12552656892739783,
+    "mode": "manual",
+    "guided": true,
+    "course": 0,
+    "ascent": "complete",
+    "insert_at": 99.20911232784655,
+    "release_at": 2.8,
+    "release_power": 0.4348175803438621,
+    "rcs": {
+      "mode": "hold",
+      "pitch": -1.024173775636321,
+      "heading": 0.12552656892739783,
+      "pitch_rate": 0.0,
+      "heading_rate": 0.0,
+      "jet_pitch": 0.0,
+      "jet_heading": 0.0
+    },
+    "recovery": {
+      "phase": "stowed",
+      "chutes": true,
+      "shield": true,
+      "ablator": 36.0,
+      "heat": 0.0,
+      "peak": 0.0,
+      "released": -1.0,
+      "drogue": -1.0,
+      "mains": -1.0,
+      "speed": 0.0,
+      "auto": true
+    },
+    "science": {},
+    "revision": 2,
+    "beam": 0,
+    "panel": "loose",
+    "cool_until": 141.75000000000335,
+    "impacted": false,
+    "plan": {
+      "kind": "match",
+      "start": 7975.368385345389,
+      "dv": 10.930656605523527,
+      "duration": 0.4647416479112579,
+      "pitch": -1.1650346904050741,
+      "heading": -3.1031726215012467,
+      "armed": false,
+      "departure": {
+        "x": -23604.386343994684,
+        "y": -16850.524773868838,
+        "z": 124.64634631374373,
+        "vx": 83.57399285577307,
+        "vy": -117.12559356689269,
+        "vz": -0.16629742608592252,
+        "time": 7975.833126993293,
+        "body": "Oru"
+      },
+      "target": "waystation",
+      "pe": 15001.211227285192
+    },
+    "training": {
+      "id": "depot",
+      "peak": 295058.04505359405,
+      "range": 292135.30833858135,
+      "turn": false,
+      "insert": false,
+      "trial": 0
+    },
+    "ops": {
+      "kits": [
+        "radio",
+        "solar",
+        "port",
+        "lander"
+      ],
+      "cargo": "empty",
+      "freight": "empty",
+      "remote": false,
+      "power": true,
+      "link": true,
+      "open": false,
+      "deployed": {},
+      "signal": false,
+      "packet": {},
+      "wing_at": 142.75000000000574,
+      "door_at": -1.0,
+      "arm_at": -1.0,
+      "operation": "",
+      "delivered": false,
+      "passengers": 0,
+      "lander_gone": false,
+      "target": "waystation",
+      "state": "",
+      "gap": 0.0,
+      "closing": 0.0,
+      "level": 0.0,
+      "slide": 0.0,
+      "demand": 0.0,
+      "centering": false,
+      "translation": 0.0,
+      "cross": 0.0,
+      "drift": 0.0,
+      "lateral": 0.0,
+      "jet_side": 0.0,
+      "jet_ahead": 0.0,
+      "pace": 0,
+      "coupled_at": -1.0,
+      "recheck": "",
+      "fairing_at": 48.39999999999854,
+      "spent": {},
+      "manifest": {
+        "slots": [
+          {
+            "kind": "loft",
+            "route": "store"
+          },
+          {
+            "kind": "fuel",
+            "route": "store"
+          }
+        ],
+        "back": 0,
+        "top_up": false
+      },
+      "exchanged": 0,
+      "cases": 0
+    },
+    "lander": {},
+    "work": {
+      "begun": false,
+      "kind": "panel",
+      "operator": 1,
+      "target": 0.65,
+      "depth": 0.0,
+      "reserve": false,
+      "surveyed": false,
+      "position": 0.0,
+      "lift": 0.0,
+      "vx": 0.0,
+      "vy": 0.0,
+      "drive_x": 0.0,
+      "drive_y": 0.0,
+      "pulse": 0.0,
+      "braced": false,
+      "fitted": false,
+      "stroke": 0.0,
+      "credit": 0.17,
+      "fastened": false,
+      "packed": false,
+      "plug_x": 0.13500000536441803,
+      "plug_y": -0.21899999678134918,
+      "routed": false,
+      "bearing": 0.0,
+      "aim": 0.0,
+      "tilt": 0.0,
+      "tested": false
+    },
+    "expedition": {
+      "job": "depot",
+      "cargo": "empty",
+      "base": 12,
+      "phase": "packed",
+      "site": 2,
+      "waypoint": -1,
+      "chosen": -1,
+      "samples": [],
+      "modules": [
+        "grid",
+        "habitat",
+        "crew",
+        "garden"
+      ],
+      "synced": false,
+      "work": 0.0,
+      "working": -1,
+      "walkers": {},
+      "build": {},
+      "layout": {
+        "grid": [
+          -6.0,
+          -2.0,
+          0.0
+        ],
+        "habitat": [
+          5.800000190734863,
+          -2.5,
+          -0.657
+        ],
+        "garden": [
+          3.0,
+          -7.199999809265137,
+          0.0
+        ]
+      },
+      "plan_revision": 0,
+      "project": "",
+      "cores": [],
+      "sensors": [],
+      "rover": {},
+      "setup": {},
+      "crop": "greens",
+      "platform": {
+        "x": -10414.983215608763,
+        "y": 27082.474717148896,
+        "z": 1.3000000000001066,
+        "vx": -134.18721080774816,
+        "vy": -51.69936354918707,
+        "vz": 0.6400000000000109,
+        "time": 0.0,
+        "body": "Oru"
+      },
+      "placed": -1.0,
+      "started": -1.0,
+      "trip": {
+        "queue": [],
+        "done": [],
+        "back": 0,
+        "loaded": false,
+        "top_up": false,
+        "taken": 0.0,
+        "parts": [],
+        "fuel": 0.0,
+        "rack": [],
+        "depot": false
+      }
+    }
+  },
+  "events": [
+    {
+      "id": "launch",
+      "title": "Launch from Ardin",
+      "time": 0.0,
+      "revision": 2
+    },
+    {
+      "id": "liftoff",
+      "title": "Clamps released",
+      "time": 2.8,
+      "revision": 2
+    },
+    {
+      "id": "ascent",
+      "title": "Turning east",
+      "time": 22.36666666666668,
+      "revision": 2
+    },
+    {
+      "id": "stage",
+      "title": "Side boosters released",
+      "time": 27.854277318095708,
+      "revision": 2
+    },
+    {
+      "id": "ascent",
+      "title": "Coasting to apoapsis",
+      "time": 44.59999999999876,
+      "revision": 2
+    },
+    {
+      "id": "panel",
+      "title": "Panel rattled loose during ascent",
+      "time": 48.39999999999854,
+      "revision": 2
+    },
+    {
+      "id": "fairing",
+      "title": "Fairing clear. Lark stays coupled until Oru orbit.",
+      "time": 48.39999999999854,
+      "revision": 2
+    },
+    {
+      "id": "ascent",
+      "title": "Circularization burn",
+      "time": 99.20911232784655,
+      "revision": 2
+    },
+    {
+      "id": "home_orbit",
+      "title": "Orbit Ardin",
+      "time": 139.53333333333651,
+      "revision": 2
+    },
+    {
+      "id": "stage",
+      "title": "Core stage separated",
+      "time": 139.75000000000335,
+      "revision": 2
+    },
+    {
+      "id": "power",
+      "title": "Solar wings extended",
+      "time": 142.75000000000574,
+      "revision": 2
+    },
+    {
+      "id": "link",
+      "title": "Radio connected",
+      "time": 145.3500000000078,
+      "revision": 2
+    },
+    {
+      "id": "ignition",
+      "title": "Transfer ignition",
+      "time": 222.94463624327082,
+      "revision": 2
+    },
+    {
+      "id": "transfer_burn",
+      "title": "Transfer burn complete",
+      "time": 230.72728402300987,
+      "revision": 2
+    },
+    {
+      "id": "frame",
+      "title": "Tracking Oru",
+      "time": 1528.2990733356958,
+      "revision": 2
+    },
+    {
+      "id": "encounter",
+      "title": "Reach Oru",
+      "time": 1528.2990733356958,
+      "revision": 2
+    },
+    {
+      "id": "ignition",
+      "title": "Capture ignition",
+      "time": 2004.667795079463,
+      "revision": 2
+    },
+    {
+      "id": "capture_burn",
+      "title": "Capture burn complete",
+      "time": 2008.5763570684073,
+      "revision": 2
+    },
+    {
+      "id": "lunar_orbit",
+      "title": "Orbit Oru",
+      "time": 2008.5763570684073,
+      "revision": 2
+    },
+    {
+      "id": "ignition",
+      "title": "Rendezvous ignition",
+      "time": 2062.4848245318667,
+      "revision": 2
+    },
+    {
+      "id": "rendezvous_burn",
+      "title": "Rendezvous burn complete",
+      "time": 2062.907889604924,
+      "revision": 2
+    }
+  ]
+}

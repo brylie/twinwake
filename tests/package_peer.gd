@@ -1,0 +1,91 @@
+extends SceneTree
+## Connect to a local, newly launched release host and exercise the real wire
+## format. The test never saves a design or changes a campaign slot.
+const Link := preload("res://game/net/link.gd")
+const Assembly := Link.Assembly
+const STARTUP_MS := 4000
+var guest := Link.new()
+
+
+func _initialize() -> void:
+	exercise.call_deferred()
+
+
+func connect_guest() -> bool:
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < STARTUP_MS:
+		if guest.seat == 0:
+			guest.join("127.0.0.1")
+		guest.tick(0.01)
+		if not guest.state.is_empty():
+			return true
+		OS.delay_msec(10)
+	return false
+
+
+func fitted() -> bool:
+	# All edits are temporary. Load Kite into the carrier and two
+	# pallets on an axial Lark stage in the exported game.
+	var revision: int = guest.state.design.revision
+	var bay_id: int = guest.state.design.next_id
+	for kit: String in ["bay","port","radio","solar","lander"]:
+		guest.send({"op":"attach","kind":kit,"revision":revision})
+		revision += 1
+		if kit=="bay":
+			guest.send({"op":"load_bay","id":bay_id,"payload":"relay"})
+			revision += 1
+	var plan := Assembly.Cargo.plan("loft","fuel")
+	plan.slots[0].route = "store"
+	guest.send({"op":"dispatch","id":"","stack":"keep","plan":plan,"revision":revision,"base":guest.state.outpost.revision})
+	var start := Time.get_ticks_msec()
+	while guest.agreed and Time.get_ticks_msec()-start<STARTUP_MS:
+		guest.tick(0.01)
+		if guest.state.get("design",{}).get("revision")==revision+1:
+			var design: Dictionary = guest.state.design
+			if Assembly.check(design)!="" or not "lander" in design: return false
+			if design.lander.get("manifest")!=plan or Assembly.kit(design,"bay").get("payload")!="relay": return false
+			return {"bottom_of":design.lander.id,"top_of":design.parts[0].id} in design.connections
+		OS.delay_msec(10)
+	return false
+
+
+func exercise() -> void:
+	if not connect_guest() or guest.state.phase != "hangar" or guest.state.design.revision != 1:
+		printerr("No fresh exported host: ", guest.notice)
+		quit(1)
+		return
+	if not guest.state.get("lunar_start",false) or not guest.show_program or "platform" not in guest.state.records or guest.state.outpost.site!=2:
+		printerr("Missing the packaged lunar checkpoint")
+		quit(1)
+		return
+	print("Release lunar chapter PASS")
+	guest.send({"op": "reserve", "id": 6})
+	guest.send({"op": "resize", "id": 6, "length": 4.1, "diameter": 2.0})
+	# The first hangar frame can still be building its meshes when the
+	# welcome snapshot arrives. Wait for the authoritative revision.
+	var sent := Time.get_ticks_msec()
+	while guest.agreed and Time.get_ticks_msec() - sent < STARTUP_MS:
+		guest.tick(0.01)
+		if guest.state.get("design", {}).get("revision") == 2:
+			break
+		OS.delay_msec(10)
+	var revision: int = guest.state.get("design", {}).get("revision", -1)
+	if revision != 2 or guest.state.get("locks", {}).get("6") != 2 or guest.state.design.parts[5].length != 4.1:
+		printerr("Release edit failed at revision ",revision,". ",guest.notice)
+		quit(1)
+		return
+	print("First edited design received after ",Time.get_ticks_msec()-sent," ms")
+	guest.stop()
+	OS.delay_msec(150)
+	if not connect_guest() or not guest.state.locks.is_empty() or guest.state.design.revision != 2 or guest.state.design.parts[5].length != 4.1:
+		printerr("Release host did not restore fresh state")
+		quit(1)
+		return
+	if not fitted():
+		printerr("Exported host did not load Lark and the orbiter bay independently. ",guest.notice)
+		quit(1)
+		return
+	print("Release guest lunar stage and cargo bay PASS")
+	guest.stop()
+	print("Release TCP edit and reconnect PASS")
+	quit()

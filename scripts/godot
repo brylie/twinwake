@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ -n "${GODOT:-}" ]]; then
+    engine="$GODOT"
+elif command -v godot4 >/dev/null; then
+    engine=godot4
+elif command -v godot >/dev/null; then
+    engine=godot
+elif [[ -x /Applications/Godot.app/Contents/MacOS/Godot ]]; then
+    engine=/Applications/Godot.app/Contents/MacOS/Godot
+else
+    echo "Install Godot 4 or set GODOT to its executable path." >&2
+    exit 1
+fi
+# macOS can suspend a minimized GPU job for longer than a TCP heartbeat.
+# Pass this as a process argument only for the offscreen test/film scripts.
+# Normal play and the user's system preferences are unchanged.
+if [[ $OSTYPE == darwin* && "$*" == *" -- "*" minimized" ]]; then
+    set -- "$@" -NSAppSleepDisabled YES
+fi
+exec "$engine" --path "$PWD" "$@"

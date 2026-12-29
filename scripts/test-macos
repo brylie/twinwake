@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Verify the extracted archive and run the native game in both seats.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(sed -n 's/^config\/version="\([^"]*\)"/\1/p' project.godot)
+test "$(uname -s)" = Darwin
+work=$(mktemp -d "${TMPDIR:-/tmp}/twinwake-release.XXXXXX")
+unzip -q "build/Twinwake-$version-macos.zip" -d "$work"
+app="$work/Twinwake.app"
+codesign --verify --deep --strict --verbose=2 "$app"
+test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
+if lsof -nP -iTCP:42821 -sTCP:LISTEN; then
+    echo "Port 42821 already in use; close the running host before this check." >&2
+    exit 1
+fi
+"$app/Contents/MacOS/Twinwake" --audio-driver Dummy --quit-after 420 -- --host-local --lunar-start >"$work/game.log" 2>&1 &
+game_pid=$!
+failed=0
+./scripts/godot --headless --log-file "$work/engine.log" -s tests/package_peer.gd >"$work/guest.log" 2>&1 || failed=1
+wait "$game_pid" || failed=1
+cat "$work/game.log" "$work/guest.log"
+grep -q 'reconnect PASS' "$work/guest.log" || failed=1
+grep -q 'lunar stage and cargo bay PASS' "$work/guest.log" || failed=1
+grep -q 'lunar chapter PASS' "$work/guest.log" || failed=1
+if grep -q 'ERROR:' "$work/game.log" "$work/guest.log"; then failed=1; fi
+if [[ "$failed" != 0 ]]; then exit "$failed"; fi
+
+# Reverse the roles. The test host uses an in-memory lab so the exported
+# guest can take over Trail twice without touching the player's program.
+./scripts/godot --headless --log-file "$work/lab-engine.log" -s tests/package_field.gd >"$work/lab.log" 2>&1 &
+host_pid=$!
+for ((i=0; i<100; i++)); do
+    if grep -q '^Surface host ready' "$work/lab.log" 2>/dev/null; then break; fi
+    if ! kill -0 "$host_pid" 2>/dev/null; then break; fi
+    sleep 0.05
+done
+if grep -q '^Surface host ready' "$work/lab.log"; then
+    "$app/Contents/MacOS/Twinwake" --audio-driver Dummy --max-fps 30 --quit-after 300 \
+        -- --join=127.0.0.1 >"$work/seat.log" 2>&1 || failed=1
+else
+    echo "Missing surface host" >"$work/seat.log"
+    failed=1
+fi
+wait "$host_pid" || failed=1
+cat "$work/lab.log" "$work/seat.log"
+grep -q 'driver handoff PASS' "$work/lab.log" || failed=1
+if grep -q 'ERROR:' "$work/lab.log" "$work/seat.log"; then failed=1; fi
+exit "$failed"

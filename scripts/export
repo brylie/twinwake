@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Usage: scripts/export [macos|windows|linux|source|all]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+target=${1:-macos}
+case "$target" in
+    macos|windows|linux|source|all) ;;
+    *) echo "Use macos, windows, linux, source, or all." >&2; exit 2 ;;
+esac
+if [[ $(./scripts/godot --headless --version) != 4.8.stable.* ]]; then
+    echo "The pinned export templates need the standard Godot 4.8 stable editor." >&2
+    exit 1
+fi
+version=$(sed -n 's/^config\/version="\([^"]*\)"/\1/p' project.godot)
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+mkdir -p build
+touch build/.gdignore
+guides=(README.md mission-series.md architecture.md roadmap.md specification.md)
+if [[ "$target" == source || "$target" == all ]]; then
+    output="build/Twinwake-$version-source.zip"
+    temp=$(mktemp -d "$PWD/build/.pack.XXXXXX")
+    zip -qr "$temp/project.zip" .gitignore .github/workflows/desktop.yml LICENSE \
+        THIRD_PARTY.md "${guides[@]}" \
+        project.godot export_presets.cfg game scripts tests -x '*.DS_Store' '*.tmp' '*.log'
+    unzip -tq "$temp/project.zip"
+    mv "$temp/project.zip" "$output"
+    rmdir "$temp"
+    echo "Ready: $output"
+    if [[ "$target" == source ]]; then exit 0; fi
+fi
+./scripts/templates
+./scripts/godot --headless --import
+./scripts/godot --headless -s scripts/credits.gd
+test -s build/GODOT-NOTICES.txt
+package() {
+    local platform=$1 preset=$2 file=$3
+    local output="build/Twinwake-$version-$platform"
+    mkdir -p "$output"
+    ./scripts/godot --headless --export-release "$preset" "$output/$file"
+    test -e "$output/$file"
+    if [[ "$platform" == macos && $(uname -s) == Darwin ]]; then
+        codesign --verify --deep --strict "$output/$file"
+    elif [[ "$platform" == linux ]]; then
+        chmod +x "$output/$file"
+    elif [[ "$platform" == windows ]]; then
+        test -s "$output/Twinwake.pck"
+    fi
+    cp LICENSE THIRD_PARTY.md "${guides[@]}" build/GODOT-NOTICES.txt "$output/"
+    # Make a fresh zip. This also preserves Unix executable bits inside the app.
+    local temp
+    temp=$(mktemp -d "$PWD/build/.pack.XXXXXX")
+    (cd "$output" && zip -q -r "$temp/game.zip" . -x '*.DS_Store')
+    unzip -tq "$temp/game.zip"
+    mv "$temp/game.zip" "$output.zip"
+    rmdir "$temp"
+    echo "Ready: $output.zip"
+}
+if [[ "$target" == macos || "$target" == all ]]; then package macos macOS Twinwake.app; fi
+if [[ "$target" == linux || "$target" == all ]]; then package linux Linux Twinwake.x86_64; fi
+if [[ "$target" == windows || "$target" == all ]]; then package windows "Windows Desktop" Twinwake.exe; fi
