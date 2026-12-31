@@ -431,7 +431,13 @@ static func ready(id: String, records: Dictionary, research: Array) -> bool:
 	return available(id,records) and pending(id,research).is_empty()
 
 
-static func hardware_issue(design: Dictionary, research: Array) -> String:
+static func hardware_issue(design: Dictionary, research: Array, order: Dictionary={}) -> String:
+	# Check the carrier as it will fly. Only Lark's load changes. Keep
+	# the sandbox rocket and saved designs intact while reviewing it.
+	if not order.is_empty() and "lander" in design:
+		design = design.duplicate()
+		design.lander = design.lander.duplicate()
+		Cargo.set_plan(design.lander,order)
 	var size := Technology.limits(research)
 	for part: Dictionary in design.parts+Assembly.fittings(design):
 		if part.get("payload")=="scout" and not Technology.allowed("trail",research):

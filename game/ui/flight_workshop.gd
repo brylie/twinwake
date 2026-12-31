@@ -385,7 +385,7 @@ func shelf(c: UI,state: Dictionary) -> void:
 			stat(c,x+21,491,253,"Wet mass","%.0f kg" % (g.dry+g.fuel))
 			stat(c,x+21,516,253,"Ideal Δv","%.0f m/s" % Assembly.ideal_delta_v(d) if Assembly.check(d,false)=="" else "Unfinished")
 			stat(c,x+21,540,253,"Carrier fuel","%.1f kg" % (g.fuel-g.reserve),UI.SEA)
-			var issue := Program.hardware_issue(d,state.research) if id!="" else ""
+			var issue := Program.hardware_issue(d,state.research,state.pending_freight) if id!="" else ""
 			var host: bool = c.link.seat==1
 			var can_plot: bool = stock.last.get("samples",[]).size()>1 if j==0 else Assembly.check(d)==""
 			var caption := "Trace" if j==0 else "Compare"

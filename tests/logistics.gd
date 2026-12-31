@@ -12,6 +12,8 @@ const Cargo := Assembly.Cargo
 const Outpost := Pilot.Outpost
 const Logistics := Outpost.Logistics
 const Draft := preload("res://game/model/freight_plan.gd")
+const Coach := preload("res://game/ui/coach.gd")
+const Navigation := preload("res://tests/landing_course.gd")
 var pilot := Pilot.new()
 
 
@@ -154,6 +156,58 @@ func older_lane() -> void:
 	pilot.check(o.platform==good and o.freight.elapsed==s.time,"replacement starts its own service clock")
 
 
+func legacy_beacon() -> void:
+	var d := Program.freighter(1,Cargo.plan("fuel"),"standard")
+	var f := Flight.new(d,true,"fuel",pilot.host.outpost)
+	Navigation.position(f)
+	var state := {"vessel":f.s,"stages":f.stages,"rate":1,"suits":{}}
+	pilot.check(f.control({"op":"sync_base"})=="" and f.s.oru.target.is_empty(),"old beacon has no chart coordinate")
+	pilot.check(f.control({"op":"aim_landing","latitude":0,"longitude":0})!="","the old beacon still fixes the destination")
+	var prompt := Coach.separate_lark(state,"Delivery","Follow the beacon.")
+	pilot.check(prompt.action=="detach" and prompt.detail.contains("beacon"),"no manual targeting prompt for a fixed delivery")
+	f.s.training.id = ""
+	prompt = Coach.separate_lark(state,"Free flight","Descend.")
+	pilot.check(prompt.action=="detach" and prompt.detail.contains("Press G"),"sandbox pilots can still pick a coordinate")
+
+
+func replace_rover() -> void:
+	# A crew may build Waystation before researching Trail. Their
+	# unrestricted hangar already has a rover on this carrier.
+	var host := Pilot.Session.new(pilot.folder)
+	host.join()
+	host.research.erase("trail")
+	host.design = Program.blueprint("scout",1)
+	host.design.lander.rover_kit = Assembly.TrailKit.STOCK.duplicate()
+	var original := host.design.duplicate(true)
+	var draft := Draft.new()
+	draft.start(host.snapshot(),"depot")
+	pilot.check(draft.stack=="keep" and draft.report(host.snapshot()).problem=="","offer the carrier after unloading Trail")
+	pilot.check(host.design==original and Program.hardware_issue(original,host.research)!="","preview leaves the locked rover in Free flight")
+	draft.stack = "keep"
+	var order := draft.command()
+	host.design.parts[3].motor = "petrel"
+	pilot.check(not draft.can_keep(host.snapshot()) and host.command(1,order)!="","a locked engine stays on the carrier and still blocks dispatch")
+	pilot.check(host.assignment=="" and host.design.lander==original.lander,"failed replacement preserves the rover")
+	host.design = original.duplicate(true)
+	var issue := host.command(1,order)
+	pilot.check(issue=="" and host.assignment=="depot","replace the unresearched rover with freight · "+issue)
+	if issue!="": return
+	pilot.check(host.design.lander.get("manifest")==draft.plan and not "rover_kit" in host.design.lander and Pilot.Link.valid_snapshot(host.snapshot()),"guest sees only the new cargo")
+	pilot.check(false not in host.rover_drafts,"the unresearched rover stays out of the program workshop")
+	pilot.check(host.command(1,{"op":"assignment","id":""})=="" and host.design.lander==original.lander,"sandbox keeps its own rover")
+	# The same replacement applies when the order precedes the refit.
+	host.archive = Pilot.Archive.new(pilot.folder.path_join("replacement"))
+	pilot.check(host.command(1,{"op":"save_design"})=="","save the sandbox carrier")
+	pilot.check(host.command(1,{"op":"pin_design","slot":"A","revision":host.design.revision})=="","pin the same rover on the shelf")
+	for op: String in ["load_design","recall_design"]:
+		draft.start(host.snapshot(),"depot")
+		draft.stack = "pod"
+		pilot.check(host.command(1,draft.command())=="" and host.pending_freight==draft.plan,"plan cargo before "+op)
+		pilot.check(host.command(1,{"op":op,"slot":"A","revision":host.design.revision})=="","install a saved carrier for "+op)
+		pilot.check(host.design.get("lander",{}).get("manifest")==draft.plan and host.pending_freight.is_empty(),"apply only the new cargo on "+op)
+		pilot.check(host.shelf.slots.A.lander==original.lander and Pilot.Link.valid_snapshot(host.snapshot()),"preserve saved rover and guest after "+op)
+
+
 func fleet() -> void:
 	var host := pilot.host
 	host.join()
@@ -259,7 +313,9 @@ func _initialize() -> void:
 		packing(pilot.host.outpost)
 		planning()
 		older_lane()
-		fleet()
+		legacy_beacon()
+		replace_rover()
+		if not pilot.failures: fleet()
 		if not pilot.failures: chapter()
 	print(pilot.count," logistics checks: ",pilot.failures," failures")
 	quit(int(pilot.failures>0))

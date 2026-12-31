@@ -21,11 +21,14 @@ static func separate_lark(state: Dictionary, title: String, detail: String) -> D
 	var issue := Flight.lark_issue(state)
 	if issue!="": return cue("Lark still coupled",issue)
 	var pin: Dictionary = state.vessel.get("oru",{}).get("target",{})
+	var fixed := Lander.Course.follows_beacon(state.vessel)
 	if not pin.is_empty():
 		detail = "Landing   "+Lander.Course.coordinates(pin)+"   ·   Review with G."
 		if Lander.margin(state.vessel,pin)<0.0:
 			title = "Low return margin"
-			detail = "Review G. Lower the orbit or pick a closer landing."
+			detail = "Lower the orbit before descending to the beacon." if fixed else "Review G. Lower the orbit or pick a closer landing."
+	elif fixed:
+		detail = "Follow the outpost beacon. The orbiter keeps circling."
 	else:
 		detail = "Press G to pick a coordinate, or separate to brake on the current track."
 	return cue(title,detail,"detach","Separate Lark")

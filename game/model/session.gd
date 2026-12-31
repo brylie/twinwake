@@ -477,7 +477,7 @@ func workshop_command(player: int, cmd: Dictionary) -> String:
 	var saved := Workshop.draft(shelf,slot)
 	if saved.is_empty(): return "That slot is empty."
 	if assignment!="":
-		var issue := Program.hardware_issue(saved,research)
+		var issue := Program.hardware_issue(saved,research,pending_freight)
 		if issue!="": return issue
 	design = Workshop.refit(saved,design)
 	mount_order()
@@ -714,6 +714,7 @@ func mount_order() -> bool:
 
 func stow_rover(lander: Dictionary) -> void:
 	if lander.get("payload")!="scout": return
+	if assignment!="" and not Technology.allowed("trail",research): return
 	rover_drafts[assignment==""] = {"id":lander.id,"parts":lander.get("rover_kit",Assembly.TrailKit.STOCK).duplicate()}
 
 
@@ -758,7 +759,7 @@ func dispatch(player: int, cmd: Dictionary) -> String:
 			if player!=1: return "The host chooses the project. Both seats can change the current load."
 			if 2 in locks.values(): return "Ask your crewmate to release their part first."
 			if id != "":
-				issue = Program.hardware_issue(design,research)
+				issue = Program.hardware_issue(design,research,p)
 				if issue!="": return issue
 			if id=="": pause_program()
 			if assignment=="": free_design = design.duplicate(true)
@@ -1031,7 +1032,7 @@ func restore(op: String) -> String:
 		if loaded.is_empty():
 			return "Missing, incompatible or damaged design."
 		if assignment != "":
-			var issue := Program.hardware_issue(loaded,research)
+			var issue := Program.hardware_issue(loaded,research,pending_freight)
 			if issue != "": return issue + " Try this design in Free flight."
 			design = Workshop.refit(loaded, design)
 		else:

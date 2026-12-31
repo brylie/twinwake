@@ -439,10 +439,15 @@ static func impulse(s: Dictionary, events: Array) -> void:
 		Objectives.record(events,s,"approach_site","Braking over the selected ground track")
 		return
 	if l.phase in ["plane_out","plane_home"]:
-		var dv := Course.rotate_plane(s)
+		var turn := Course.plane_change(s)
+		var dv := Orbit.distance(turn.delta)
 		if not consume(l,dv):
 			fail(s,events,"Insufficient fuel to change orbital planes")
 			return
+		if l.phase=="plane_out": l.original = l.normal
+		else: l.erase("original")
+		l.normal = turn.normal
+		for k: String in Course.AXES: s["v"+k] += turn.delta[k]
 		l.burn_at = s.time
 		if l.phase=="plane_out":
 			Course.braking(s)

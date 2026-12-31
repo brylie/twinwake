@@ -20,14 +20,10 @@ static func available(s: Dictionary) -> bool:
 		and s.ops.state=="" and s.mode=="manual" and not s.impacted and Orbit.stable(s)
 
 
-static func locked(s: Dictionary) -> bool:
-	return s.training.id!="" and s.expedition.get("site",-1)>=0 and s.expedition.job!="scout"
-
-
 func open(v) -> void:
 	var nav: Dictionary = v.s.get("oru",{})
 	pin = nav.get("target",{}).duplicate()
-	if pin.is_empty() and locked(v.s) and "region" in v.s.expedition:
+	if pin.is_empty() and Course.follows_beacon(v.s) and "region" in v.s.expedition:
 		pin = v.s.expedition.region.point.duplicate()
 	page = 0
 	dragging = false
@@ -49,7 +45,7 @@ func select_point(p: Vector2, chart: Dictionary) -> void:
 
 
 func pointer(v, event: InputEvent) -> bool:
-	if locked(v.s): return false
+	if Course.follows_beacon(v.s): return false
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed and plot.grow(3).has_point(event.position):
 			dragging = true
@@ -67,7 +63,7 @@ func pointer(v, event: InputEvent) -> bool:
 func key(v, code: Key, echo: bool) -> void:
 	if not echo and code in [KEY_ESCAPE,KEY_G]: v.toggle_drawer("")
 	if not echo and code in [KEY_ENTER,KEY_KP_ENTER]: press(v,"set")
-	if locked(v.s): return
+	if Course.follows_beacon(v.s): return
 	var step := 0.001 if Input.is_key_pressed(KEY_SHIFT) else (0.05 if Input.is_key_pressed(KEY_ALT) else 1.0)
 	var d := Vector2(int(code==KEY_RIGHT)-int(code==KEY_LEFT),int(code==KEY_UP)-int(code==KEY_DOWN))
 	if d==Vector2.ZERO: return
@@ -83,7 +79,7 @@ func press(v, op: String) -> void:
 	if op=="older" or op=="newer":
 		page = clampi(page+(1 if op=="older" else -1),0,maxi(0,ceili(chart.places.size()/3.0)-1))
 		return
-	if locked(v.s): return
+	if Course.follows_beacon(v.s): return
 	if op.begins_with("pin_"):
 		var i := int(op.trim_prefix("pin_"))
 		if i>=0 and i<chart.places.size(): pin = chart.places[i].point.duplicate()
@@ -150,7 +146,7 @@ func grid(v, normal: Dictionary) -> void:
 
 func draw(v) -> void:
 	var chart: Dictionary = v.link.state.moon
-	var coupled := locked(v.s)
+	var coupled := Course.follows_beacon(v.s)
 	var can_plot: bool = v.owns_systems() and not coupled
 	v.regions.clear()
 	v.ui_rects.clear()
@@ -165,7 +161,8 @@ func draw(v) -> void:
 	v.draw_rect(Rect2(Vector2.ZERO,v.size),Color("0109168c"))
 	v.plate(card,INK)
 	v.label(x+25,y+42,"Land on Oru",26,UI.PAPER,true)
-	v.label(x+26,y+69,"Choose a coordinate in orbit. Surface readings come from the crew on the ground.",14,UI.MUTED)
+	var subtitle := "This delivery follows the outpost beacon." if coupled else "Choose a coordinate in orbit. Surface readings come from the crew on the ground."
+	v.label(x+26,y+69,subtitle,14,UI.MUTED)
 	v.button("landing:back",Rect2(card.end.x-132,y+18,112,36),"Close   G",UI.FIELD,true,14)
 	var normal := Lander.orbital_normal(v.s)
 	grid(v,normal)
@@ -174,12 +171,13 @@ func draw(v) -> void:
 		v.draw_circle(Vector2(plot.position.x+item[0],row-5),4,item[2],true,-1,true)
 		v.label(plot.position.x+item[0]+12,row,item[1],14,UI.PAPER)
 	var hint := "Click or drag a pin. Arrow keys move 1°. Hold Shift for 0.001°."
-	if coupled: hint = "Waystation gives you the saved landing fix. Survey flights can explore elsewhere."
+	if coupled: hint = "Fly a survey mission to explore a different landing site."
 	v.paragraph(plot.position.x,row+31,width,hint,14,UI.MUTED,19)
 	var margin := Lander.margin(v.s,pin)
 	var caution := margin<0.0
 	var advice := "Allows for a steep approach and the flight back to the orbiter."
-	if caution: advice = "Risk of stranding the crew. Lower the orbit or choose a pin nearer the blue line."
+	if caution:
+		advice = "Lower the orbit to save fuel for the return." if coupled else "Risk of stranding the crew. Lower the orbit or choose a pin nearer the blue line."
 	var color := UI.GOLD if caution else UI.SEA
 	v.label(plot.position.x,row+64,"Estimated return margin   ·   %+.0f m/s" % margin,16,color,true)
 	v.paragraph(plot.position.x,row+86,width,advice,14,UI.MUTED,18)
@@ -219,4 +217,6 @@ func draw(v) -> void:
 		v.button("landing:direct",Rect2(side,bottom-61,111,40),"Fly direct",UI.FIELD,true,14,"Clear the pin and brake on separation.")
 		v.button("landing:set",Rect2(side+121,bottom-61,171,40),"Set course   ↵",UI.GOLD,not pin.is_empty(),15,"The pilot still separates Lark.")
 	else:
-		v.paragraph(side,bottom-46,294,"Sync the fix before separation." if coupled else "Your crewmate sets the course.",14,UI.SEA,18)
+		var status := "Your crewmate sets the course."
+		if coupled: status = "Beacon synced." if v.s.expedition.synced else "Sync the fix before separation."
+		v.paragraph(side,bottom-46,294,status,14,UI.SEA,18)

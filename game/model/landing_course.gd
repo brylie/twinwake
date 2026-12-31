@@ -114,37 +114,35 @@ static func braking(s: Dictionary) -> void:
 	l.date = s.time+delay(s,l.normal,direction(s.oru.target),LEAD)
 
 
-static func rotate_plane(s: Dictionary) -> float:
+static func plane_change(s: Dictionary) -> Dictionary:
 	# An impulse turns only the transverse velocity at the common node.
-	# Preserve the radial speed, energy, position and parked orbiter.
+	# Plan it without changing either plane until Lark can pay for it.
 	var l: Dictionary = s.lander
 	var up := unit(s)
 	var previous := cross(l.normal,up)
-	if l.phase=="plane_out":
-		l.original = l.normal
-		l.normal = unit(cross(up,direction(s.oru.target)))
-	else:
-		l.normal = l.original
-		l.erase("original")
-	var tangent := cross(l.normal,up)
+	var normal: Dictionary = unit(cross(up,direction(s.oru.target))) if l.phase=="plane_out" else l.original
+	var tangent := cross(normal,up)
 	var vt: float = previous.x*s.vx+previous.y*s.vy+previous.z*s.vz
-	var dv2 := 0.0
+	var delta := {}
 	for k: String in AXES:
-		var change: float = vt*(tangent[k]-previous[k])
-		s["v"+k] += change
-		dv2 += change*change
-	return sqrt(dv2)
+		delta[k] = vt*(tangent[k]-previous[k])
+	return {"normal":normal,"delta":delta}
 
 
 static func range_m(s: Dictionary) -> float:
 	return Orbit.distance(s)*angle(s,s.lander.normal,direction(s.oru.target))
 
 
+static func follows_beacon(s: Dictionary) -> bool:
+	# Older outposts have a site but no chart coordinate.
+	return s.training.id!="" and s.expedition.get("site",-1)>=0 and s.expedition.job!="scout"
+
+
 static func command(s: Dictionary, cmd: Dictionary) -> String:
 	if not s.lander.is_empty() or s.ops.lander_gone or "lander" not in s.ops.kits:
 		return "Choose the destination before releasing Lark."
 	if s.body!=Orbit.MOON or not Orbit.stable(s): return "Enter Oru orbit to set a landing course."
-	if s.training.id!="" and s.expedition.get("site",-1)>=0 and s.expedition.job!="scout":
+	if follows_beacon(s):
 		return "This delivery follows the outpost beacon. Fly a survey to explore elsewhere."
 	if cmd.op=="aim_landing" and (not Assembly.number(cmd.get("latitude"),-90.0,90.0) or not Assembly.number(cmd.get("longitude"),-180.0,180.0)):
 		return "Choose a point on Oru."

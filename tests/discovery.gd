@@ -110,12 +110,13 @@ func geography() -> void:
 	print("Across 64 landing fields · %.1f–%.1f° · %.1f–%.1f kg/m" % [smallest,highest,low,high])
 
 
-func launch(seed_value: int, save_dir: String="") -> Session:
+func launch(seed_value: int, save_dir: String="", carry_rover: bool=true) -> Session:
 	var h := Session.new(save_dir)
 	if h.free_moon.places.is_empty(): h.free_moon.seed = seed_value
 	h.join()
 	h.design = Session.Program.blueprint("scout",1)
-	check(h.command(1,{"op":"launch","guided":true,"revision":h.design.revision})=="","launch Trail")
+	if not carry_rover: h.design.lander.payload = "empty"
+	check(h.command(1,{"op":"launch","guided":true,"revision":h.design.revision})=="","launch Lark")
 	Flight.Objectives.record(h.flight.events,h.flight.s,"launch","Departed Ardin")
 	Navigation.position(h.flight)
 	return h
@@ -134,6 +135,36 @@ func arrive(h: Session, gear: bool=true) -> void:
 		if s.impacted or s.lander.phase=="surface": break
 		if s.lander.phase in Course.OUTBOUND: h.advance(maxf(0.0,s.lander.date-s.time)+0.01)
 		else: h.advance(1.0)
+
+
+func failed_plane_change(returning: bool) -> void:
+	var h := launch(1831,"",false)
+	var s := h.flight.s
+	if returning:
+		arrive(h)
+		check(h.command(1,{"op":"sample_rock"})=="","secure the core")
+		h.advance(3.0)
+		check(h.command(1,{"op":"ascend"})=="","leave the surface")
+		for i in 260:
+			if s.lander.phase!="ascending": break
+			h.advance(1.0)
+	else:
+		check(h.command(1,{"op":"aim_landing","latitude":38.88,"longitude":82.80})=="","select inclined route")
+		check(h.command(1,{"op":"detach"})=="","separate before the plane change")
+		h.advance(11.0)
+	var l: Dictionary = s.lander
+	var phase := "plane_home" if returning else "plane_out"
+	check(l.get("phase")==phase,"approach "+phase)
+	if l.get("phase")!=phase: return
+	var wait: float = l.date-s.time
+	var coast := Flight.Orbit.after(s,wait)
+	var normal: Dictionary = l.normal.duplicate()
+	l.fuel = 0.01
+	h.advance(wait+0.1)
+	check(s.impacted and l.fuel==0.0 and l.phase==phase,"fuel exhaustion at "+phase)
+	check(l.normal==normal and ("original" in l)==returning,"keep approach plane on failed "+phase)
+	check(Flight.Rendezvous.relative_speed(s,coast)<1e-6,"no unpaid velocity change at "+phase)
+	verify_wire(h,"out of fuel at "+phase)
 
 
 func restore_before_landing() -> void:
@@ -260,6 +291,8 @@ func planning() -> void:
 
 func _initialize() -> void:
 	geography()
+	failed_plane_change(false)
+	failed_plane_change(true)
 	restore_before_landing()
 	restore_direct()
 	discovery()

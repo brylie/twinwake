@@ -125,7 +125,10 @@ func prepare_hangar() -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if trail.scene:
-		if trail.scene.handle(event): accept_event()
+		# A drag owns its release even if it ends over an inset button.
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not trail.scene.dragging and hit(event.position)!="":
+			super(event)
+		elif trail.scene.handle(event): accept_event()
 		else: super(event)
 		return
 	if logistics.showing or bench.page!="":

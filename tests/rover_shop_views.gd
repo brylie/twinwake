@@ -43,9 +43,17 @@ func exercise() -> void:
 	await capture("trail-hauler",5)
 	check(bay.vehicle.mast and bay.vehicle.collector and bay.setup_parts==host.design.lander.rover_kit,"preview the fitted hardware")
 	var yaw: float = bay.yaw
+	var elevation: float = bay.elevation
 	drag_view(MOUSE_BUTTON_LEFT,Vector2(-123,32))
 	await draw_frames()
 	check(yaw!=bay.yaw and game.view.scene.zoom==zoom,"independent viewport controls")
+	# Release a preview drag over the inset button without clicking it.
+	drag_view(MOUSE_BUTTON_LEFT,game.view.regions["trail:reset"].get_center()-game.view.size*Vector2(0.58,0.42))
+	await draw_frames()
+	check(not bay.dragging and bay.yaw!=yaw,"drag ends over Reset without activating it")
+	click("trail:reset")
+	await draw_frames()
+	check(not bay.dragging and bay.yaw==yaw and bay.elevation==elevation,"Reset wins over the preview underneath")
 	click("trail:brake")
 	await draw_frames(78)
 	var empty: float = bay.test_car.odometer
