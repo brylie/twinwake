@@ -9,6 +9,7 @@ const Orbit := Vehicle.Orbit
 const Program := Vehicle.Program
 const Attitude := Vehicle.Attitude
 const MAX_SECONDS := 180.0
+const PROFILE_SECONDS := 900.0
 const CEILING := 40000.0
 const TURNS := [0,250,750,1500]
 const TARGETS := {"hop":2000.0,"edge":8000.0,"arc":8000.0,"orbit":12000.0}
@@ -22,6 +23,16 @@ static func valid_samples(samples: Variant) -> bool:
 	if not samples is Array or samples.size()>1+2*MAX_SECONDS: return false
 	for sample: Variant in samples:
 		if not Assembly.whole(sample,0,CEILING): return false
+	return true
+
+
+static func valid_profile(samples: Variant, vessel: Dictionary) -> bool:
+	if not samples is Array or samples.is_empty() or vessel.training.id not in Program.SUBORBITAL: return false
+	if not Assembly.number(vessel.get("release_at"),0,vessel.time): return false
+	var available := minf(vessel.time-vessel.release_at,PROFILE_SECONDS)
+	if samples.size()>1+floori(available*2+0.00001): return false
+	for sample: Variant in samples:
+		if not Assembly.whole(sample,0,1e8): return false
 	return true
 
 

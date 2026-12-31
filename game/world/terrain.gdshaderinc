@@ -47,9 +47,14 @@ struct Terrain {
 Terrain terrain_at(vec3 n, float footprint) {
 	float continent = fbm(n * 3.8 + vec3(1.3,-1.1,3.8));
 	float detail = fbm(n * 27.1);
-	float local = 1.0-smoothstep(0.00032,0.0015,footprint);
-	vec2 scree = mix(vec2(0.5),density_noise(SPIN * n * 1073.0 + detail*vec3(-9.0,7.0,2.0)), local);
-	float fine = 0.64*noise_at(n * 188.0) + 0.22*density_noise(n*435.0).x + 0.14*scree.y;
+	// Average out each octave as the projected pixel reaches one lattice
+	// cell. Fading the entire sum at the smallest frequency aliases the
+	// finer octaves long before the blend starts.
+	float local = 1.0-smoothstep(0.2,0.91,footprint*2821.0);
+	float gravel = 1.0-smoothstep(0.2,0.91,footprint*1073.0);
+	vec2 scree = mix(vec2(0.5),density_noise(SPIN * n * 1073.0 + detail*vec3(-9.0,7.0,2.0)), gravel);
+	float grit = mix(0.5,density_noise(n*435.0).x,1.0-smoothstep(0.25,0.92,footprint*435.0));
+	float fine = 0.64*noise_at(n * 188.0) + 0.22*grit + 0.14*scree.y;
 	fine = mix(0.5,fine,1.0 - smoothstep(0.002,0.007,footprint));
 	float height = continent + (detail - 0.5) * 0.34 + (fine - 0.5) * 0.074 - 0.514;
 	// A winding equatorial sea keeps the recovery corridor over water.

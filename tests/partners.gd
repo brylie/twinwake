@@ -101,6 +101,13 @@ func select(id: String) -> void:
 		key(KEY_X)
 		await seat(engineer)
 		check(second.state.vessel.throttle==0 and not second.state.vessel.guided,"Pilot cuts by keyboard")
+		check(second.state.profile.size()==f.climb_log.size() and f.climb_log.size()>20,"Engineer receives the measured climb from liftoff")
+		for i in range(f.climb_log.size()):
+			check(second.state.profile[i]==f.climb_log[i],"Shared altitude at %.1f s"%(0.5*i))
+		key(KEY_M)
+		await draw_frames(4)
+		check(game.view.chart.profile and game.view.chart.trace.history.size()>=second.state.profile.size(),"Engineer can check the profile while pilot flies")
+		key(KEY_M)
 		game.link.authority.advance(6.0)
 		await science(id)
 
@@ -144,6 +151,21 @@ func chutes(id: String) -> void:
 		await capture(id+"-deploy-"+chute)
 		await press(engineer,"guide:deploy")
 		check(f.s.recovery.phase==chute,"Engineer deployed "+chute)
+		if id=="hop" and chute=="drogue":
+			game.link.authority.advance(5.3)
+			await seat(engineer)
+			var key := str(f.s.stage)+"service"
+			check(key in second.state.get("detached",{}),"Both seats still see the service section")
+			check(absf(second.state.detached[key].x-f.debris.pieces[key].x)<0.00001,"The host supplies the same trajectory to both seats")
+			var invalid := second.state.duplicate(true)
+			invalid.detached[key].stage = invalid.stages.size()
+			check(not Link.valid_snapshot(invalid),"Reject a release from an unknown stage")
+			var late := preload("res://game/ui/flight_profile.gd").new()
+			late.observe(second.state)
+			check(late.history.size()>f.climb_log.size() and late.history[-1].y<late.highest.y,"A fresh chart includes the measured descent")
+			invalid = second.state.duplicate(true)
+			invalid.profile.append(0)
+			check(not Link.valid_snapshot(invalid),"Reject measurements before they happen")
 
 
 func classroom() -> void:

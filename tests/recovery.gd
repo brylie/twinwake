@@ -30,7 +30,38 @@ func inbound(omit: String = "") -> Flight:
 	return f
 
 
+func falling_stages() -> void:
+	var design := Assembly.starter()
+	var f := Flight.new(design,false)
+	f.manual()
+	f.s.merge({"x":Orbit.R+1950.0,"vx":-10.0,"time":46.0},true)
+	f.separate()
+	f.advance(2.2)
+	f.separate()
+	f.advance(3.0)
+	var pieces := f.debris.pieces
+	check(pieces.size()==3,"Older boosters and newly released core coexist")
+	check(pieces["0left"].y < -10.0 and pieces["0right"].y>10.0,"Both sides keep separating beyond five seconds")
+	check(f.control({"op":"release_pod"})=="","Pod separates above the recovery floor")
+	f.deploy()
+	var service: Dictionary = pieces["2service"]
+	f.advance(6.0)
+	check(pieces.size()==4 and Orbit.distance(service)<Orbit.distance(f.s)-10,"Service section keeps falling behind the pod")
+	var wire: Dictionary = JSON.parse_string(JSON.stringify(pieces,"",false,true))
+	check(Flight.StageDrift.valid(wire,f.stages,design,f.s),"Detached stages survive the network round trip")
+	wire["2service"].x = INF
+	check(not Flight.StageDrift.valid(wire,f.stages,design,f.s),"Reject a non-finite trajectory")
+	for i in range(400):
+		if service.impact>=0: break
+		f.advance(0.1)
+	check(service.impact>service.released+6 and absf(Orbit.distance(service)-Orbit.R)<0.05,"Hardware intersects the waterline")
+	check("2service" in pieces and not f.s.impacted,"Spray while the pod is airborne")
+	f.advance(3.1)
+	check("2service" not in pieces and f.s.recovery.phase!="splash","Spray clears before recovery")
+
+
 func _initialize() -> void:
+	falling_stages()
 	var manual := inbound()
 	check(manual.control({"op":"deploy"}) != "", "no chutes on the attached service stage")
 	check(manual.control({"op":"release_pod"}) == "", "release equipment")

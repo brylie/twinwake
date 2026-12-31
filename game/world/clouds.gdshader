@@ -23,7 +23,7 @@ float lightning(vec3 p, vec3 axis) {
 	return pulse*(1.42*corona + 1.21*core);
 }
 
-vec4 clouds(vec3 ray, vec3 center, vec2 pixel) {
+vec4 clouds(vec3 ray, vec3 center, vec2 pixel, float pixel_angle) {
 	float projected = dot(ray, center);
 	float c2 = dot(center,center);
 	float q = projected * projected - c2;
@@ -57,13 +57,27 @@ vec4 clouds(vec3 ray, vec3 center, vec2 pixel) {
 	float forward = pow(max(0.0,dot(dir,sun)),10.0);
 	vec3 scattered = vec3(0.0);
 	float transmittance = 1.0;
-	int count = int(clamp(17.0 + path*122.0,19.0,68.0));
-	float step_length = path / float(count);
-	float jitter = hash(vec3(floor(pixel), 9.17));
-	vec3 pos = origin + dir * (first + step_length * (0.16 + 0.68*jitter));
-	for (int i = 0; i < 68; i++) {
-		if (i >= count || transmittance < 0.028) { break; }
-		float density = vapor_density(pos, axis);
+	// A fractional last step keeps all preceding samples continuous as
+	// the view turns. Within a deck, spend more steps on nearby wisps
+	// than on distant air. Vary a small offset along the ray as well as
+	// across it to keep neighbouring pixels from forming a visible grid.
+	float steps = clamp(21.0 + path*193.0,22.0,96.0);
+	float near_bias = 0.73*(1.0-smoothstep(0.0,0.091,first))*smoothstep(0.036,0.16,path);
+	float jitter = hash(vec3(floor(pixel),19.7));
+	float start = first;
+	for (int i = 0; i < 96; i++) {
+		if (float(i) >= steps || transmittance < 0.022) { break; }
+		float fraction = min(1.0,(float(i)+1.0)/steps);
+		float end = first + path*fraction*(1.0-near_bias*(1.0-fraction));
+		float step_length = end - start;
+		float offset = 0.41 + 0.18*fract(jitter + float(i)*0.618034);
+		float depth_at = start + step_length*offset;
+		vec3 pos = origin + dir * depth_at;
+		start = end;
+		// Detail smaller than the angular footprint would twinkle when
+		// seen from deep space. Up close, retain eddies on cloud edges.
+		float footprint = depth_at * pixel_angle;
+		float density = cloud_sample(pos,axis,max(footprint,0.71*step_length));
 		if (density > 0.012) {
 			float h = clamp((length(pos)-1.004)/0.031,0.0,1.0);
 			// A tower can see the star before the water underneath. Sample
@@ -85,7 +99,6 @@ vec4 clouds(vec3 ray, vec3 center, vec2 pixel) {
 			scattered += transmittance * extinction * (indirect + direct + flash);
 			transmittance *= 1.0 - extinction;
 		}
-		pos += dir * step_length;
 	}
 	float haze = smoothstep(0.015,0.46,first) * (0.50 + 0.28 * daylight);
 	vec3 limb = mix(vec3(0.018,0.046,0.124),vec3(0.38,0.70,0.96),daylight);
@@ -101,5 +114,5 @@ vec4 clouds(vec3 ray, vec3 center, vec2 pixel) {
 
 void fragment() {
 	vec3 d = normalize(view * vec3((UV - vec2(0.5)) * lens, -1.0));
-	COLOR = clouds(d, home, FRAGCOORD.xy);
+	COLOR = clouds(d, home, FRAGCOORD.xy, abs(lens.y) * SCREEN_PIXEL_SIZE.y);
 }

@@ -34,6 +34,7 @@ func prepare(tag: String, seat: int) -> void:
 		host.set(name,state[name])
 	host.flight = Flight.new(state.design,true,state.assignment,state.outpost)
 	host.flight.s = state.vessel
+	host.flight.debris.pieces = state.get("detached",{})
 	host.flight.events = state.events
 	game.link.authority = host
 	game.link.sync()

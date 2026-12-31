@@ -44,9 +44,8 @@ var local_seat := ""
 var pad: LaunchSite
 var debris: Rig
 var forward_debris: Rig
-var spent_pair: Array[Node3D] = []
-var last_release := -1.0
-var separation_axis := Basis.IDENTITY
+var discarded := {}
+var impacts := {}
 var landing: RecoveryRig
 var time_seen := -1.0
 var sun := Vector3.UP
@@ -217,7 +216,7 @@ func update_world(state: Dictionary, seconds: float) -> void:
 	craft.fire(s.throttle if s.lander.is_empty() else 0.0, seconds, smoothstep(1500, Orbit.AIR, m.alt) if s.body == Orbit.HOME else 1.0)
 	craft.animate_systems(s, seconds)
 	var previous_up := local_up
-	local_up = Operations.horizon(s)
+	local_up = Orbit.horizon(s)
 	if tracked_body != "" and tracked_body != s.body and view_mode == "free":
 		rotation_frame = (local_up.transposed() * previous_up * rotation_frame).orthonormalized()
 	tracked_body = s.body
@@ -795,62 +794,62 @@ func stage_visuals(state: Dictionary, altitude: float) -> void:
 		pad.update_site(elapsed,altitude,sun,time_seen,camera.basis)
 	elif is_instance_valid(pad):
 		pad.free()
-	var age: float = s.time - (s.cool_until - 2.0)
-	if s.cool_until == 0.0 or age > 5.0:
-		if is_instance_valid(debris):
-			debris.free()
-		if is_instance_valid(forward_debris):
-			forward_debris.free()
-		return
-	var capsule := Recovery.capsule(s)
-	var pair: bool = not capsule and s.stage > 0 and state.stages[s.stage - 1].kind == "radial"
-	if not is_instance_valid(debris) or last_release != s.cool_until:
-		if is_instance_valid(debris):
-			debris.free()
-		if is_instance_valid(forward_debris):
-			forward_debris.free()
-		spent_pair.clear()
-		debris = Rig.new()
-		add_child(debris)
-		last_release = s.cool_until
-		separation_axis = craft.basis
-		if pair:
-			for side: int in [-1, 1]:
-				spent_pair.append(debris.side_unit(Assembly.kit(state.design, "radial"), side))
-		else:
-			var first := 2 if capsule else part_count
-			var last: int = state.stages[s.stage if capsule else s.stage - 1].part_count
-			var lower: Array = state.design.parts.slice(first, last)
-			var released := {"parts": lower}
-			if capsule:
-				released.kits = state.design.kits
-				if "lander" in state.design and not s.ops.lander_gone:
-					# Waystation deliveries can skip the surface entirely.
-					# The unused lander leaves with the nose adapter.
-					forward_debris = Rig.new()
-					add_child(forward_debris)
-					forward_debris.build(state.design,1,false)
-					forward_debris.animate_systems(s,time_seen)
-			debris.build(released, lower.size(), false)
-			if debris.equipment:
-				debris.equipment.animate(s)
-			if not capsule:
-				var sleeve := Node3D.new()
-				debris.add_child(sleeve)
-				sleeve.position.y = debris.height * 0.5 + 1.15
-				debris.shroud(sleeve,1.15,lower[0].get("finish","Porcelain"),maxf(0.90,Assembly.width_m(state.design.parts[first-2])*0.5))
-	if pair:
-		debris.basis = separation_axis
-		var lateral: float = Assembly.geometry(state.design).offset + age * 2.3
-		for i in range(2):
-			var side := 2 * i - 1
-			spent_pair[i].position = Vector3(side * lateral,-craft.height / 2 - age * (2.1 + 1.8 * age),0)
-			spent_pair[i].rotation.z = -side * 0.19 * age
-	else:
-		debris.basis = separation_axis * Basis(Vector3.BACK, age * 0.15)
-		var separation := (craft.height + debris.height) * 0.5 + 2.8 * age
-		debris.position = separation_axis * Vector3(0,-separation,0.24 * age)
-		if is_instance_valid(forward_debris):
-			var forward := (craft.height+forward_debris.height)*0.5+3.45*age
-			forward_debris.basis = separation_axis*Basis(Vector3.BACK, -age*0.095)
-			forward_debris.position = separation_axis*Vector3(0,forward,-0.36*age)
+	var pieces: Dictionary = state.get("detached",{})
+	for key: String in discarded.keys():
+		if key not in pieces:
+			discarded[key].free()
+			discarded.erase(key)
+			if key in impacts:
+				impacts[key].free()
+				impacts.erase(key)
+	for key: String in pieces:
+		var p: Dictionary = pieces[key]
+		if key not in discarded:
+			discarded[key] = build_piece(state,p)
+		var rig: Rig = discarded[key]
+		var age: float = maxf(0.0,s.time-p.released)
+		var position_m := local_up.transposed()*Vector3(p.x-s.x,p.y-s.y,p.z-s.z)
+		var spin: float = {"left":0.19,"right":-0.19,"fore":-0.095}.get(p.kind,0.15)
+		var axis := Basis(Vector3.UP,p.heading)*Basis(Vector3.BACK,p.pitch-PI*0.5)
+		rig.basis = axis*Basis(Vector3.BACK,spin*age)*Basis(Vector3.UP,0.056*age)
+		rig.position = position_m
+		if p.impact<0.0: continue
+		rig.visible = false
+		if p.body!=Orbit.HOME: continue
+		if key not in impacts:
+			var splash := RecoveryRig.WaterImpact.new()
+			add_child(splash)
+			splash.scale = Vector3.ONE*clampf(Orbit.speed(p)/23.0,1.0,5.0)
+			impacts[key] = splash
+		impacts[key].position = position_m
+		impacts[key].burst(maxf(0.0,s.time-p.impact))
+
+
+func build_piece(state: Dictionary, p: Dictionary) -> Rig:
+	var rig := Rig.new()
+	add_child(rig)
+	var design: Dictionary = state.design
+	var stage := int(p.stage)
+	if p.kind=="fore":
+		forward_debris = rig
+		rig.build(design,1,false)
+		rig.animate_systems(state.vessel,time_seen)
+		return rig
+	debris = rig
+	if p.kind in ["left","right"]:
+		var booster := Assembly.kit(design,"radial")
+		var unit := rig.side_unit(booster,-1 if p.kind=="left" else 1)
+		unit.position.y = -0.5*(booster.length+1.15+1.08)
+		return rig
+	var first: int = 2 if p.kind=="service" else state.stages[stage+1].part_count
+	var lower: Array = design.parts.slice(first,state.stages[stage].part_count)
+	var released := {"parts":lower}
+	if p.kind=="service": released.kits = design.kits
+	rig.build(released,lower.size(),false)
+	if rig.equipment: rig.equipment.animate(state.vessel)
+	if p.kind=="core":
+		var sleeve := Node3D.new()
+		rig.add_child(sleeve)
+		sleeve.position.y = rig.height*0.5+1.15
+		rig.shroud(sleeve,1.15,lower[0].get("finish","Porcelain"),maxf(0.90,Assembly.width_m(design.parts[first-2])*0.5))
+	return rig

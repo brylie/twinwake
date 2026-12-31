@@ -41,6 +41,15 @@ static func dot_rv(s: Dictionary) -> float:
 	return s.x * s.vx + s.y * s.vy + s.z * s.vz
 
 
+# Direction frame for small, metre-scale offsets before adding them to
+# a double-precision position. Local axes are east, up and south.
+static func horizon(s: Dictionary) -> Basis:
+	var a := atan2(s.y,s.x)
+	var latitude := atan2(s.z,norm(s.x,s.y))
+	return Basis(Vector3(-sin(a),cos(a),0),Vector3(cos(latitude)*cos(a),cos(latitude)*sin(a),sin(latitude)),
+		Vector3(sin(latitude)*cos(a),sin(latitude)*sin(a),-cos(latitude)))
+
+
 static func direction(s: Dictionary, pitch: float, heading: float) -> Dictionary:
 	# Local east, north, up. At a pole use longitude zero.
 	var longitude := atan2(s.y, s.x)

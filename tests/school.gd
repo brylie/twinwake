@@ -28,6 +28,73 @@ func check_spacing() -> void:
 		check(99+footer+53<699,id+" checklist clears clock")
 
 
+func drag_chart(button: MouseButton, delta: Vector2) -> void:
+	var at := Vector2(557,366)
+	var down := InputEventMouseButton.new()
+	down.position = at
+	down.button_index = button
+	down.pressed = true
+	root.push_input(down,true)
+	var motion := InputEventMouseMotion.new()
+	motion.relative = delta
+	motion.position = at+delta
+	root.push_input(motion,true)
+	var up := InputEventMouseButton.new()
+	up.position = motion.position
+	up.button_index = button
+	root.push_input(up,true)
+
+
+func inspect_arc() -> void:
+	var saved := f.s.duplicate(true)
+	key(KEY_M)
+	await capture("altitude-profile",6)
+	var chart = game.view.chart
+	var curve = chart.trace
+	check(chart.profile and curve.history.size()>30,"Opening the chart mid-flight includes the earlier climb")
+	check(curve.peak.y>2000 and curve.peak.x>curve.current.x and curve.forecast[-1].y==0,"Peak and ballistic descent to the ocean")
+	var at := Vector2(405,338)
+	var reading: Vector2 = (at-curve.zero)/curve.scale_px
+	var pinch := InputEventMagnifyGesture.new()
+	pinch.position = at
+	pinch.factor = 1.65
+	root.push_input(pinch,true)
+	await draw_frames()
+	check(chart.zoom>1.5 and (curve.zero+reading*curve.scale_px).distance_to(at)<0.2,"Pinch keeps time and altitude under the pointer")
+	var before: Vector2 = chart.pan
+	var scroll := InputEventPanGesture.new()
+	scroll.position = at
+	scroll.delta = Vector2(1,-2)
+	root.push_input(scroll,true)
+	check(chart.pan!=before,"Two-finger pan")
+	key(KEY_C)
+	await draw_frames()
+	check(chart.zoom==1 and chart.pan==Vector2.ZERO,"Refit the graph")
+	key(KEY_H)
+	await draw_frames()
+	var delta := Vector2(52,-38)
+	drag_chart(MOUSE_BUTTON_LEFT,delta)
+	check(not chart.profile and chart.pan==delta and chart.frame==Basis.IDENTITY,"Left drag translates the entire orbital view")
+	key(KEY_F)
+	await capture("local-horizon")
+	var ship: Vector2 = chart.project(f.s.x,f.s.y,f.s.z)
+	check(chart.following and chart.zoom>10 and ship.distance_to(chart.center())<0.1,"Follow resolves altitude at local scale")
+	var frame: Basis = chart.frame
+	drag_chart(MOUSE_BUTTON_RIGHT,Vector2(70,53))
+	await draw_frames()
+	check(chart.frame!=frame and chart.project(f.s.x,f.s.y,f.s.z).distance_to(ship)<0.1,"Turn around the ship in follow mode")
+	key(KEY_C)
+	key(KEY_T)
+	await draw_frames()
+	check(chart.system and not chart.following and chart.zoom==1,"Star system opens at full extent")
+	key(KEY_T)
+	await draw_frames()
+	check(not chart.system and not chart.profile,"System toggle returns to the orbit")
+	key(KEY_M)
+	await draw_frames()
+	check(f.s==saved and not game.view.mapping,"No input to the live ship from any map camera")
+
+
 func exercise() -> void:
 	check(DirAccess.make_dir_recursive_absolute(output)==OK,"Temp view directory")
 	root.add_child(game)
@@ -68,6 +135,7 @@ func exercise() -> void:
 	click("guide:ignite")
 	advance(22.0)
 	await capture("still-climbing")
+	await inspect_arc()
 	advance(24)
 	await capture("falling")
 	click("guide:release_pod")
@@ -76,6 +144,13 @@ func exercise() -> void:
 	click("guide:deploy")
 	advance(3)
 	await capture("small-canopy")
+	advance(1.2)
+	await draw_frames()
+	var released = game.view.scene.debris
+	var near: float = released.position.length()
+	advance(0.25)
+	await draw_frames()
+	check(is_instance_valid(released) and released.position.length()>near and released.visible,"Same mesh keeps falling through the old five-second cutoff")
 	for i in range(120):
 		if Flight.Recovery.can_deploy(f.s): break
 		advance(0.5)

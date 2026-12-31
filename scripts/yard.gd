@@ -218,6 +218,7 @@ func load_visit(snapshot: Dictionary) -> void:
 		session.set(name,state[name])
 	session.flight = Pilot.Flight.new(state.design,true,state.assignment,state.outpost)
 	session.flight.s = state.vessel
+	session.flight.debris.pieces = state.get("detached",{})
 	session.flight.events = state.events
 	pilot.host = session
 	pilot.f = session.flight

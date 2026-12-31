@@ -1,4 +1,4 @@
-# Twinwake 0.11.0
+# Twinwake 0.11.1
 
 A 3D space program for one or two people. Design a rocket, map Ardin,
 service a satellite, dock at Harbor and fly to Oru. Choose a research
@@ -6,7 +6,11 @@ site together, build a lunar outpost and plan the next supply flight.
 Start with a short hop, open the hangar with every part available or
 step straight onto Oru to practise driving, sampling and building.
 
-**New in 0.11.0** · [Build your first rocket](#first-splash), test two
+**New in 0.11.1** · Press **M** during the first three flights to see the
+climb and projected descent. Watch released stages fall to the ocean
+and try the improved cloud and terrain rendering on the way up.
+
+[Build your first rocket](#first-splash), test two
 versions side by side and fly the one you like. A failed launch leaves
 a climb trace you can use on the next attempt. Pick a flight on the
 **mission map** and spend its rewards in a separate
@@ -313,7 +317,11 @@ for orbital transfers, fuel, sample returns and example routes.
    want a reminder. Press **Esc**, then **Go to launch pad**. Open **P**
    for the checklist. The pilot ignites the engine. Timing starts when
    the clamps release, 2.8 seconds later.
-4. Watch **Peak if cut now**. The engineer can call cutoff. The pilot
+4. Watch **Peak if cut now**. Press **M** to see how height changes over
+   time. Teal shows the flight so far. Gold shows what happens if you
+   cut thrust now, or keep coasting after cutoff. Solid motors keep
+   burning until empty. Hover for a reading. Press **M** to return to
+   the ship. The engineer can call cutoff. The pilot
    presses **X** to stop thrust. Try to peak near **2 km**. If the
    prediction is low and there's fuel left, press **Z** for another burst.
 5. On descent, release the pod while still above **1,200 m**. The
@@ -470,7 +478,8 @@ change the outpost and its stores.
 | --- | --- |
 | Camera | Drag through full rotations. Right-drag or `[` / `]` to roll. Scroll or pinch to zoom. C resets. |
 | Overlays | P checklist, O operations, I instruments, N science, L log, Esc menu. Flight continues in menus. |
-| Maps | M trajectory, T star system, G shared radar and site pins. F follows your ground track in G. |
+| Maps | M flight map. H switches between altitude profile and orbit during early climbs. T star system. G shared radar and site pins. F follows your ground track in G. |
+| Map camera | Drag, use two fingers or press arrows to pan. Right-drag or Shift-drag to rotate the orbital view. Pinch or scroll over a point to zoom, or use + and −. F follows the ship on the orbital map. C fits the view. Each player controls their own camera. |
 | Observation | J tracks Aster. B looks down from the pod above 180 m. In N choose sunrise, reefs, aurora, storm or lightning and agree on a fast coast. |
 | Flight | W/S throttle, Z full, X cut, Space stage. A/D pitch, Q/E heading. I offers prograde and retrograde. |
 | Time | 1 restores 1× immediately. 2, 3 and 4 vote for 10×, 50× and 200×. Every connected seat must agree. |
@@ -568,18 +577,19 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
 - `./scripts/test-macos` verifies the extracted archive, tests it as a
   hangar host, loads the orbiter bay and both Lark racks from the guest
   and checks that the exported guest takes the wheel twice during an
-  Oru build. Port 42821 must be free.
+  Oru build. Both tests use isolated loopback ports and temporary
+  progress. Pass the path to a ZIP to check a signed distribution copy.
 - **Desktop builds** runs the headless game checks and a two-client flight
   on Linux for pull requests. To share a build with your crew, use
   **Actions → Desktop builds → Run workflow**, choose the branch and
   download its desktop artifact when the build finishes. A matching
-  version tag such as `v0.11.0` publishes the ZIPs on GitHub Releases in
+  version tag such as `v0.11.1` publishes the ZIPs on GitHub Releases in
   a repository with release permissions. There is no in-game updater.
 
-The Mac build is signed ad hoc and lacks notarization. On the Apple
-silicon test Mac, `codesign --verify --deep --strict` passed and Gatekeeper
-rejected the app during `spctl --assess`. If macOS blocks a downloaded
-copy, extract the source ZIP and open `project.godot` in Godot 4.8.
+The standard `scripts/export macos` archive uses an ad hoc signature.
+Developer ID signing and Apple notarization are separate distribution
+steps. If macOS blocks an ad hoc copy, extract the source ZIP and open
+`project.godot` in Godot 4.8.
 
 See the [specification](specification.md), [architecture](architecture.md)
 and [roadmap](roadmap.md) in the source tree. Original work is Apache-2.0.

@@ -33,13 +33,6 @@ var gap := Vector3.ZERO
 var sat_offset := Vector3.ZERO
 
 
-static func horizon(s: Dictionary) -> Basis:
-	var a := atan2(s.y,s.x)
-	var latitude := atan2(s.z,Orbit.norm(s.x,s.y))
-	return Basis(Vector3(-sin(a),cos(a),0),Vector3(cos(latitude)*cos(a),cos(latitude)*sin(a),sin(latitude)),
-		Vector3(sin(latitude)*cos(a),sin(latitude)*sin(a),-cos(latitude)))
-
-
 func relative(s: Dictionary, other: Dictionary) -> Vector3:
 	return local*Vector3(other.x-s.x,other.y-s.y,other.z-s.z)
 
@@ -217,7 +210,7 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
 		# Each vehicle has its own local horizon. Preserve the inertial
 		# docking axis as the two origins part, then let Lark slew.
 		var release := Basis(Vector3.UP,l.depart_heading)*Basis(Vector3.BACK,l.depart_pitch-PI*0.5)
-		craft.basis = (local*horizon(l.parked)*release).orthonormalized()
+		craft.basis = (local*Orbit.horizon(l.parked)*release).orthonormalized()
 		if "release" in l:
 			module.basis = craft.basis.slerp(module.basis,smoothstep(0.0,1.8,s.time-l.parked.time))
 	else:

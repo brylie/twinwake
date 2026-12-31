@@ -1,4 +1,4 @@
-# Twinwake 0.11.0
+# Twinwake 0.11.1
 
 ## Scope and assumptions
 
@@ -40,6 +40,7 @@ First tracks and Waystation core complete and no buildings on site.
 | Lunar start | Take over at Copper Ridge, plan a delivery and reload after recovery. Keep all original program slots separate. | `tests/logistics.gd`, `tests/freight_views.gd`, `scripts/test-macos` |
 | Launch | The vehicle waits for ignition. Assisted ascent explains the turn, booster release, coast and insertion. Manual controls take over. Lateral and inline separations drop hardware. | `tests/ascent.gd`, `tests/views.gd` |
 | Flight | Engines consume fuel, steering has acceleration and braking, both seats see the same orbit and the pilot can hand over. The map previews actual conics. | `tests/orbit.gd`, `tests/mission.gd`, `scripts/smoke` |
+| Flight profile | Each seat can inspect height against time, the forecast peak and their own orbital camera without affecting the other player. Detached stages follow independent trajectories shared by both seats until impact or beyond viewing range. | `tests/school.gd`, `tests/partners.gd`, `tests/recovery.gd` |
 | Time | All connected seats must agree to a faster coast. Either can stop it. Burns, air, turning, staging, EVA and approaching events protect the clock. | `tests/checks.gd`, `tests/mission.gd` |
 | Flight program | The map uses names and prerequisite paths for observation, operations, lunar flight, the surface base, freight and the orbital terminal. Progress can span branches and flights. Only a safe return with the current goals earns credit. | `tests/program.gd`, `tests/pilot.gd`, `tests/school.gd`, `tests/expeditions.gd` |
 | Crew jobs | Pilot and engineer have complementary permissions. A player can review a burn set by the other. The signed entry exercise changes the actual finite burn. | `tests/operations.gd`, `tests/pilot.gd`, `tests/teamwork.gd` |

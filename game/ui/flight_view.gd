@@ -108,6 +108,7 @@ func present(delta: float, focused: bool) -> void:
 		elif clock - watch_requested > 3.0:
 			wanted_watch = ""
 	a = Orbit.metrics(s)
+	chart.trace.observe(link.state)
 	progress = Objectives.completed(link.state.events)
 	outside = str(link.seat) in link.state.suits
 	any_outside = not link.state.suits.is_empty()
@@ -202,6 +203,14 @@ func render_snapshot() -> Dictionary:
 		return link.state
 	shown.pitch = lerp_angle(previous.pitch,s.pitch,t)
 	shown.heading = lerp_angle(previous.heading,s.heading,t)
+	# Subtract the ship and the spent stage at the same instant, including
+	# when a remote seat is drawing between two 20 Hz snapshots.
+	if "detached" in link.state:
+		draw_state.detached = link.state.detached.duplicate(true)
+		for p: Dictionary in draw_state.detached.values():
+			if p.impact<0:
+				for k: String in ["x","y","z"]:
+					p[k] -= p["v"+k]*(s.time-shown.time)
 	var beam: Dictionary = s.ops.get("fit",{}).get("beam",{})
 	var prior: Dictionary = previous.ops.get("fit",{}).get("beam",{})
 	if not beam.is_empty() and prior.get("phase")==beam.phase and beam.phase in ["flight","reel","lock"]:
@@ -251,11 +260,11 @@ func over_ui(pos: Vector2) -> bool:
 	return hit(pos) != ""
 
 
-func magnify(factor: float) -> void:
+func magnify(factor: float, pointer: Vector2=get_local_mouse_position()) -> void:
 	if atlas.visible:
-		atlas.magnify(factor,get_local_mouse_position())
+		atlas.magnify(factor,pointer)
 	elif mapping:
-		chart.magnify(factor)
+		chart.magnify(factor,pointer)
 	else:
 		scene.magnify(factor)
 
@@ -301,7 +310,7 @@ func _gui_input(event: InputEvent) -> void:
 			if drawer == "log" and over_ui(event.position):
 				scroll_log(direction)
 			elif not over_ui(event.position):
-				magnify(pow(1.12, direction * maxf(event.factor, 0.2)))
+				magnify(pow(1.12, direction * maxf(event.factor, 0.2)),event.position)
 			return
 		if event.pressed and not over_ui(event.position):
 			if drawer != "":
@@ -309,10 +318,13 @@ func _gui_input(event: InputEvent) -> void:
 				return
 			dragging = event.button_index
 	elif event is InputEventPanGesture:
-		magnify(exp(-event.delta.y * 0.08))
+		if mapping:
+			chart.drag(-event.delta*14.0,event.shift_pressed)
+		else:
+			magnify(exp(-event.delta.y * 0.08),event.position)
 		return
 	elif event is InputEventMagnifyGesture:
-		magnify(event.factor)
+		magnify(event.factor,event.position)
 		return
 	elif event is InputEventMouseMotion and dragging:
 		if atlas.visible:
@@ -320,7 +332,7 @@ func _gui_input(event: InputEvent) -> void:
 				atlas.panning = true
 				atlas.drag(event.relative)
 		elif mapping:
-			chart.drag(event.relative)
+			chart.drag(event.relative,dragging==MOUSE_BUTTON_RIGHT or event.shift_pressed)
 		elif dragging == MOUSE_BUTTON_RIGHT:
 			scene.roll(-event.relative.x * 0.008)
 		else:
@@ -623,14 +635,27 @@ func pack() -> void:
 
 func map_key() -> void:
 	var x := size.x * 0.5 - 136
-	plate(Rect2(x, 16, 322, 35))
-	button("system", Rect2(x + 4, 20, 99, 27), "Orbit  T" if chart.system else "System  T", FIELD, true, 13)
-	if chart.system:
-		label(x + 114, 39, "Aster system   ·   Bodies enlarged", 13, PAPER)
+	plate(Rect2(x,16,322,chart_height()))
+	button("system",Rect2(x+4,20,78,27),"Orbit  T" if chart.system else "System  T",FIELD,true,13)
+	if not chart.system and Chart.Profile.available(s):
+		button("profile",Rect2(x+86,20,82,27),"Orbit  H" if chart.profile else "Profile  H",FIELD,true,13,"Height over time, including a coast forecast.")
+	elif chart.system:
+		label(x+94,39,"Bodies enlarged",13,MUTED)
 	else:
-		label(x + 117, 39, "Coast path", 13, SEA, true)
-		var text := "Burn prediction" if not s.plan.is_empty() else ("Trial path" if chart.previewing() else "Drag to tilt")
-		label(x + 207, 39,text,13,MUTED if text=="Drag to tilt" else GOLD,true)
+		label(x+92,39,"Coast path",13,SEA,true)
+	if not chart.system and not chart.profile and s.plan.get("kind")!="return":
+		button("follow",Rect2(x+172,20,83,27),"Follow  F",SEA if chart.following else FIELD,true,13,"Keep the ship in view while turning and zooming.")
+	button("center",Rect2(x+259,20,58,27),"Fit  C",FIELD,true,13,"Reset the map camera without changing the flight.")
+	if chart.profile: return
+	label(x+12,69,"Pan  drag   ·   Turn  Shift-drag   ·   Zoom  pinch / ±",13,MUTED)
+	if not chart.system and (not s.plan.is_empty() or chart.previewing()):
+		label(x+12,91,"Burn prediction" if not s.plan.is_empty() else "Trial path",13,GOLD,true)
+
+
+func chart_height() -> float:
+	if chart.profile: return 35
+	if chart.system: return 62
+	return 84 if not s.plan.is_empty() or chart.previewing() else 62
 
 
 func message() -> void:
@@ -921,9 +946,10 @@ func show_map(on: bool, system: bool = false) -> void:
 	plan_map = false
 	chart.visible = on
 	chart.system = system
-	chart.reset()
 	if on:
 		chart.set_ship(s)
+		chart.reset()
+		if not system and s.training.id in Program.SUBORBITAL: chart.toggle_profile()
 	scene.render_target_update_mode = SubViewport.UPDATE_DISABLED if on else SubViewport.UPDATE_ALWAYS
 
 
@@ -1061,7 +1087,7 @@ func press(id: String) -> void:
 				return
 			toggle_drawer("")
 			if id == "center" and mapping:
-				chart.reset()
+				chart.reset_camera()
 				return
 			show_map(false)
 			if id == "sun":
@@ -1085,9 +1111,13 @@ func press(id: String) -> void:
 		"entry_lab":
 			toggle_drawer("")
 			show_map(true)
+		"profile": chart.toggle_profile()
+		"follow": chart.follow_ship()
 		"map", "system":
 			toggle_drawer("")
+			var was_system := chart.system
 			show_map(not mapping if id == "map" else true, id == "system" and not chart.system)
+			if was_system and chart.profile: chart.toggle_profile()
 		"eva", "board", "return", "approach", "brake":
 			if id in ["eva", "return"]:
 				id = "board" if outside else "eva"
@@ -1191,6 +1221,17 @@ func key(code: Key, echo: bool) -> void:
 	if FieldHUD.visible(s):
 		if not echo: field.key(self,code)
 		return
+	if mapping and drawer=="":
+		if code in [KEY_H,KEY_F]:
+			if not echo: press("profile" if code==KEY_H else "follow")
+			return
+		if code in [KEY_PLUS,KEY_EQUAL,KEY_MINUS]:
+			chart.magnify(0.8 if code==KEY_MINUS else 1.25,chart.center())
+			return
+		var pans := {KEY_LEFT:Vector2.RIGHT,KEY_RIGHT:Vector2.LEFT,KEY_DOWN:Vector2.UP,KEY_UP:Vector2.DOWN}
+		if code in pans:
+			chart.drag(pans[code]*37.0)
+			return
 	if Yard.docked(s.ops) and (code==KEY_H or (code==KEY_P and "assembly_lab" in s.expedition)):
 		if not echo:
 			clean = false
