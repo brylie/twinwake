@@ -196,6 +196,7 @@ func exercise() -> void:
 	root.add_child(game)
 	game.set_physics_process(false)
 	check(game.link.host(0,"127.0.0.1",work),"Host on loopback")
+	game.link.authority.debug_shortcuts = true
 	var host := game.link.authority
 	host.join()
 	game.link.show_campus = true

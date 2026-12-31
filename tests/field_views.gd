@@ -171,6 +171,8 @@ func exercise() -> void:
 	root.add_child(game)
 	game.set_physics_process(false)
 	check(game.link.host(0,"127.0.0.1",work),"Host")
+	game.link.authority.debug_shortcuts = true
+	game.link.sync()
 	game.link.send({"op":"rover_lab"})
 	game.change_page()
 	f = game.link.authority.flight

@@ -30,7 +30,7 @@ local_port() {
     return 1
 }
 "$app/Contents/MacOS/Twinwake" --headless --max-fps 40 --quit-after 500 \
-    --log-file "$work/release-host.log" -- --host-local=0 --lunar-start >"$work/game.log" 2>&1 &
+    --log-file "$work/release-host.log" -- --debug-start=beam --debug-start=lunar --host-local=0 --lunar-start >"$work/game.log" 2>&1 &
 game_pid=$!
 failed=0
 if port=$(local_port "$game_pid" "$work/game.log"); then
@@ -42,8 +42,7 @@ fi
 wait "$game_pid" || failed=1
 cat "$work/game.log" "$work/guest.log"
 grep -q 'reconnect PASS' "$work/guest.log" || failed=1
-grep -q 'lunar stage and cargo bay PASS' "$work/guest.log" || failed=1
-grep -q 'lunar chapter PASS' "$work/guest.log" || failed=1
+grep -q 'program gates PASS' "$work/guest.log" || failed=1
 if grep -q 'ERROR:' "$work/game.log" "$work/guest.log"; then failed=1; fi
 if [[ "$failed" != 0 ]]; then exit "$failed"; fi
 
@@ -60,6 +59,7 @@ else
 fi
 wait "$host_pid" || failed=1
 cat "$work/lab.log" "$work/seat.log"
+grep -q 'lunar stage and cargo bay PASS' "$work/lab.log" || failed=1
 grep -q 'driver handoff PASS' "$work/lab.log" || failed=1
 if grep -q 'ERROR:' "$work/lab.log" "$work/seat.log"; then failed=1; fi
 exit "$failed"

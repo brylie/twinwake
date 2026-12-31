@@ -65,6 +65,7 @@ func exercise(host: Session, site: int) -> void:
 
 func freight(task: String, site: int) -> void:
 	var host := Session.new()
+	host.debug_shortcuts = true
 	host.join()
 	check(host.command(1,{"op":"rover_lab","exercise":task,"site":site})=="","Open "+task)
 	if not host.flight: return
@@ -88,8 +89,29 @@ func freight(task: String, site: int) -> void:
 	check(Link.valid_snapshot(host.snapshot()) and host.outpost==Outpost.initial(),"Exercise stays local to the lab")
 
 
+func progression() -> void:
+	for host in [Session.new(),Session.new("",false,true)]:
+		check(host.snapshot().practices.is_empty(),"A new crew has no exercises")
+		for task in Session.Program.PRACTICE_MISSIONS:
+			var cmd := {"op":"rover_lab","exercise":task} if task in Session.Expedition.EXERCISES else {"op":"eva_lab","kind":task}
+			cmd.debug_shortcuts = true
+			check(host.command(1,cmd).contains("Recover") and host.phase=="hangar","Wait for the mission before "+task)
+	var flown := Session.new("",true)
+	check(flown.practice_options()==["practice"],"A recovered survey unlocks driving only")
+	check(flown.command(1,{"op":"rover_lab"})=="","Revisit a flown survey")
+	var before := flown.flight
+	check(flown.command(1,{"op":"restart_lab","exercise":"builder"}).contains("Recover") and before==flown.flight and flown.phase=="flight","Keep the active exercise on a locked restart")
+	check(flown.command(1,{"op":"hangar"})=="","Return from earned practice")
+	for id in ["depot","truss","pier","grid","habitat","garden"]:
+		flown.records[id] = {}
+		for task in Session.Program.PRACTICE_MISSIONS:
+			check((task in flown.practice_options())==(Session.Program.PRACTICE_MISSIONS[task] in flown.records),"Earn "+task+" at the right milestone")
+
+
 func _initialize() -> void:
+	progression()
 	var host := Session.new()
+	host.debug_shortcuts = true
 	host.join()
 	host.command(1,{"op":"assignment","id":"hop"})
 	var before := host.design.duplicate(true)
@@ -99,6 +121,7 @@ func _initialize() -> void:
 		if failures: break
 		check(host.design==before and host.assignment=="hop" and host.phase=="hangar","Keep design")
 	var solo := Session.new()
+	solo.debug_shortcuts = true
 	solo.command(1,{"op":"rover_lab"})
 	check(Driver.travel(solo,Ground.site_at(0)) and Driver.scan(solo,0),"Solo can drive and scan")
 	check(solo.command(1,{"op":"tow"})=="","Recover by tow")

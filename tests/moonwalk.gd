@@ -27,6 +27,7 @@ func valid(host: Session, msg: String) -> void:
 
 func start(exercise: String="practice", site: int=0) -> Session:
 	var host := Session.new()
+	host.debug_shortcuts = true
 	host.join()
 	check(host.command(1,{"op":"rover_lab","exercise":exercise,"site":site})=="","Open field")
 	host.advance(0.5)
@@ -105,6 +106,7 @@ func independent() -> void:
 
 func walk_past_radio() -> void:
 	var host := Session.new()
+	host.debug_shortcuts = true
 	check(host.command(1,{"op":"rover_lab"})=="" and host.command(1,{"op":"step_out"})=="","Leave Trail at Lark")
 	if failures: return
 	var e: Dictionary = host.flight.s.expedition
@@ -281,6 +283,7 @@ func case_handoff() -> void:
 func resume_lab() -> void:
 	var folder := OS.get_temp_dir().path_join("twinwake-builder-%d" % OS.get_process_id())
 	var host := Session.new(folder)
+	host.debug_shortcuts = true
 	var cmd := {"op":"rover_lab","exercise":"builder","site":1}
 	check(host.command(1,cmd)=="","Build in Frost Hollow")
 	var e: Dictionary = host.flight.s.expedition
@@ -291,6 +294,7 @@ func resume_lab() -> void:
 	var saved := host.archive.read(Session.Archive.BUILDER)
 	check(Session.BuildRecord.valid(saved) and saved.build.stage=="ready","Welds survive a mid-test quit")
 	var other := Session.new(folder)
+	other.debug_shortcuts = true
 	check(other.command(1,{"op":"rover_lab","exercise":"builder","site":2})=="","Reopen the original site")
 	e = other.flight.s.expedition
 	check(e.site==1 and e.walkers.is_empty() and e.build.stage=="ready","No stale triggers or positions")
@@ -301,6 +305,7 @@ func resume_lab() -> void:
 	check(Hiker.assemble(other,2,false) and Driver.configure(other),"Add grow beds")
 	check(other.command(1,{"op":"hangar"})=="","Back to campus")
 	var next := Session.new(folder)
+	next.debug_shortcuts = true
 	next.command(1,cmd)
 	next.join()
 	valid(next,"All lab buildings")
@@ -313,6 +318,7 @@ func resume_lab() -> void:
 	var path := folder.path_join(Session.Archive.BUILDER)
 	var original := FileAccess.get_file_as_bytes(path)
 	var corrupt := Session.new(folder)
+	corrupt.debug_shortcuts = true
 	check(corrupt.damaged_building and corrupt.command(1,cmd)=="","A damaged lab opens in memory")
 	corrupt.advance(0.5)
 	check(FileAccess.get_file_as_bytes(path)==original,"Preserve unreadable original")

@@ -188,6 +188,8 @@ class Team extends Pilot:
 
 	func yard_recovery() -> void:
 		var before := host.outpost.duplicate(true)
+		check("loft" in host.practice_options() and "truss" not in host.practice_options(),"Only the installed station module is available for training")
+		host.debug_shortcuts = true
 		act("eva_lab",{"kind":"truss"},1)
 		f = host.flight
 		if failures: return

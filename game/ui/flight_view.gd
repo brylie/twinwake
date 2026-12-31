@@ -692,9 +692,12 @@ func menu() -> void:
 	if "assembly_lab" in s.expedition:
 		label(x,y+376,"EVA lab    /    Start a new exercise",14,SKY,true)
 		var exercises := Yard.Cargo.HARDWARE+["beam"]
+		var column := 0
 		for i in exercises.size():
 			var k: String = exercises[i]
-			button("restart_eva:"+k,Rect2(x+90*i,y+389,86,38),["Habitat","Truss","Pier","Beam lift"][i],FIELD,link.seat==1,14,Yard.PART.get(k,"Practise the two-ended lift"))
+			if k not in state.practices: continue
+			button("restart_eva:"+k,Rect2(x+90*column,y+389,86,38),["Habitat","Truss","Pier","Beam lift"][i],FIELD,link.seat==1,14,Yard.PART.get(k,"Practise the two-ended lift"))
+			column += 1
 		button("hangar",Rect2(x,y+443,175,38),"Back to hangar",FIELD,link.seat==1,14)
 		button("leave",Rect2(x+182,y+443,174,38),"Leave session",FIELD,true,14)
 		label(x,y+510,"No cargo, awards or checkpoints change.",14,MUTED)
@@ -723,10 +726,13 @@ func menu() -> void:
 			button("hangar",Rect2(x,y+441,174,40),"End flight?" if confirm=="hangar" else "Back to hangar",RED if confirm=="hangar" else FIELD,link.seat==1,14)
 		button("leave",Rect2(x+182,y+441,174,40),"End session?" if confirm=="leave" else "Leave session",RED if confirm=="leave" else FIELD,true,14)
 		if is_lab:
-			for j in range(5):
+			var column := 0
+			for j in Flight.Expedition.EXERCISES.size():
 				var id: String = Flight.Expedition.EXERCISES[j]
+				if id not in state.practices: continue
 				var text: String = ["Survey","Power","Habitat","Crops","Build"][j]
-				button("field:lab_"+id,Rect2(x+j*72,y+491,68,36),text,SEA if s.expedition.job==id else FIELD,link.seat==1,13,"Restart this drill at your marked site or Copper Ridge. No program progress is spent.")
+				button("field:lab_"+id,Rect2(x+column*72,y+491,68,36),text,SEA if s.expedition.job==id else FIELD,link.seat==1,13,"Repeat this exercise at your landing site.")
+				column += 1
 		else: label(x,y+516,"A tow keeps your samples and cargo.",13,MUTED)
 		return
 	var safe: bool = s.mode == "manual" and state.rate == 1 and state.restriction == "" and state.votes.is_empty()

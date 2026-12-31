@@ -34,6 +34,16 @@ func _ready() -> void:
 	add_child(ip)
 
 
+func mode(id: String, y: float, title: String, note: String, hint: String) -> void:
+	var enabled := link.seat==0
+	var program := id=="host"
+	button(id,Rect2(100,y,398,78),"",GOLD if program else FIELD,enabled,18,hint)
+	var ink := (BG if program else PAPER) if enabled else MUTED
+	label(121,y+32,title,20,ink,true)
+	label(121,y+57,note,15,SEA if enabled and not program else ink)
+	label(462,y+48,"›",28,ink,true)
+
+
 func _draw() -> void:
 	begin()
 	Art.stars(self, Rect2(0, 0, 1280, 800), 250, 414, Rect2(75, 64, 465, 590))
@@ -56,16 +66,9 @@ func _draw() -> void:
 	label(160, 117, "COOPERATIVE SPACE PROGRAM", 16, SEA, true)
 	label(93, 229, "Twinwake", 84, PAPER, true)
 	label(101, 287, "Build one rocket. Fly it together.", 24, PAPER, true)
-	label(101, 325, "From your first launch to a base on Oru.", 18, MUTED)
-	button("host", Rect2(100, 356, 240, 56), "Host a program", GOLD, link.seat == 0, 19, "Build with the parts your program has unlocked.")
-	button("free", Rect2(351, 356, 147, 56), "Free flight", FIELD, link.seat == 0, 18, "Sandbox with every part available. Flights here earn no mission awards.")
-	label(100,433,"Unlock parts through missions",14,MUTED,false,240,HORIZONTAL_ALIGNMENT_CENTER)
-	label(351,433,"Sandbox  ·  All parts",14,SEA,false,147,HORIZONTAL_ALIGNMENT_CENTER)
-	button("lunar", Rect2(100, 448, 128, 48), "Lunar start", FIELD, link.seat == 0, 16,"Continue from the site survey in a separate save.")
-	button("eva_lab", Rect2(235, 448, 128, 48), "EVA lab", FIELD, link.seat == 0, 16,"Start docked at Waystation. Practise together without changing your program.")
-	button("beam_lab", Rect2(370, 448, 128, 48), "Beam lift", FIELD, link.seat == 0, 16,"Fly a crossbeam to its catches with a partner or solo assist.")
-	label(100,517,"Site & relay ready",14,MUTED,false,128,HORIZONTAL_ALIGNMENT_CENTER)
-	label(235,517,"Practise in orbit",14,SEA,false,263,HORIZONTAL_ALIGNMENT_CENTER)
+	mode("host",331,"Host a program","Fly missions and unlock parts.","Start with one pod or continue your program. Play solo or invite a crewmate.")
+	mode("free",421,"Free flight","Sandbox with all parts available.","Design and launch freely. Sandbox flights earn no mission awards.")
+	line(100,524,498,524,EDGE)
 	label(100,553,"JOIN A CREWMATE",14,MUTED,true)
 	button("join", Rect2(362, 574, 136, 50), "Join" if link.seat == 0 else "Cancel", SEA, true, 18)
 	label(100,657,"Use the host’s LAN address on the same network.",16,MUTED)
@@ -78,14 +81,10 @@ func _draw() -> void:
 
 
 func press(id: String) -> void:
-	if id in ["eva_lab","beam_lab"]:
-		if link.host(): link.send({"op":"eva_lab","kind":"beam" if id=="beam_lab" else "loft"})
-	elif id=="lunar":
-		link.host(Link.PORT,"*","user://",true)
-	elif id in ["host","free"]:
+	if id in ["host","free"]:
 		if link.host(Link.PORT, "*", "user://", false, id == "host"):
 			link.show_campus = id=="host"
-	elif link.seat == 0:
+	elif id=="join" and link.seat == 0:
 		link.join(ip.text)
-	else:
+	elif id=="join":
 		link.stop("Connection canceled.")

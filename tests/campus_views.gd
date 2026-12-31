@@ -56,6 +56,10 @@ func exercise() -> void:
 	game.change_page()
 	await capture("campus",7)
 	check(game.view.on_campus,"Opened campus")
+	for button in ["rover_lab","builder_lab","eva_lab"]:
+		check(button not in game.view.regions,"Hide unearned "+button)
+	for shortcut in [KEY_R,KEY_B,KEY_E]: key(shortcut)
+	check(game.link.state.phase=="hangar" and game.link.state.practices.is_empty(),"Sandbox shortcuts cannot skip ahead")
 	click("bench:tech")
 	await capture("campus-tech")
 	check(game.view.bench.page=="tech" and "bench:node:ibis" in game.view.regions,"Visit technology directly")
@@ -89,6 +93,9 @@ func exercise() -> void:
 	key(KEY_K)
 	await draw_frames()
 	check(game.view.on_campus,"Campus shortcut")
+	game.link.authority.debug_shortcuts = true
+	game.link.sync()
+	await draw_frames()
 	click("rover_lab")
 	game.change_page()
 	advance(0.1)

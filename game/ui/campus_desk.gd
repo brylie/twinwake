@@ -83,17 +83,25 @@ func draw(c: UI) -> void:
 	building_sign(c,screen,"program",Campus.Port.OPS+Vector3.UP*18.6,"Mission control","Mission map    P",UI.GOLD,-79)
 	building_sign(c,screen,"research",Campus.Port.BIO+Vector3.UP*9.84,"Life support","Crops & supplies",UI.SEA,-65)
 	building_sign(c,screen,"network",Campus.Port.DISH+Vector3.UP*8.46,"Tracking","Waystation & surveys",UI.SKY,39)
-	building_sign(c,screen,"rover_lab",Campus.Port.TEST+Vector3.UP*3.94,"Rover lab","Drive on Oru    R",UI.SEA,35)
+	if "practice" in state.practices:
+		building_sign(c,screen,"rover_lab",Campus.Port.TEST+Vector3.UP*3.94,"Rover lab","Drive on Oru    R",UI.SEA,35)
 	c.box(Rect2(24,694,1232,82),DARK,12,RIM)
 	var active: String = state.assignment if state.assignment!="" else Program.next_flight(state.records)
 	var next: Dictionary = Program.FLIGHTS[active]
 	c.label(45,727,("Prepared    " if state.assignment!="" else "Suggested    ")+next.name,18,UI.GOLD,true)
 	var msg: String = c.link.notice if c.link.notice!="" and Time.get_ticks_msec()-c.link.notice_at<5000 else c.tip
 	if state.program_error!="": msg = state.program_error
-	c.label(45,753,next.goal if msg=="" else msg,14,UI.PAPER,false,450)
-	c.button("logistics",Rect2(511,715,121,41),"Freight    J",UI.FIELD,true,15,"Plan repeat flights, stage pallets in orbit or rehearse with a temporary site.")
-	c.button("eva_lab",Rect2(641,715,127,41),"EVA lab    E",UI.FIELD,c.link.seat==1,15,"Practise working together at Waystation.")
-	c.button("builder_lab",Rect2(777,715,168,41),"Resume build    B" if state.get("has_building",false) else "Build on Oru    B",UI.SEA,c.link.seat==1,15,"Collect regolith with Trail, fire blocks and build together. Your lab has its own save.")
+	var end := 945
+	if "builder" in state.practices:
+		c.button("builder_lab",Rect2(end-168,715,168,41),"Resume build    B" if state.get("has_building",false) else "Build on Oru    B",UI.SEA,c.link.seat==1,15,"Collect regolith with Trail, fire blocks and build together. Your lab has its own save.")
+		end -= 177
+	if "loft" in state.practices:
+		c.button("eva_lab",Rect2(end-127,715,127,41),"EVA lab    E",UI.FIELD,c.link.seat==1,15,"Practise working together at Waystation.")
+		end -= 136
+	if state.assignment=="" or "scout" in state.records or "platform" in state.records:
+		c.button("logistics",Rect2(end-121,715,121,41),"Freight    J",UI.FIELD,true,15,"Plan repeat flights or stage pallets in orbit.")
+		end -= 130
+	c.label(45,753,next.goal if msg=="" else msg,14,UI.PAPER,false,end-55)
 	c.button("assembly_now",Rect2(954,715,132,41),"Assembly    V",UI.FIELD,true,14)
 	c.button("missions_now",Rect2(1095,715,142,41),"Missions    P",UI.GOLD,true,15)
 

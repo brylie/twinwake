@@ -60,6 +60,9 @@ Answers have no effect on access to later assignments.
 Ardin Space Centre is the 3D entry point for the program. Mission Control,
 Vehicle Assembly, Tracking, Life support and the technology tree all read
 the same host state.
+`Program.PRACTICE_MISSIONS` maps each exercise to a recovery. The host checks
+starts and restarts in both modes. The menu and hotkeys share the resulting
+list of allowed activities. Restart checks run before closing the current lab.
 The Rover Lab borrows the current seats and starts a temporary flight
 at the lunar surface. It uses the actual driving, work and commissioning
 rules. Leaving it restores the prior design and assignment without
@@ -880,7 +883,11 @@ It reads no microphone, system audio or unrelated application data.
 
 ## Host archives
 
-**Lunar start** uses the same session and flight rules with an isolated
+Developer shortcuts require a debug build and an explicit launch option.
+`./scripts/godot -- --debug-start=beam` opens a loopback exercise with no
+save directory. Other choices are `loft`, `truss`, `pier`, `practice`, `grid`,
+`habitat`, `garden` and `builder`. A release export ignores these switches.
+The legacy `--debug-start=lunar` checkpoint instead uses an isolated
 `user://lunar-start/` root. The host chooses the root before reading any
 slot. Both seats can see the chapter flag. Only the host picks a folder.
 Without a program file, this chapter reads `game/lunar-start.json`, the

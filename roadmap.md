@@ -54,7 +54,7 @@
 - One metre per local unit across the launch stack, suits, lander,
   rover and outpost. Inspect seat, hatch and pallet clearances in Crew Fit.
 - A coastal campus with a Vehicle Assembly Building, Mission Control,
-  Rover Lab, Research and Tracking. Enter the lab on day one to practise
+  Rover Lab, Research and Tracking. Enter the lab after First tracks to practise
   surveying, driving and setting up equipment.
 - [Seven more assignments](mission-series.md)
   after sample return. Fly First tracks and Waystation in either order,
@@ -88,8 +88,7 @@
 
 - Freight projects extend the lunar branch. One manually flown shipment
   can advance several goals. Partial inventories persist across flights.
-- Start the main program at first launch or take over Copper Ridge
-  after Waystation core with a separate set of saves in Lunar start.
+- Keep the earlier developer checkpoint separate from the main program.
 - Unlock longer and wider tanks, compare Standard and Heavy carriers,
   keep an edited design and load Lark XL. The freight desk compares
   launch, landing and return mass, research days and storage overflow.

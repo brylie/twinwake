@@ -192,6 +192,8 @@ func slow_guest() -> void:
 func _initialize() -> void:
 	var dir := OS.get_temp_dir().path_join("twinwake-rover-%d"%OS.get_process_id())
 	if host.host(0,"127.0.0.1",dir):
+		host.authority.debug_shortcuts = true
+		host.sync()
 		traverse()
 		if not failures: slow_guest()
 	else:

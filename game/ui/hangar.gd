@@ -821,7 +821,9 @@ func press(id: String) -> void:
 		"ship": logistics.press(self,id)
 		"plan": desk.board.press(self,param)
 		"site_plan": desk.board.open(self,false)
-		"builder_lab": link.send({"op":"rover_lab","exercise":"builder","site":maxi(0,link.state.outpost.site)})
+		"builder_lab":
+			if "builder" in link.state.practices:
+				link.send({"op":"rover_lab","exercise":"builder","site":maxi(0,link.state.outpost.site)})
 		"section":
 			if not section:
 				section = Section.new()
@@ -856,10 +858,10 @@ func press(id: String) -> void:
 			if desk.load_choice in link.state.outpost.freight.rack:
 				logistics.draft.plan.slots[0].route = "fetch"
 		"eva_lab":
-			var kind: String = {"truss":"truss","pier":"pier"}.get(lessons.selected,"loft") if browsing else "loft"
-			link.send({"op":"eva_lab","kind":kind})
+			var kind := lessons.exercise() if browsing else "loft"
+			if kind in link.state.practices: link.send({"op":"eva_lab","kind":kind})
 		"rover_lab":
-			link.send({"op":"rover_lab"})
+			if "practice" in link.state.practices: link.send({"op":"rover_lab"})
 		"program","missions_now":
 			logistics.close(self)
 			if id=="program" and browsing and bench.page!="":

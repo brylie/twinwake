@@ -18,6 +18,8 @@ const BuildRecord := preload("res://game/model/build_record.gd")
 const LUNAR_FOLDER := "lunar-start"
 const LUNAR_CHECKPOINT := "res://game/lunar-start.json"
 var lunar_start := false
+var debug_shortcuts := false:
+	set(value): debug_shortcuts = value and OS.is_debug_build()
 var building := {}
 var building_error := ""
 var damaged_building := false
@@ -62,6 +64,7 @@ var refitting := false
 func _init(directory: String = "", lunar: bool = false, program: bool = false) -> void:
 	# Select the root before reading any slot. A Lunar start has its
 	# own chart, lab, designs and flight checkpoints as well as awards.
+	lunar = lunar and OS.is_debug_build()
 	lunar_start = lunar
 	if lunar and directory!="": directory = directory.path_join(LUNAR_FOLDER)
 	archive = Archive.new(directory)
@@ -154,6 +157,7 @@ func connect_survey() -> void:
 
 func snapshot() -> Dictionary:
 	var result := {
+		"practices":practice_options(),
 		"lunar_start":lunar_start,
 		"building_error":building_error,"has_building":not building.is_empty(),
 		"assignment":assignment, "records":records, "program_error":program_error, "outpost":outpost,
@@ -414,6 +418,17 @@ func save_building(live: bool=false) -> void:
 		building_error = archive.write(Archive.BUILDER,building)
 
 
+func practice_options() -> Array:
+	return Program.PRACTICE_MISSIONS.keys().filter(func(task: String) -> bool:
+		return debug_shortcuts or Program.PRACTICE_MISSIONS[task] in records)
+
+
+func practice_issue(task: String) -> String:
+	if task not in Program.PRACTICE_MISSIONS: return "Choose a practice exercise."
+	if task in practice_options(): return ""
+	return "Recover "+Program.FLIGHTS[Program.PRACTICE_MISSIONS[task]].name+" before practising this activity."
+
+
 func start_simulator(rocket: Dictionary) -> String:
 	if 2 in locks.values(): return "Ask your crewmate to release their part first."
 	locks.clear()
@@ -441,6 +456,8 @@ func start_simulator(rocket: Dictionary) -> String:
 
 
 func eva_practice(kind: String) -> String:
+	var gate := practice_issue(kind)
+	if gate!="": return gate
 	var p := Cargo.plan("truss" if kind=="beam" else kind)
 	p.slots[0].route = "store"
 	var issue := start_simulator(Program.freighter(design.next_id,p,"standard"))
@@ -473,6 +490,8 @@ func practice(task: String="practice", site: int=2, fresh: bool=false) -> String
 	# The simulator borrows the regular two seats but never overwrites the
 	# rocket being edited, the program ledger or any flight checkpoint.
 	if task not in Expedition.EXERCISES or site<0 or site>=Expedition.Ground.SITES.size(): return "Choose a lab exercise and site."
+	var gate := practice_issue(task)
+	if gate!="": return gate
 	if task=="builder" and not building.is_empty() and not fresh: site = int(building.site)
 	var reason := start_simulator(Program.blueprint("scout" if task in ["practice","builder"] else task,design.next_id))
 	if reason!="": return reason
@@ -778,6 +797,7 @@ func command(player: int, cmd: Dictionary) -> String:
 		if player==1 and cmd.op in ["hangar","restart_lab"]:
 			var kind: Variant = cmd.get("kind",flight.s.ops.manifest.slots[0].kind)
 			if kind not in Cargo.HARDWARE+["beam"]: return "Choose a Waystation component."
+			if cmd.op=="restart_lab" and kind not in practice_options(): return practice_issue(kind)
 			finish_practice()
 			return eva_practice(kind) if cmd.op=="restart_lab" else ""
 		if cmd.op not in Flight.Yard.OPS+Flight.Spacewalk.PACK_COMMANDS+["eva","approach","transfer_pallet","commission"]:
@@ -788,6 +808,7 @@ func command(player: int, cmd: Dictionary) -> String:
 			var task: Variant = cmd.get("exercise",e.job)
 			var fresh: bool = e.job=="builder" and task=="builder" and cmd.get("fresh")==true
 			if task not in Expedition.EXERCISES: return "Choose a rover exercise."
+			if cmd.op=="restart_lab" and task not in practice_options(): return practice_issue(task)
 			var site := maxi(e.site,e.chosen)
 			finish_practice()
 			return practice(task,site if site>=0 else 2,fresh) if cmd.op=="restart_lab" else ""

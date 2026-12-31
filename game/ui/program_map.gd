@@ -169,9 +169,14 @@ func terminal(c: UI, state: Dictionary) -> void:
 	var cargo := "%d / %d berths" % [d.rack.size(),Program.Cargo.RACK]
 	if d.pier: cargo += "     ·     %d / %d cold lockers" % [d.cold,Program.Cargo.COLD]
 	elif d.depot: cargo += "     ·     Next up, "+("Ferry pier" if d.truss else "Power truss")
-	c.label(59,654,cargo if d.depot else "Practise building in orbit with either seat.",15,UI.SEA)
+	c.label(59,654,cargo if d.depot else "Recover your flights to open station services.",15,UI.SEA)
 	c.button("logistics:stock",Rect2(444,614,160,43),"Station stores",UI.FIELD,true,15)
-	c.button("eva_lab",Rect2(615,614,200,43),"EVA lab    E",UI.SEA,c.link.seat==1,16,"Start docked in a simulator. Career progress is safe.")
+	if exercise() in state.practices:
+		c.button("eva_lab",Rect2(615,614,200,43),"EVA lab    E",UI.SEA,c.link.seat==1,16,"Practise the completed assembly in orbit.")
+
+
+func exercise() -> String:
+	return {"truss":"truss","pier":"pier"}.get(selected,"loft")
 
 
 func path(c: UI, before: String, after: String, records: Dictionary) -> void:

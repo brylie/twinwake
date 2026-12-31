@@ -225,6 +225,8 @@ func field_build() -> void:
 func _initialize() -> void:
 	var dir := OS.get_temp_dir().path_join("twinwake-grounds-%d"%OS.get_process_id())
 	if host.host(0,"127.0.0.1",dir):
+		host.authority.debug_shortcuts = true
+		host.sync()
 		field_science()
 		if not failures: distant_expedition()
 		if not failures: field_build()

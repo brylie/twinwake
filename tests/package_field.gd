@@ -46,12 +46,31 @@ func guest_ready() -> bool:
 	return true
 
 
+func fit_carrier() -> bool:
+	# The release guest must accept the bay, Lark sockets and a full manifest
+	# from a Free flight host before changing over to the practice flight.
+	var design: Dictionary = host.authority.design
+	for kind in ["port","radio","solar","bay","lander"]:
+		host.send({"op":"attach","kind":kind,"revision":design.revision})
+		if Link.Assembly.kit(design,kind).is_empty(): return false
+		if kind=="bay":
+			host.send({"op":"load_bay","id":Link.Assembly.kit(design,kind).id,"payload":"relay"})
+	var bay := Link.Assembly.kit(design,"bay")
+	var plan := Link.Assembly.Cargo.plan("grid","fuel")
+	host.send({"op":"dispatch","id":"","stack":"keep","plan":plan,"revision":design.revision,"base":host.state.outpost.revision})
+	if Link.Assembly.check(design)!="" or design.lander.get("manifest")!=plan or bay.get("payload")!="relay": return false
+	if {"bottom_of":design.lander.id,"top_of":design.parts[0].id} not in design.connections: return false
+	return guest_ready()
+
+
 func build() -> bool:
 	var start := Time.get_ticks_msec()
 	while not host.agreed and Time.get_ticks_msec()-start<8000:
 		host.tick(0.01)
 		OS.delay_msec(10)
-	if not host.agreed: return false
+	if not host.agreed or not fit_carrier(): return false
+	print("Release guest lunar stage and cargo bay PASS")
+	host.authority.debug_shortcuts = true
 	host.send({"op":"rover_lab","exercise":"builder","site":0})
 	var e: Dictionary = host.authority.flight.s.expedition
 	if not handover(e): return false

@@ -544,12 +544,9 @@ shipment. The running totals track days, harvest, driving and supply runs.
 
 ## Lunar freight
 
-To begin here, select **Lunar start** on the title screen. You take over
-at Copper Ridge after the survey and relay flights. The first team left
-a seismometer and a suggested layout. To change it, open **Campus →
-Tracking → Site plan**. Each footprint stays movable until you set its
-foundation. You can keep playing this chapter in its own save or return
-to your original program through **Host a program**.
+After the crew recovers **First tracks** and **Waystation core**, open
+**Campus → Tracking → Site plan**. Each footprint stays movable until you
+set its foundation. Your program keeps the crew's progress between launches.
 
 **One flight can finish several objectives
 and one objective can take several flights.** Keep as many projects open
@@ -686,10 +683,10 @@ unload B. Each unit still needs a spacewalk. You can also carry a
 
 ### Practise the two jobs
 
-Choose **EVA lab** on the title screen. You start docked at Oru. A
+After **Orbital harbour**, open **EVA lab** on campus. You start docked at Oru. A
 second player can join over LAN. **P** opens a pocket guide in the lab.
 **H** opens it during a Waystation installation on a regular flight.
-Use **Esc** to restart with the habitat, truss or pier. Practice leaves
+Use **Esc** to revisit a module you have installed. Practice leaves
 your project ledger and flight saves alone.
 
 1. **Inside**, the engineer selects **Lift module**. The boom takes the
@@ -749,7 +746,7 @@ one work point to the next.
 
 ### Fly the crossbeam together
 
-Choose **Beam lift** from the title screen to practise the truss
+After **Power truss**, choose **EVA lab → Esc → Beam lift** to practise
 without flying a shipment. Each suit approaches its end with **F**
 and takes the handle with **G**. Once both grip, try a short upward
 burst on one pack. Watch the far end. Now try the same burst on both.

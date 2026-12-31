@@ -256,6 +256,7 @@ func partial_saves() -> void:
 	var folder := OS.get_temp_dir().path_join("twinwake-load-%d" % OS.get_process_id())
 	var lab := {"op":"rover_lab","exercise":"builder","site":2}
 	var host := Session.new(folder)
+	host.debug_shortcuts = true
 	check(host.command(1,lab)=="" and host.command(1,LOWER)=="","Solo collector on Copper Ridge")
 	var e: Dictionary = host.flight.s.expedition
 	for tick in 46:
@@ -265,6 +266,7 @@ func partial_saves() -> void:
 	check(collected>Soil.BATCH and collected<Soil.HOPPER,"Short load measured")
 	check(host.command(1,{"op":"hangar"})=="","Leave mid-cut")
 	host = Session.new(folder)
+	host.debug_shortcuts = true
 	check(host.command(1,lab)=="","Resume lab with a partial hopper")
 	e = host.flight.s.expedition
 	check(is_equal_approx(e.rover.hopper,collected) and e.regolith.kg==0 and not e.rover.scoop,"Restore exact mass with the fork parked")
@@ -272,6 +274,7 @@ func partial_saves() -> void:
 	host.advance(1.38)
 	check(host.command(1,{"op":"hangar"})=="","Leave during transfer")
 	host = Session.new(folder)
+	host.debug_shortcuts = true
 	check(host.command(1,lab)=="","Reopen the hopper")
 	e = host.flight.s.expedition
 	check(e.rover.unload==0 and is_equal_approx(e.rover.hopper,collected) and e.regolith.kg==0,"A pending load returns to Trail")
@@ -282,6 +285,7 @@ func partial_saves() -> void:
 	check(Hiker.go(host,1,Tools.point(e,"sinter",0,true)) and heat(host,1,8),"Begin a charge")
 	check(host.command(1,{"op":"hangar"})=="","Leave the die hot")
 	host = Session.new(folder)
+	host.debug_shortcuts = true
 	check(host.command(1,lab)=="","Resume outside a live tool hold")
 	e = host.flight.s.expedition
 	check(e.build.fired.is_empty() and e.build.stage=="pave" and is_equal_approx(e.regolith.kg,collected),"Unreleased batch remains loose")
@@ -297,6 +301,7 @@ func partial_saves() -> void:
 	check(MoonwalkHUD.phase_text(e).ends_with("3/12"),"The work summary matches the laying gauge")
 	check(host.command(1,{"op":"hangar"})=="","Close lab with a stack held at the fourth block")
 	host = Session.new(folder)
+	host.debug_shortcuts = true
 	check(host.command(1,lab)=="","Reopen a partial feed")
 	host.join()
 	e = host.flight.s.expedition

@@ -246,6 +246,9 @@ func receive(message: Dictionary) -> void:
 
 
 static func valid_snapshot(body: Dictionary) -> bool:
+	if not body.get("practices",[]) is Array: return false
+	for task: Variant in body.get("practices",[]):
+		if not task is String or task not in Session.Program.PRACTICE_MISSIONS: return false
 	if not body.get("lunar_start",false) is bool: return false
 	if not body.get("has_building") is bool or not body.get("building_error") is String: return false
 	if not body.get("design") is Dictionary or not body.design.get("kits") is Array:

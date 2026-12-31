@@ -19,6 +19,12 @@ const FORMAT := 7
 const TRIAL_LIMIT := 60
 const SUBORBITAL := ["hop", "edge", "arc"]
 const STATION := ["station", "supply", "rescue"]
+# Practice follows safe recovery. The open building lab includes all
+# three structures, and the two-ended beam is part of the power truss.
+const PRACTICE_MISSIONS := {
+	"practice":"scout", "grid":"grid", "habitat":"habitat", "garden":"garden", "builder":"garden",
+	"loft":"depot", "truss":"truss", "beam":"truss", "pier":"pier"
+}
 # Freight destinations depend on the manifest. A visit to Waystation
 # may end in orbit or continue to the surface.
 const LANDINGS := ["land"]+Outpost.SURFACE

@@ -3,8 +3,8 @@
 A 3D space program for one or two people. Design a rocket, map Ardin,
 service a satellite, dock at Harbor and fly to Oru. Choose a research
 site together, build a lunar outpost and plan the next supply flight.
-Start with a short hop, open the hangar with every part available or
-step straight onto Oru to practise driving, sampling and building.
+Fly missions from the first short hop or start in Free flight to
+experiment with every part. Both modes launch from the ground.
 
 **New in 0.11.3** · Start with a command pod, build your rocket and
 adapt it for the next mission. Drive or walk beyond the base radio circle on Oru.
@@ -30,7 +30,7 @@ Open `project.godot` with standard Godot 4.8 stable and press F5.
 From a terminal, `./scripts/godot` finds `godot4`,
 `godot` or the macOS app. Set `GODOT` to override its executable path.
 
-1. Choose **Host a program**, **Lunar start** or **Free flight**.
+1. Choose **Host a program** or **Free flight**.
    You can fly alone.
 2. On the second computer choose **Join** with the host's LAN address.
    Use the Wi-Fi or Ethernet IPv4 address if the hangar suggests a VPN.
@@ -42,8 +42,7 @@ Use a trusted private network. Twinwake listens on TCP 42821 without
 authentication or encryption. It has no accounts, relay or public lobby.
 For two local windows, run one command in each terminal. These start in
 the hangar. Press **K** for the campus or **P** for missions. Use
-`--host` for LAN hosting. Add `--lunar-start` to either host command
-to open the separate lunar program.
+`--host` for LAN hosting.
 
 ```sh
 ./scripts/godot -- --host-local
@@ -62,6 +61,12 @@ choose **P → Free flight**, then **P → Program hangar** to pick up
 where you left off. This keeps both designs for the current session.
 Save unfinished work before you quit.
 
+Practice opens after the crew brings the corresponding mission home.
+The host can revisit an unlocked activity from campus in either mode.
+**First tracks** opens driving, **Orbital harbour** opens assembly and
+**Power truss** adds the beam lift. Each completed surface delivery opens
+its own exercise. **Under glass** also opens the full building lab.
+
 | Destination | What to try |
 | --- | --- |
 | Mission Control · P | Follow the mission map, check prerequisites and prepare the rocket. |
@@ -79,9 +84,9 @@ Lark, Trail and the expanded habitat. Each uses the same metre and the
 same 1.94 m suited astronaut. Try adding the habitat to the rover.
 Watch the deck drop as the load compresses the suspension.
 
-## Drive on Oru now
+## Drive on Oru
 
-1. Choose **Host a program → Rover Lab**. The pilot drives with **W/S**,
+1. Fly **First tracks** or return to **Rover Lab**. The pilot drives with **W/S**,
    steers with **A/D** and brakes with **Space**. Aim for Sunrise Shelf
    straight ahead. **T** switches between chase and overhead. **H** shows
    mouse controls. **C** resets the camera.
@@ -92,8 +97,8 @@ Watch the deck drop as the load compresses the suspension.
 3. Measure a second site. Mark a surveyed site with **F**, drive back to
    Lark and park with **F**. For a stuck vehicle, stop and choose
    **Esc → Tow to Lark**.
-4. In the lab, the host can use **Esc → Power, Habitat or Crops** to try
-   a loaded trip. These use your marked site or default to Copper Ridge.
+4. In the lab, use **Esc** to revisit a completed cargo delivery.
+   Choose **Power**, **Habitat** or **Crops** to try a loaded trip.
    Open **M** for terrain and braking distance. Park inside the delivery
    circle, aim the mast and press **F** to unload. Build the module
    on foot, then run its instrument checks. Use **Esc → Campus** to leave.
@@ -146,7 +151,7 @@ sites also count towards the survey.
 
 ## Build a base together
 
-Choose **Host a program → Build on Oru** or press **B** on campus.
+After **Under glass**, choose **Build on Oru** or press **B** on campus.
 You start at the site with the kits supplied. Either player can plan
 the base. One player can also complete every step alone.
 
@@ -228,7 +233,7 @@ on an existing habitat and shares its foundation.
 
 ## Assemble Waystation
 
-**For a quick practice**, click **EVA lab** on the title screen.
+After **Orbital harbour**, choose **EVA lab** on campus to practise.
 Join a crewmate as usual or fly alone. The engineer selects **Lift
 module**. When the boom stops, both players can press **V**. Press
 **P** for the guide. **Esc** starts another exercise or takes you back.
@@ -264,7 +269,7 @@ case travels through the tunnel. A steady mint bar marks a stored case.
 
 ### Lift a crossbeam
 
-Choose **Beam lift** on the title screen to start at this step. Both
+After **Power truss**, choose **EVA lab → Esc → Beam lift**. Both
 players press **V** to go outside, **F** to approach and **G** to take
 their grips. The rack opens when both ends are held. Press **P** for
 the lab guide (**H** in flight) and **R** for a view of both ends.
@@ -289,14 +294,11 @@ the other end. Engage both catches with **F** and visit both bolts.
 
 ## Plan a lunar shipment
 
-**Play across several launches.** Choose **Lunar start** on the title
-screen. You inherit a program with a surveyed site at
-Copper Ridge and Waystation in orbit. All three building plots are open.
-Choose **Heavy lift → Plan a shipment** to take the power plant and
-habitat together. Pick **Waystation → Orbital harbour** to start with the station.
-For a single delivery, select **Oru outpost → Power and ice**.
-Choose **Lunar start** again to resume. This save stays separate from
-**Host a program**, where you fly from the first launch and choose a site.
+**Play across several launches.** Recover **First tracks** and
+**Waystation core**. Choose **Heavy lift → Plan a shipment** to take the
+power plant and habitat together. Pick **Waystation → Orbital harbour**
+to start with the station. For a single delivery, select **Oru outpost →
+Power and ice**. Choose **Host a program** to continue between sessions.
 
 **Rehearse just one trip.** Press **J** on campus or in assembly.
 Open **Stores and projects → Rehearse in Free flight**. The temporary
@@ -570,7 +572,7 @@ by closing the lab returns to Trail. Reopening puts both seats aboard
 and repeats an unfinished test.
 Completed sections and cases set down on site persist. A case carried
 when the lab closes returns to the pallet with its remaining fittings.
-**Lunar start** keeps its own set of these files under `user://lunar-start/`.
+Older chapter files remain separate under `user://lunar-start/`.
 Earlier records and coasting saves load without overwriting the originals.
 Back up the folder first if you intend to return to an earlier build.
 Each new outpost flight remembers the program revision at launch. Once
