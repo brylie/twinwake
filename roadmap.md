@@ -165,11 +165,32 @@
 - Design format 6 continues. Flights use format 9, programs use format
   6 and the building lab uses format 2. Both players need LAN protocol 10.
 
+## Added in 0.11.0
+
+- Build the first rocket with a choice of two engines, three nose
+  shapes, tank dimensions and fuel load. Fit different engines to
+  different stages. Try solid or liquid boosters and swap inline stages.
+- Rehearse a climb in the hangar. Adjust the turn and cutoff, compare
+  versions and overlay measured heights from a real flight. Keep three
+  shared designs and the most recent flight school attempt.
+- Hand-fly the three suborbital lessons by default. Share a cutoff cue,
+  stage by hand, try a manual orbital ascent or switch on ascent assist.
+  Diagnose a miss, refit and bring the same rocket to the next lesson.
+- Choose a destination on the mission map and spend shared points in
+  the separate technology tree. Start on one of four branches. A guest
+  can suggest a capability and the host confirms spending.
+- Earn one-time bonuses for fuel economy, accurate cutoff, a multi-tank
+  climb or a gravity reading above the atmosphere. Record coast readings
+  from the first flight. Try a Petrel upper engine, liquid crossfeed,
+  composite tanks or wider radar coverage on later missions.
+- Design and program formats advance to 7, with flight format 9,
+  workshop format 1 and building lab format 2. Use LAN protocol 11.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
 one crew-controlled ship, one or two carrier stages, one optional pair
-of liquid side boosters and an optional lunar stage.
+of solid or liquid side boosters and an optional lunar stage.
 The planner favors low equatorial orbits. Arbitrary designs can run out
 of propellant. The model omits planetary rotation, wind forces, lift,
 independent booster debris physics and finite suit or attitude-jet fuel. Flight
@@ -216,7 +237,8 @@ A public download channel requires a repository with release permissions.
   for long eclipses.
 - Expand the Oru landing field with longer hikes, interior experiments,
   sample choices and overland routes between distant beacons.
-- Add manual descent, docking without fine centering, solid motors and more
-  flexible mounting. Other possibilities include space planes and a research economy.
+- Try manual descent, docking without fine centering and more flexible
+  engine mounts. Extend the technology tree with rover and lander upgrades
+  that crews can test in the lab before spending points.
 - Revisit browser delivery with a compatible transport and an export and
   performance review.

@@ -14,6 +14,7 @@ const FINISH := "recovery.json"
 const SURVEY := "ardin.json"
 const PROGRAM := "program.json"
 const BUILDER := "building-lab.json"
+const WORKSHOP := "workshop.json"
 const MAX_BYTES := 1024 * 1024
 
 var root: String

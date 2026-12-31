@@ -146,11 +146,11 @@ func report(state: Dictionary) -> Dictionary:
 		d = Program.freighter(state.design.next_id,plan,stack)
 	if stale(state): problem = "The rocket or stores changed. Refresh this plan."
 	elif stack=="keep" and not can_keep(state): problem = "Fit Lark first or choose a rocket."
-	else: problem = Program.preflight(project,d,state.records,state.outpost)
+	else: problem = Program.preflight(project,d,state.records,state.outpost,state.research)
 	if problem=="": problem = Assembly.check(d)
 	var geometry := Assembly.geometry(d)
 	var wet: float = geometry.dry+geometry.fuel
-	var thrust: float = Assembly.THRUST*Assembly.stages(d)[0].engines
+	var thrust: float = Assembly.stages(d)[0].thrust
 	var dv := Assembly.ideal_delta_v(d)
 	# To isolate the effect of cargo, keep the same tank and empty rack
 	# hardware. A fetch can therefore cost zero carrier launch delta-v.

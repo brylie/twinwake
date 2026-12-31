@@ -7,9 +7,13 @@ const CampusDesk := preload("res://game/ui/campus_desk.gd")
 var desk := CampusDesk.new()
 var on_campus := false
 var section: Section
+const Technology := preload("res://game/model/technology.gd")
 const Program := preload("res://game/model/program.gd")
 const MissionMap := preload("res://game/ui/program_map.gd")
 const FreightDesk := preload("res://game/ui/freight_desk.gd")
+const FlightWorkshop := preload("res://game/ui/flight_workshop.gd")
+var bench := FlightWorkshop.new()
+var radial_engines := false
 var logistics := FreightDesk.new()
 const BAY := Rect2(286, 104, 604, 624)
 
@@ -46,9 +50,13 @@ func _ready() -> void:
 	if link.show_campus:
 		link.show_campus = false
 		open_campus()
+	if link.show_technology:
+		link.show_technology = false
+		bench.open(self,"tech")
 
 
 func open_campus(lab: bool=false) -> void:
+	bench.close(self)
 	logistics.close(self)
 	close_section()
 	if not link.state.locks.is_empty() and link.seat in link.state.locks.values(): link.send({"op":"release"})
@@ -69,6 +77,7 @@ func leave_campus() -> void:
 
 
 func open_program(next: bool = false) -> void:
+	bench.close(self)
 	logistics.close(self)
 	leave_campus()
 	close_section()
@@ -79,6 +88,7 @@ func open_program(next: bool = false) -> void:
 
 
 func prepare_hangar() -> void:
+	bench.close(self)
 	logistics.close(self)
 	leave_campus()
 	close_section()
@@ -98,7 +108,7 @@ func prepare_hangar() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if logistics.showing:
+	if logistics.showing or bench.page!="":
 		super(event)
 		return
 	if on_campus and desk.board.showing:
@@ -153,6 +163,9 @@ func _draw() -> void:
 	if current!=link.state.assignment:
 		prepare_hangar()
 		browsing = false
+	if bench.page!="":
+		bench.draw(self)
+		return
 	if on_campus:
 		desk.draw(self)
 		return
@@ -175,7 +188,10 @@ func _draw() -> void:
 	palette()
 	blueprint(design, shape)
 	inspector(design, shape)
-	footer("Select a part to reserve it. Your crewmate can work on a different part." if current=="" else Program.FLIGHTS[current].crew)
+	var help := "Select a part to reserve it. Your crewmate can work on a different part." if current=="" else str(Program.FLIGHTS[current].crew)
+	if current in Program.SUBORBITAL and not link.state.guided:
+		help = "Hand flight   ·   Test a cutoff with R. The pilot controls thrust with W / S and cuts with X."
+	footer(help)
 
 
 func palette() -> void:
@@ -189,13 +205,15 @@ func palette() -> void:
 		var kind: String = Assembly.KINDS[i]
 		var y := 139.0 + i * 44.0
 		var rect := Rect2(28, y, 237, 39)
-		var focus := hot("add:" + kind, rect, "Select a + on the drawing to insert and snap this part.")
+		var ready := current=="" or Technology.allowed(kind,link.state.records,link.state.research)
+		var focus := hot(("add:" + kind) if ready else "bench:tech:decoupler", rect, "Select a + on the drawing to insert and snap this part." if ready else "Open Technology to see how to unlock inline staging.")
 		var active := choice == kind
 		box(rect, FIELD if active or focus else PANEL, 7, GOLD if active else (SKY if focus else EDGE))
 		var h := 26.0 if kind == "tank" else (9.0 if kind == "decoupler" else 20.0)
 		Art.part(self, kind, Rect2(44, y + 20 - h * 0.5, 21, h))
-		label(82, y + 25, Assembly.NAMES[kind], 15, GOLD if active else PAPER, true)
-		label(234, y + 26, "×" if active else "+", 20, GOLD if active else MUTED)
+		label(82, y + 25, Assembly.NAMES[kind], 15, GOLD if active else (PAPER if ready else MUTED), true)
+		if ready: label(234, y + 26, "×" if active else "+", 20, GOLD if active else MUTED)
+		else: label(206,y+25,"Locked",12,MUTED)
 	button("equipment",Rect2(28,364,118,31),"Equipment",FIELD if modules else SKY,true,14)
 	button("modules",Rect2(151,364,114,31),"Modules",SKY if modules else FIELD,true,14)
 	var list := Assembly.MODULES if modules else Assembly.STANDARD
@@ -204,15 +222,24 @@ func palette() -> void:
 		var item := Assembly.kit(design, kind)
 		var y := 400.0 + i * (31.7 if modules else 37.0)
 		var rect := Rect2(28, y, 237, 29 if modules else 34)
-		var ready := current=="" or Program.allowed(kind,link.state.records)
-		var focus := ready and hot("kit:" + kind, rect, description(kind)[0])
+		var ready := current=="" or Technology.allowed(kind,link.state.records,link.state.research)
+		var solid := kind=="radial" and (Assembly.solid(item) or (not ready and Technology.allowed("pipit",link.state.records,link.state.research)))
+		var hint: String = "Fixed power until burnout. Increase the length for a longer burn." if solid else description(kind)[0]
+		ready = ready or solid
+		var focus := ready and hot("kit:" + kind, rect, hint)
+		if not ready:
+			var node: String = "pipit" if kind=="radial" else Technology.KIT_NODES.get(kind,kind)
+			if node in Technology.NODES:
+				focus = hot("bench:tech:"+node,rect,"View "+Technology.NODES[node].name+" in Technology.")
+			elif rect.has_point(get_local_mouse_position()):
+				tip = "Provided by the program before your crew needs it."
 		var owner := int(link.state.locks.get(str(item.get("id", -1)), 0))
 		var needed: bool = current!="" and kind in Program.FLIGHTS[current].parts and item.is_empty()
 		var tone := (GOLD if owner == 1 else SEA) if owner else (SKY if focus else (GOLD if needed else EDGE))
 		box(rect, FIELD if focus or owner else PANEL, 7, tone)
 		if modules: y -= 2.5
 		Art.equipment(self, kind, Vector2(54, y + 17))
-		label(82, y + 22, Assembly.NAMES[kind], 15, tone if owner or needed else (PAPER if ready else MUTED), true)
+		label(82, y + 22, "Pipit solids" if solid else Assembly.NAMES[kind], 15, tone if owner or needed else (PAPER if ready else MUTED), true)
 		if not ready:
 			label(206,y+22,"Locked",12,MUTED)
 		elif owner:
@@ -239,9 +266,9 @@ func description(kind: String) -> Array:
 		"shield":
 			return ["Ablative disk under the pod.", "Carries 36 kg of sacrificial material."]
 		"gravity":
-			return ["Measures local gravity in m/s².", "Restore power on a spacewalk."]
+			return ["Measures local gravity in m/s².","N records gravity during a coast." if current in Program.SUBORBITAL else "Restore power on a spacewalk."]
 		"light":
-			return ["Tracks sunlight and eclipses.", "Restore power on a spacewalk."]
+			return ["Tracks sunlight and eclipses.","N records light during a coast." if current in Program.SUBORBITAL else "Restore power on a spacewalk."]
 		"mapper":
 			return ["Maps terrain from low Ardin orbit.", "Press G to share sites and aim the beam."]
 		"radio":
@@ -323,7 +350,9 @@ func blueprint(design: Dictionary, shape: Dictionary) -> void:
 			box(caption, Color(color, 0.14), 5)
 		line(594 + w / 2, center, 675, text_y, Color(color, 0.55))
 		var name_text: String = Assembly.NAMES[p.kind]
-		if p.kind=="nose" and lark: name_text = "Nose adapter"
+		if p.kind=="engine": name_text = Assembly.motor(p).name+" engine"
+		if p.kind=="tank": name_text = "Tank  %d%%" % p.get("fill",100)
+		if p.kind=="nose": name_text = "Nose adapter" if lark else Assembly.nose_shape(p).name+" nose"
 		if owner:
 			name_text += " · " + ("You" if owner == link.seat else "Crew")
 		label(688, text_y + 6, name_text, 15, color, owner != 0 or focus)
@@ -342,19 +371,113 @@ func blueprint(design: Dictionary, shape: Dictionary) -> void:
 		centered(Rect2(301, 683, 574, 34), "Choose a + to snap in your " + Assembly.NAMES[choice].to_lower(), 16, GOLD)
 	elif design.parts.is_empty():
 		centered(Rect2(305, 443, 560, 36), "Choose a part to begin.", 18, SEA)
-	else:
-		box(Rect2(287, 681, 602, 46), Color("081222d0"), 2)
-		var caption := "Free flight    /    Drag to orbit    /    Shift-drag to pan    /    Scroll to zoom"
-		if current!="":
-			caption = Program.FLIGHTS[current].name+"          ·          P   Briefing"
-		centered(Rect2(301,685,574,34),caption,14,MUTED if current=="" else GOLD,current!="")
+	if choice=="":
+		box(Rect2(287, 679, 602, 48), Color("081222d0"), 2)
+		var i := 0
+		for key_name: String in FlightWorkshop.PAGES:
+			var caption: String = FlightWorkshop.PAGES[key_name]
+			var accent := SKY if i==0 else FIELD
+			if key_name=="tech":
+				caption = "Technology   %d RP   T" % Technology.balance(link.state.records,link.state.research)
+				if link.state.proposal!="":
+					caption = "Crew suggestion    T"
+					accent = GOLD
+			button("bench:"+key_name,Rect2(300+i*194,686,187,35),caption,accent,true,15)
+			i += 1
+
+
+func choose_engine() -> void:
+	label(930,174,"Choose a first engine",21,GOLD,true)
+	var engines := ["swift","kestrel"]
+	for engine: String in ["ibis","osprey","heron","petrel"]:
+		if Technology.allowed(engine,link.state.records,link.state.research): engines.append(engine)
+	if engines.size()>2:
+		for i in range(engines.size()):
+			var id: String = engines[i]
+			var item: Dictionary = Assembly.MOTORS[id]
+			var area := Rect2(927,191+i*35,308,32)
+			var active := hot("fit_motor:"+id,area,"%.0f kg    ·    %.0f m/s exhaust    ·    %.1f kg/s at full power" % [item.mass,item.exhaust,item.thrust/item.exhaust])
+			box(area,FIELD.lightened(0.1) if active else FIELD,7,PAPER if active else EDGE)
+			label(944,area.position.y+24,item.name,16,PAPER,true)
+			label(1045,area.position.y+24,"%.0f kN   ·   %.0f kg" % [item.thrust/1000,item.mass],14,MUTED)
+			label(1204,area.position.y+25,"+",18,SEA,true)
+		label(930,425,"Fit parachutes in Equipment.",15,MUTED)
+		return
+	for i in range(2):
+		var model: String = engines[i]
+		var motor: Dictionary = Assembly.MOTORS[model]
+		var y := 198+i*84
+		var tile := Rect2(927,y,308,75)
+		var hover := hot("fit_motor:"+model,tile,"Fit "+motor.name+" below the tank. Select it again to change engines.")
+		box(tile,FIELD.lightened(0.1) if hover else FIELD,9,PAPER if hover else EDGE)
+		for j in range(motor.bells):
+			Art.part(self,"engine",Rect2(941+j*18,y+20,32 if i==0 else 17,33))
+		label(990,y+29,"%s    ·    %.0f kN" % [motor.name,motor.thrust/1000.0],17,PAPER,true)
+		label(1204,y+29,"+",20,SEA,true)
+		label(990,y+54,"Longer burn, gentler climb" if i==0 else "More lift, faster fuel use",14,MUTED)
+	paragraph(930,385,300,"Fit parachutes in Equipment. Select the tank for fuel or the nose for drag.",15,MUTED,20)
+
+
+func nose_profiles(design: Dictionary) -> void:
+	var i := 0
+	for profile: String in Assembly.NOSES:
+		var shape: Dictionary = Assembly.NOSES[profile]
+		var x := 927+105*i
+		var area := Rect2(x,188,98,105)
+		var active: bool = selected.get("profile","ogive")==profile
+		var hover := hot("profile:"+profile,area,"Cd measures drag. A lower value reduces air resistance at the same speed and diameter.")
+		box(area,FIELD if active or hover else PANEL,7,PAPER if hover else (SEA if active else EDGE))
+		Art.part(self,"nose",Rect2(x+34,196,30,26),SEA if active else Art.SILVER,profile)
+		centered(Rect2(x,225,98,20),shape.name,15,SEA if active else PAPER)
+		centered(Rect2(x,247,98,18),"%.0f kg" % shape.mass,14,PAPER,false)
+		centered(Rect2(x,268,98,18),"Cd  %.2f" % shape.cd,14,MUTED,false)
+		i += 1
+	var note := "Less mass helps at liftoff. Less drag helps when you fly fast in thick air."
+	if "lander" in design: note = "Lark’s cover takes the airflow on ascent. The nose underneath still adds mass."
+	paragraph(930,312,301,note,14,MUTED,18)
+
+
+func motors() -> void:
+	label(930,195,"Motor",13,MUTED,true)
+	label(1033,195,"Thrust",13,MUTED,true)
+	label(1113,195,"Flow",13,MUTED,true)
+	label(1196,195,"Dry",13,MUTED,true)
+	var i := 0
+	var pair: bool = selected.kind=="radial"
+	for model: String in Assembly.MOTORS:
+		if not Assembly.fits_motor(selected.kind,model): continue
+		var motor: Dictionary = Assembly.MOTORS[model]
+		var y := 201+22*i
+		i += 1
+		var active: bool = selected.get("motor","heron")==model
+		var ready := current=="" or Technology.allowed(model,link.state.records,link.state.research)
+		var locked := pair and model!="pipit" and current!="" and not Technology.allowed("radial",link.state.records,link.state.research)
+		if locked: ready = false
+		var rect := Rect2(926,y,309,21)
+		var hint := "Per engine    ·    %.0f m/s exhaust speed. Higher values give more delta-v for the same fuel fraction." % motor.exhaust
+		if model=="pipit": hint = "Solid motor. Fixed 1.2 m bore. Length alone sets the charge and burn time."
+		var node := "radial" if locked else model
+		if not ready: hint = "View "+Technology.NODES[node].name+" in Technology."
+		var hover := hot("motor:"+model if ready else "bench:tech:"+node+(":"+model if locked else ""),rect,hint)
+		var tone := SEA if active else (PAPER if ready else MUTED)
+		box(rect,FIELD if hover or active else PANEL,5,PAPER if hover else (SEA if active else EDGE))
+		y -= 2
+		label(932,y+18,"Pipit solid" if model=="pipit" else motor.name,14,tone,true)
+		label(1033,y+18,"14.5 kN" if model=="pipit" else "%.0f kN" % (motor.thrust/1000.0),13,tone)
+		if not ready: label(1113,y+18,"Locked   ›",13,MUTED)
+		else:
+			label(1113,y+18,"%.1f kg/s" % (motor.thrust/motor.exhaust),13,tone)
+			label(1190,y+18,"%.0f kg" % motor.mass,13,tone)
 
 
 func inspector(design: Dictionary, shape: Dictionary) -> void:
 	var color := GOLD if link.seat == 1 else SEA
 	box(Rect2(910, 104, 342, 342), PANEL, 12, EDGE)
 	label(930,136,"FLIGHT BRIEF" if selected.is_empty() and current!="" else "INSPECTOR",14,MUTED,true)
-	if selected.is_empty() and current!="":
+	var waiting: bool = current=="hop" and design.parts.size()>=3 and design.parts[-1].kind=="tank"
+	if selected.is_empty() and waiting:
+		choose_engine()
+	elif selected.is_empty() and current!="":
 		var item: Dictionary = Program.FLIGHTS[current]
 		label(930,175,item.name,21,GOLD,true)
 		paragraph(930,209,302,item.goal,16,PAPER,21)
@@ -369,11 +492,42 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 		label(930, 362, "Guest reservation", 16, SEA, true)
 		label(930, 405, "Only the holder can edit a part.", 15, MUTED)
 	else:
-		label(930, 179, "%s  #%d" % [Assembly.NAMES[selected.kind], selected.id], 22, color, true)
-		if selected.kind in ["tank", "radial"]:
-			stepper(197, "Length", "length", Assembly.MIN_LENGTH, Assembly.MAX_LENGTH)
-			stepper(249, "Diameter", "diameter", Assembly.MIN_DIAMETER, Assembly.MAX_DIAMETER)
-			label(930, 329, "%.0f kg fuel   /   %.0f kg dry" % [Assembly.fuel_kg(selected), Assembly.dry_kg(selected)], 16, PAPER)
+		var drive: bool = selected.kind=="engine" or (selected.kind=="radial" and radial_engines)
+		var nameplate: String = Assembly.NAMES[selected.kind]
+		if selected.kind=="engine": nameplate = Assembly.motor(selected).name+" engine"
+		if selected.kind=="radial": nameplate = Assembly.motor(selected).name+" pair"
+		label(930, 165 if drive else 175, "%s  #%d" % [nameplate, selected.id], 20 if drive else 21, color, true)
+		if selected.kind in Assembly.OPTIONS and not Assembly.solid(selected):
+			var upgrade: String = Assembly.OPTIONS[selected.kind]
+			var node: Dictionary = Technology.NODES[upgrade]
+			var installed: bool = "option" in selected
+			var known := current=="" or Technology.available(upgrade,link.state.records,link.state.research)
+			var hint: String = node.detail if known else "View "+node.name+" in Technology."
+			var title: String = node.name+("  ✓" if installed else ("  +" if known else "  ›"))
+			box(Rect2(919,111,184,35),PANEL,2)
+			button("upgrade" if known else "bench:tech:"+upgrade,Rect2(927,114,173,31),title,SEA if installed else FIELD,true,14,hint)
+		if selected.kind=="radial":
+			button("motor_tab",Rect2(1111,114,122,31),"Tanks" if drive else "Engines  ×2",FIELD,true,14)
+		if selected.kind=="tank":
+			button("copy_tank",Rect2(1111,114,122,31),"+  Copy tank",FIELD,design.parts.size()<Assembly.MAX_PARTS,14,"Copy this tank, finish and load below it.")
+		if drive:
+			motors()
+		elif selected.kind=="nose":
+			nose_profiles(design)
+		elif Assembly.solid(selected):
+			stepper(188,"Length","length",Assembly.MIN_LENGTH,Assembly.MAX_LENGTH)
+			var stage: Dictionary = Assembly.stages(design)[0]
+			label(930,256,"%.0f kg solid   ·   %.1f s burn" % [stage.fuel,stage.fuel/stage.flow],16,SEA,true)
+			paragraph(930,285,302,"Fixed 1.2 m bore. Once lit, both motors burn until empty. Drop them with Space and start the core with Z.",14,MUTED,19)
+		elif selected.kind in ["tank", "radial"]:
+			stepper(188, "Length", "length", Assembly.MIN_LENGTH, Assembly.MAX_LENGTH)
+			stepper(232, "Diameter", "diameter", Assembly.MIN_DIAMETER, Assembly.MAX_DIAMETER)
+			var fill := int(selected.get("fill",100))
+			label(930,303,"Fuel load",16,MUTED)
+			button("fuel:"+str(fill-5),Rect2(1052,276,40,40),"−",FIELD,fill>5,21)
+			centered(Rect2(1092,276,100,40),"%d%%" % fill,16,SEA)
+			button("fuel:"+str(fill+5),Rect2(1192,276,40,40),"+",FIELD,fill<100,21)
+			label(930,334,"%.0f / %.0f kg fuel    ·    %.0f kg dry" % [Assembly.fuel_kg(selected),Assembly.capacity_kg(selected),Assembly.dry_kg(selected)],14,PAPER)
 		elif selected.kind=="bay":
 			label(930,214,"LOAD   /   %.0f kg payload" % Assembly.LOAD_MASS[selected.payload],15,MUTED,true)
 			for j in range(Assembly.PAYLOADS.size()):
@@ -430,19 +584,24 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 			var finish: String = selected.get("finish", "Porcelain")
 			label(930, 360, "Finish   ·   " + finish, 14, MUTED)
 			for i in range(Assembly.FINISHES.size()):
-				var nameplate: String = Assembly.FINISHES[i]
+				var coating: String = Assembly.FINISHES[i]
 				var paint: Color = [Color("eef1ed"), Color("a4b1bf"), Color("364556"), Color("b55032")][i]
 				var swatch := Rect2(1089 + i * 37, 340, 32, 27)
-				var hover := hot("paint:" + nameplate, swatch, "Apply " + nameplate + " finish")
+				var hover := hot("paint:" + coating, swatch, "Apply " + coating + " finish")
 				box(swatch, paint, 6, PAPER if hover else EDGE)
-				if finish == nameplate:
+				if finish == coating:
 					box(swatch.grow(2), Color.TRANSPARENT, 7, GOLD)
 		button("release", Rect2(930, 378, 145, 46), "Release")
 		button("delete", Rect2(1087, 378, 145, 46), "Remove", Color("542e39"))
 	label(912, 481, "Flight check", 22, PAPER, true)
+	var unit: Dictionary = Assembly.stages(design)[0]
+	if unit.thrust>0:
+		var tone := SEA if unit.twr>1.0 else RED
+		var hover := hot("bench:range:weight",Rect2(1062,450,188,39),"Full thrust divided by launch weight. Above 1 lifts off. Open the range for a stage breakdown.")
+		label(1062,480,"Thrust / weight   %.2f" % unit.twr,15,PAPER if hover else tone,true,188,HORIZONTAL_ALIGNMENT_RIGHT)
 	label(912, 512, "Wet mass", 16, MUTED)
 	label(1080, 512, "%.2f t" % ((shape.dry + shape.fuel) / 1000), 16, PAPER, true, 169, HORIZONTAL_ALIGNMENT_RIGHT)
-	label(912, 539, "Fuel   ·   Ship / Lark" if shape.reserve>0 else "Fuel capacity", 16, MUTED)
+	label(912, 539, "Fuel   ·   Ship / Lark" if shape.reserve>0 else "Fuel loaded", 16, MUTED)
 	var fuel_text := "%.0f / %.0f kg" % [shape.fuel-shape.reserve,shape.reserve] if shape.reserve>0 else "%.0f kg" % shape.fuel
 	label(1080, 539, fuel_text, 16, PAPER, true, 169, HORIZONTAL_ALIGNMENT_RIGHT)
 	var issue := Assembly.check(design)
@@ -450,9 +609,13 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 	label(912, 566, "Carrier Δv" if shape.reserve>0 else "Ideal Δv", 16, MUTED)
 	label(1080, 566, "%.0f m/s" % budget if issue == "" else "—", 16, PAPER, true, 169, HORIZONTAL_ALIGNMENT_RIGHT)
 	if issue=="":
-		issue = Program.preflight(current,design,link.state.records,link.state.outpost)
-	if issue != "":
-		paragraph(912,590,340,issue,14,GOLD,18)
+		issue = Program.preflight(current,design,link.state.records,link.state.outpost,link.state.research)
+	var warning := bench.warning(design,current) if issue=="" else ""
+	if waiting and not selected.is_empty(): issue = "Release this part to choose the first engine."
+	if issue != "" or warning!="":
+		paragraph(912,590,340,issue if issue!="" else warning,14,GOLD,18)
+	elif current!="" and not link.state.timing.is_empty() and not link.state.guided:
+		label(912,600,"Hand cutoff cue    ·    %.1f s after release" % link.state.timing.seconds,15,SEA,true)
 	elif current!="":
 		label(912,600,"Ready    /    "+Program.FLIGHTS[current].name,16,SEA,true)
 	elif Assembly.kit(design, "chute").is_empty() or Assembly.kit(design, "shield").is_empty():
@@ -466,15 +629,15 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 
 	var saved: bool = link.state.saved_revision == design.revision
 	button("save_design", Rect2(910, 621, 156, 40), "Saved" if saved else "Save design", FIELD, not saved, 15)
-	button("guidance", Rect2(1076, 621, 176, 40), "Ascent assist   " + ("ON" if link.state.guided else "OFF"), FIELD, link.state.pilot == link.seat and current not in Program.SUBORBITAL+["orbit"], 15)
+	button("guidance", Rect2(1076, 621, 176, 40), "Ascent assist   " + ("ON" if link.state.guided else "OFF"), FIELD, link.state.pilot == link.seat, 15,"Pilot cuts thrust and stages by hand when off. Click to switch.")
 	var piloting: bool = link.state.pilot == link.seat
 	button("launch", Rect2(910, 673, 342, 55), "Go to launch pad" if piloting else "Waiting for pilot", GOLD, piloting and issue == "", 20)
 
 
 func stepper(y: int, title: String, field: String, low: float, high: float) -> void:
 	if current!="":
-		var limit := Program.limits(link.state.records)
-		high = limit.x if field=="length" else limit.y
+		var limit := Technology.limits(link.state.records,link.state.research)
+		high = roundf((limit.x if field=="length" else limit.y)*10.0)/10.0
 	label(930, y + 27, title, 16, MUTED)
 	button("minus:" + field, Rect2(1052, y, 40, 40), "−", FIELD, selected[field] > low, 21)
 	centered(Rect2(1092, y, 100, 40), "%.1f m" % selected[field], 16, PAPER)
@@ -492,6 +655,25 @@ func close_section() -> void:
 func press(id: String) -> void:
 	var param := id.get_slice(":", 1)
 	match id.get_slice(":", 0):
+		"bench":
+			dragging = false
+			bench.press(self,id)
+		"fit_motor":
+			var d: Dictionary = link.state.design
+			link.send({"op":"insert","slot":d.parts.size(),"kind":"engine","revision":d.revision,"motor":param})
+			choice = ""
+		"motor":
+			link.send({"op":"motor","id":selected.id,"motor":param})
+		"profile":
+			link.send({"op":"profile","id":selected.id,"profile":param})
+		"upgrade":
+			link.send({"op":"upgrade","id":selected.id,"revision":link.state.design.revision,"enabled":"option" not in selected})
+		"copy_tank":
+			link.send({"op":"copy_tank","id":selected.id,"revision":link.state.design.revision})
+		"motor_tab":
+			radial_engines = not radial_engines
+		"fuel":
+			link.send({"op":"fill","id":selected.id,"fill":int(param)})
 		"logistics":
 			dragging = false
 			panning = false
@@ -536,6 +718,9 @@ func press(id: String) -> void:
 			link.send({"op":"rover_lab"})
 		"program","missions_now":
 			logistics.close(self)
+			if id=="program" and browsing and bench.page!="":
+				bench.close(self)
+				return
 			if id.begins_with("program:"):
 				if not browsing: open_program()
 				lessons.switch_page(param,link.state.records)
@@ -543,13 +728,14 @@ func press(id: String) -> void:
 		"hangar_view","assembly_now":
 			leave_campus()
 			browsing = false
-		"prepare","free_flight":
-			var intended := lessons.selected if id=="prepare" else ""
-			link.send({"op":"assignment","id":intended})
+		"prepare","keep_rocket","free_flight":
+			var intended := lessons.selected if id!="free_flight" else ""
+			link.send({"op":"assignment","id":intended,"keep":id=="keep_rocket","revision":link.state.design.revision})
 			if link.state.assignment==intended and not 2 in link.state.locks.values():
 				prepare_hangar()
 				browsing = false
 		"brief","need":
+			bench.close(self)
 			logistics.close(self)
 			if not browsing: open_program()
 			lessons.choose(param,id.begins_with("brief:"))
@@ -593,10 +779,13 @@ func press(id: String) -> void:
 			cmd[param] = roundf(cmd[param] * 10 + (1 if id.begins_with("plus") else -1)) / 10.0
 			link.send(cmd)
 		"kit":
+			radial_engines = false
 			choice = ""
 			var item := Assembly.kit(link.state.design, param)
 			if item.is_empty():
-				link.send({"op": "attach", "kind": param, "revision": link.state.design.revision})
+				var cmd := {"op": "attach", "kind": param, "revision": link.state.design.revision}
+				if param=="radial" and current!="" and not Technology.allowed("radial",link.state.records,link.state.research): cmd.motor = "pipit"
+				link.send(cmd)
 			else:
 				link.send({"op": "reserve", "id": item.id})
 		"add":
@@ -610,6 +799,20 @@ func press(id: String) -> void:
 
 
 func key(code: Key, echo: bool) -> void:
+	if bench.page!="":
+		if bench.page=="tech" and code in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_ENTER]:
+			if not echo or code!=KEY_ENTER: bench.tree.key(self,code)
+			return
+		if echo and code not in [KEY_LEFT,KEY_RIGHT]: return
+		match code:
+			KEY_ESCAPE: press("bench:close")
+			KEY_T: press("bench:tech")
+			KEY_R: press("bench:range")
+			KEY_Y: press("bench:shelf")
+			KEY_P: press("program")
+			KEY_LEFT,KEY_RIGHT:
+				if bench.page=="range": press("bench:time:"+("-0.5" if code==KEY_LEFT else "0.5"))
+		return
 	if logistics.showing:
 		if echo: return
 		match code:
@@ -638,6 +841,7 @@ func key(code: Key, echo: bool) -> void:
 	if on_campus:
 		match code:
 			KEY_P: open_program()
+			KEY_T: press("bench:tech")
 			KEY_V: press("hangar_view")
 			KEY_C:
 				if desk.tracking: desk.scope.reset()
@@ -648,6 +852,9 @@ func key(code: Key, echo: bool) -> void:
 			KEY_ESCAPE:
 				if desk.research or desk.tracking: open_campus()
 				else: leave_campus()
+		return
+	if code==KEY_T:
+		press("bench:tech")
 		return
 	if browsing:
 		if code in [KEY_P,KEY_ESCAPE]:
@@ -660,6 +867,9 @@ func key(code: Key, echo: bool) -> void:
 		return
 	if code==KEY_U:
 		press("section:open")
+		return
+	if code==KEY_R or code==KEY_Y:
+		press("bench:range" if code==KEY_R else "bench:shelf")
 		return
 	if code == KEY_F:
 		scene.fit_bay()

@@ -65,7 +65,7 @@ func invalid_records() -> void:
 		check(not Outpost.valid(variant,awards),"Reject "+str(change))
 	var folder := OS.get_temp_dir().path_join("twinwake-outpost-%d" % OS.get_process_id())
 	var saved := Archive.new(folder)
-	var data := {"format":Session.Program.FORMAT,"records":awards,"outpost":base}
+	var data := {"format":Session.Program.FORMAT,"records":awards,"research":[],"outpost":base}
 	check(saved.write(Archive.PROGRAM,data)=="","Create isolated program")
 	var host := Session.new(folder)
 	host.join()

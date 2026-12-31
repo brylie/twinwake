@@ -46,8 +46,12 @@ func exercise() -> void:
 	await draw_frames()
 	click("prepare")
 	await capture("trainer")
+	click("fit_motor:swift")
+	await draw_frames()
 	click("kit:chute")
 	await capture("fitted")
+	click("guidance")
+	await draw_frames()
 	click("launch")
 	f = game.link.authority.flight
 	game.change_page()

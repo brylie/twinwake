@@ -1,4 +1,4 @@
-# Twinwake 0.10.0
+# Twinwake 0.11.0
 
 ## Scope and assumptions
 
@@ -8,12 +8,14 @@ LAN play. The repository includes reproducible desktop exports, a
 two-client flight test and a versioned release workflow.
 
 One host owns the campaign. One pilot flies the shared ship at a time.
-Players build together and control separate views and astronauts. The
+Players build together and control separate views and astronauts. The free-flight
 starter can reach orbit, encounter Oru, capture into lunar orbit and
 return to a safe ocean splashdown. The first stable Oru orbit remains a
 separate checkpoint. Free flight makes every component available. The
-[flight program](mission-series.md) awards capabilities for successful
-missions. After landing and returning a sample, the players choose a
+[mission map](mission-series.md#pick-a-route) shows which flights to
+complete next. A separate [technology tree](mission-series.md#research-and-equipment)
+lets players spend points from those flights on equipment they choose.
+After landing and returning a sample, the players choose a
 research site, establish a two-person outpost and plan repeat supplies.
 The flight crew operates one rocket at a time. Several projects may earn
 credit on one recovery, and a multi-part project retains work across
@@ -25,10 +27,16 @@ First tracks and Waystation core complete and no buildings on site.
 
 | Area | Playable result | Verification |
 | --- | --- | --- |
+| Flight workshop | Choose a motor, nose and fuel load on the first assignment. Test stage order and cutoff against a predicted or recorded climb. A shortfall allows an actual attempt. A stack too heavy to lift stays in the hangar. | `tests/workshop.gd`, `tests/workshop_views.gd` |
+| Experiment and refit | Choose a design from the host's three shared slots or retry the last attempt. Refit keeps the assignment and restores the design with new part IDs. Change the engine after a failed launch and use the rocket on the next flight. | `tests/workshop.gd`, `tests/workshop_views.gd` |
+| Hand flight | First splash, Edge of space and Across the bay default to manual control. Either player can set a timing cue, the engineer calls cutoff and the pilot decides when to cut. Stage solids after burnout and start the core by hand. Keep optional ascent assist. | `tests/workshop.gd`, `tests/partners.gd`, `tests/school.gd` |
+| Mission map | Browse destinations, prerequisites, equipment grants and bonuses. Every mandatory vehicle remains available without research spending. | `tests/technology.gd`, `tests/program.gd`, `tests/school.gd` |
+| Technology tree | Browse four hardware branches independently of the mission map. Earn points from unique milestones and challenges. Suggest as guest and confirm as host. Persist purchases and refund standard equipment. | `tests/technology.gd`, `tests/workshop.gd`, `tests/partners.gd` |
+| Specialist parts | Compare composite capacity, Petrel mass, crossfeed burnout and wide radar coverage. Record a coasting gravity sample with the second seat. | `tests/technology.gd`, `tests/workshop_views.gd`, `tests/partners.gd` |
 | Local materials | After delivery, drive the bucket drums across loose terrain. Carry up to 180 kg, tip at the site, heat two 60 kg charges in the solar press, carry and lay twelve blocks. Reserve charges separately, retain incomplete rows and credit any surplus on recovery. Keep the imported frame, electronics and fittings necessary. | `tests/regolith.gd`, `tests/boots.gd`, `tests/expeditions.gd`, `tests/freight_pilot.gd`, `tests/surface_link.gd` |
 | Construction | Two players reserve different parts, snap or remove equipment, and resize tanks or a matched side pair. Mass and Δv change. A tank length edit leaves apparent width unchanged. | `tests/checks.gd`, `tests/hangar.gd`, `tests/views.gd` |
 | Scale | At one metre per local unit, two 1.94 m suited crew fit the pod, Lark and Trail. Four fit the rescue cabin. The helmet clears the habitat hatch, and packs clear the rover pallet through steering. | `tests/fit.gd`, `tests/rover.gd` |
-| Space centre | Enter Mission Control, Vehicle Assembly, Rover Lab, Research or Tracking. Practice preserves the current build and progress. | `tests/campus_views.gd`, `tests/lab.gd` |
+| Space centre | Enter Mission Control, Technology, Vehicle Assembly, Rover Lab, Life support or Tracking. Practice preserves the current build and progress. | `tests/campus_views.gd`, `tests/lab.gd` |
 | Lunar start | Take over at Copper Ridge, plan a delivery and reload after recovery. Keep all original program slots separate. | `tests/logistics.gd`, `tests/freight_views.gd`, `scripts/test-macos` |
 | Launch | The vehicle waits for ignition. Assisted ascent explains the turn, booster release, coast and insertion. Manual controls take over. Lateral and inline separations drop hardware. | `tests/ascent.gd`, `tests/views.gd` |
 | Flight | Engines consume fuel, steering has acceleration and braking, both seats see the same orbit and the pilot can hand over. The map previews actual conics. | `tests/orbit.gd`, `tests/mission.gd`, `scripts/smoke` |
@@ -57,11 +65,11 @@ First tracks and Waystation core complete and no buildings on site.
 | Orbital construction | Start docked in the EVA lab or visit the core. Carry a unit with RCS, recover, align, seat, torque two bolts and test. Feed three pairs of pressure panels or fit two berths and radiators. Switch jobs or finish alone after a disconnect. Check contact between hands, handles, probe and driver. | `tests/yard.gd`, `tests/yard_views.gd` |
 | Team lift | Each player grips a different end of one rigid beam. Test matched and opposing thrust, release, recapture, one-pin pivot, clamp and two separately torqued bolts. Complete with two connected clients, after losing a seat and solo. | `tests/beam.gd`, `tests/beam_views.gd`, `tests/yard.gd` |
 | Ferry and courier | Commission the habitat, truss and pier across flights. Ferry stored supplies down, return with a case, rendezvous again, refrigerate samples and recover them later without a lander. Validate capacity and prevent double credit. | `tests/terminal.gd`, `tests/freight_pilot.gd` |
-| Research | Forecast oxygen, water, food and energy by site, cargo and crop. Four-day shifts pause on shortage. Recovery commits a delivery once. The host can reopen the site between launches. | `tests/outpost.gd`, `tests/expeditions.gd`, `tests/campus_views.gd` |
+| Life support | Forecast oxygen, water, food and energy by site, cargo and crop. Four-day shifts pause on shortage. Recovery commits a delivery once. The host can reopen the site between launches. | `tests/outpost.gd`, `tests/expeditions.gd`, `tests/campus_views.gd` |
 | Exploration | Flight fills the window. Orbit and roll pass through the poles. Five shared stops reveal sunrise, reefs, aurora, daytime storms and local night flashes. Flash settings are local and acceleration suppresses lightning. | `tests/views.gd`, `tests/weather.gd`, `tests/observations.gd`, `tests/checks.gd` |
 | Outbound | Finite departure and capture burns yield bounded, engines-off orbits. Ardin requires periapsis altitude ≥ 8 km and apoapsis radius < 395 km. Oru requires ≥ 2 km and < 85 km respectively. | `tests/transfer_windows.gd`, `tests/design_flights.gd`, `tests/mission.gd` |
 | Return | Preview, arm and fly a finite escape burn. Release the pod, consume ablator and deploy the drogue and mains. Recovery requires mains and speed ≤ 12 m/s. | `tests/recovery.gd`, `tests/mission.gd`, `tests/design_flights.gd` |
-| Continuity | Host saves retain design revision, flight, readings, work and log. Design formats 1–5, flight formats 1–8, program formats 1–5 and building format 1 upgrade. Survey and program survive rewinds. A returning guest gets a complete 1× refresh. Incompatible peers get an explanation. | `tests/archive.gd`, `tests/lark.gd`, `tests/hangar.gd`, `tests/teamwork.gd`, `tests/rover_link.gd`, `scripts/smoke` |
+| Continuity | Host saves retain design revision, flight, readings, work and log. Design formats 1–6, flight formats 1–8, program formats 1–6 and building format 1 upgrade. Survey and program survive rewinds. A returning guest gets a complete 1× refresh. Incompatible peers get an explanation. | `tests/archive.gd`, `tests/lark.gd`, `tests/hangar.gd`, `tests/teamwork.gd`, `tests/rover_link.gd`, `scripts/smoke` |
 | Distribution | Versioned desktop and source ZIPs can be built locally or via the Desktop builds workflow. The extracted Mac game can host a guest editing Lark XL and can join a shared construction exercise. | `scripts/export all`, `scripts/test-macos` |
 
 The end-to-end pass requires both processes to agree on the design, lunar

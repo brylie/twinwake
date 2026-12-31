@@ -1,4 +1,4 @@
-# Twinwake 0.10.0
+# Twinwake 0.11.0
 
 A 3D space program for one or two people. Design a rocket, map Ardin,
 service a satellite, dock at Harbor and fly to Oru. Choose a research
@@ -6,11 +6,13 @@ site together, build a lunar outpost and plan the next supply flight.
 Start with a short hop, open the hangar with every part available or
 step straight onto Oru to practise driving, sampling and building.
 
-**New in 0.10.0** · Choose **Build on Oru** to [make a foundation](#build-a-base-together)
-from lunar regolith. Drive Trail, run the solar press and lay twelve
-blocks together. The same equipment travels on campaign construction
-flights. For an orbital challenge, try [Beam lift](#lift-a-crossbeam).
-Both exercises support one or two players.
+**New in 0.11.0** · [Build your first rocket](#first-splash), test two
+versions side by side and fly the one you like. A failed launch leaves
+a climb trace you can use on the next attempt. Pick a flight on the
+**mission map** and spend its rewards in a separate
+[technology tree](#choose-your-technology). You can also [build on Oru](#build-a-base-together)
+with locally fired blocks or [lift a crossbeam](#lift-a-crossbeam)
+in lunar orbit.
 
 ## Connect
 
@@ -26,7 +28,7 @@ From a terminal, `./scripts/godot` finds `godot4`,
    You can fly alone.
 2. On the second computer choose **Join** with the host's LAN address.
    Use the Wi-Fi or Ethernet IPv4 address if the hangar suggests a VPN.
-   Both computers need the same build. This version uses protocol 10.
+   Both computers need the same build. This version uses protocol 11.
 3. Keep the host running. Rejoin it after a disconnect for a fresh
    snapshot at 1×. The host keeps the design, program, chart and saves.
 
@@ -49,16 +51,17 @@ Each player can look around independently. The host chooses the flight.
 
 | Destination | What to try |
 | --- | --- |
-| Mission Control · P | Select a mission, check prerequisites and prepare the rocket. |
-| Vehicle assembly · V | Edit the shared rocket. Press **U** for Crew Fit and **T** for the overhead view. |
+| Mission Control · P | Follow the mission map, check prerequisites and prepare the rocket. |
+| Technology · T | Choose hardware to research with the crew’s shared points. |
+| Vehicle assembly · V | Edit the rocket. Press **R** to test, **T** for technology or **Y** for saved designs. |
 | Rover Lab · R | Practise surveying and hauling with either one or two players. |
 | EVA lab · E | Practise orbital construction from either seat, already docked at Oru. |
 | Build on Oru · B | Plan and build a working base in a separate lab save. |
 | Tracking | Follow Waystation's saved orbit or inspect the surface site. Drag and scroll to look around. |
-| Research | Compare crops, check days of supplies left and prepare a delivery. |
+| Life support | Compare crops, check days of supplies left and prepare a delivery. |
 | Lunar freight · J | Plan one or two loads, choose the rocket, check the orbital rack and review the return. |
 
-In **Crew Fit**, compare the two-seat capsule, the four-seat rescue cabin,
+In the hangar press **U** for **Crew Fit**, then **T** to look down. Compare the two-seat capsule, the four-seat rescue cabin,
 Lark, Trail and the expanded habitat. Each uses the same metre and the
 same 1.94 m suited astronaut. Try adding the habitat to the rover.
 Watch the deck drop as the load compresses the suspension.
@@ -188,7 +191,7 @@ reflectors, so the first power plant can be built from a cold start.
 | Field laboratory · campaign | Fit the oven and detector kits, then align the optics. | Set oven temperature and the reference wavelength. |
 
 The lab is separate from the flight program. In the program, choose
-your site in **First tracks** and deploy **Waystation core**. Plan from Research
+your site in **First tracks** and deploy **Waystation core**. Plan from Life support
 or Tracking, then take one or two kits per flight. Bring the crew home
 safely to keep the new work and spare soil. The pallet supplies the
 press, frame, electronics and fittings. The field laboratory mounts
@@ -299,23 +302,75 @@ for orbital transfers, fuel, sample returns and example routes.
 
 ## First splash
 
-1. Select **Mission Control → First splash → Prepare flight**. Either builder can fit
-   **Parachutes** under **Equipment**. The pilot chooses **Go to launch pad**.
-2. Open **P** for the checklist. Pick a step for the reason behind it.
-   Try the prediction question before flying. The mission clock waits
-   for the pilot to ignite the engine. Let the clamps release and the
-   engine cut off. The pod keeps rising until vertical speed crosses zero.
-3. On descent the pilot separates the capsule. The engineer opens the
-   drogue first and the main chutes once the airspeed and height allow.
-   Follow the prompts at the lower left. Solo, perform both jobs.
-4. Splash down at 12 m/s or less and open **Debrief → Missions**.
-   A safe return with all steps complete opens the next branches.
-   Pick any available flight. The map highlights a suggestion.
+1. Choose **Host a program → Mission Control → First splash → Prepare
+   flight**. Fit a **Swift** for a gentler climb or a **Kestrel** for
+   more lift and faster fuel use. Add **Parachutes** under **Equipment**.
+2. Select the tank to change its size and fuel load. Select the nose to
+   try a lighter dome or a lower-drag point. Press **R** and click the
+   graph to choose when to cut thrust. The gold path is powered flight.
+   The green path shows how much higher momentum will carry you.
+3. Aim above **1.5 km**. Pick **Set cutoff cue for both seats** if you
+   want a reminder. Press **Esc**, then **Go to launch pad**. Open **P**
+   for the checklist. The pilot ignites the engine. Timing starts when
+   the clamps release, 2.8 seconds later.
+4. Watch **Peak if cut now**. The engineer can call cutoff. The pilot
+   presses **X** to stop thrust. Try to peak near **2 km**. If the
+   prediction is low and there's fuel left, press **Z** for another burst.
+5. On descent, release the pod while still above **1,200 m**. The
+   engineer opens the drogue, waits for inflation and opens the mains
+   below **1,300 m** and **155 m/s**. Fly both jobs solo. Splash down at
+   **12 m/s or less** and check the debrief.
+6. Choose **Refit & retry** to keep the design. Compare your recorded
+   climb with the new prediction in **R**. Choose **Missions** to move on.
+   Select **Use rocket** to adapt an eligible design to the next lesson.
 
-The [flight guide](mission-series.md) covers the milestones, their
-prerequisites, the crew jobs and the physics to try along the way.
-**Esc → Pass the pilot seat** exchanges flight jobs. During a repair the
-two workstations stay assigned to the astronauts who started it.
+The first three missions start in hand flight. Switch **Ascent assist**
+on in the hangar for help climbing and staging. **Esc → Pass the pilot
+seat** swaps flight jobs. During a repair the astronauts keep their
+workstations.
+
+### Try a different design
+
+| In the hangar | What to try |
+| --- | --- |
+| **Y · My designs** | Save three shared variations. **Compare** tests a saved stack under your current settings. **Trace** overlays the last actual climb. The host can **Refit** from any of the four cards. |
+| **R · Test range** | Use ← / → to change cutoff in half-second steps. Check fuel, full-power burn time and thrust divided by weight for each stage. The first stage needs more thrust than the rocket weighs. |
+| **T · Technology** | Select a part to inspect its mass, performance or prerequisites. Spend a point on a stage ring to add a stage before the first launch. |
+| **Equipment → Pipit solids** | Research the stage ring and Pipit. Set burn time by changing the length. In hand flight let the pair burn out, drop it with **Space** and start the core with **Z**. |
+| **Tank → Copy tank** | Fly Edge of space with two inline tanks and return safely for a research bonus. Compare that design with one longer tank. |
+| **R → Lower stage** | Add a decoupler, tank and engine. Swap the two inline stages and compare the lift and ideal Δv. |
+
+The [flight guide](mission-series.md#learn-to-leave-and-return) includes
+example flights and explains the physics. A prediction can be wrong if
+you turn, throttle or stage differently. The range uses no program fuel
+and awards no mission credit.
+
+## Choose your technology
+
+Press **P** to choose a mission or **T** to research equipment from
+campus or the hangar. Browsing either screen keeps the current rocket
+and assignment. The mission map shows the flights needed to reach a
+destination. The technology tree shows which parts lead to other parts.
+
+Each program starts with **1 research point (RP)**. Try Ibis for an
+efficient engine, a stage ring for a second stage, long tanks for extra
+fuel, or a science kit to measure gravity and sunlight. Save the point if
+you want to try the basic kit first. Both players can inspect parts.
+The guest can **Suggest** one, and the host confirms each purchase.
+
+- Earn **2 RP** the first time you complete each milestone. Optional
+  challenges pay **1 RP** apiece, once each, after a safe return.
+  Replaying a mission can still earn a missed challenge.
+- For example, a Swift carrying 25% of the starter tank's fuel can earn
+  both **First splash** bonuses. That leaves **5 RP** if you saved the
+  starting point. You could buy the stage ring and Pipit for 2 RP or
+  Ibis and Osprey for 3 RP.
+- Every mission provides access to its essential equipment by the time
+  you need it. Points spent on an early unlock return automatically
+  when it becomes standard. Try any part in **Free flight** before buying.
+
+See the [technology guide](mission-series.md#research-and-equipment)
+for the four branches, bonus flights and advanced equipment.
 
 ## Work together outside
 
@@ -438,8 +493,15 @@ persist separately across flights. Each new save replaces its own slot.
 
 Godot stores these under `user://`. On macOS look in
 `~/Library/Application Support/Godot/app_userdata/Twinwake/`.
-Designs use format 6, flights use format 9 and the program uses format 6.
-Earlier programs keep their foundations and start with no loose material.
+Designs and programs use format 7. Flights use format 9. Earlier rockets
+retain full tanks, Heron engines and the standard ogive. Program versions
+1–5 keep their foundations and start with no loose material. Version 6
+keeps the existing regolith stock. Older programs get credit for all
+recorded milestones and start with no purchases or challenge scores.
+The separate `workshop.json` (format 1)
+stores the three shared variants and the latest attempt from the first
+four missions. Returning to the hangar after a short flight records
+its climb even if you stopped it early.
 A previous orbital habitat keeps its stored cargo. The truss, pier and
 courier open through play.
 Opening an older lander design moves Lark to the nose and preserves
@@ -470,6 +532,11 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   `./scripts/test-visuals --minimize fit campus_views field_views boots outpost_views`.
   Use `./scripts/test-visuals --minimize freight_views waystation_views terminal_views`
   for planning, docking, shipment, orbital storage and return checks.
+- `./scripts/test-visuals --minimize workshop_views` follows a failed
+  flight, refit, recovery, research purchases and staging tests. The
+  `partners` suite adds a two-seat research suggestion and science
+  experiment. `./scripts/film workshop` records the design comparison,
+  flights and technology choices in portrait format.
 - `./scripts/test-visuals --minimize yard_views beam_views` plays the EVA
   builds and the two-ended lift with two connected seats. `./scripts/film yard`
   records a portrait video of orbital construction, cargo storage and
@@ -505,7 +572,7 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   on Linux for pull requests. To share a build with your crew, use
   **Actions → Desktop builds → Run workflow**, choose the branch and
   download its desktop artifact when the build finishes. A matching
-  version tag such as `v0.10.0` publishes the ZIPs on GitHub Releases in
+  version tag such as `v0.11.0` publishes the ZIPs on GitHub Releases in
   a repository with release permissions. There is no in-game updater.
 
 The Mac build is signed ad hoc and lacks notarization. On the Apple

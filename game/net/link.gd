@@ -6,7 +6,7 @@ const Skywatch := preload("res://game/model/skywatch.gd")
 const Session := preload("res://game/model/session.gd")
 const Survey := preload("res://game/model/survey.gd")
 const Channel := preload("res://game/net/channel.gd")
-const PROTOCOL := 10
+const PROTOCOL := 11
 const PORT := 42821
 
 var server: TCPServer
@@ -21,6 +21,7 @@ var agreed := false
 var dirty := false
 var snapshot_age := 0.0
 var show_program := false
+var show_technology := false
 var show_campus := false
 
 
@@ -71,6 +72,7 @@ func join(ip: String, port: int = PORT, protocol: int = PROTOCOL) -> void:
 
 func stop(message: String = "") -> void:
 	show_program = false
+	show_technology = false
 	show_campus = false
 	if authority:
 		authority.flush_survey()
@@ -205,16 +207,20 @@ func receive(message: Dictionary) -> void:
 	elif agreed and kind == "state" and message.get("body") is Dictionary:
 		var decoded := Assembly.decode(message.body.get("design"))
 		var body: Dictionary = message.body
+		body.design = decoded
 		if decoded.is_empty() or not valid_snapshot(body):
 			stop("Incompatible snapshot. Install the same build.")
 			return
 		if state.is_empty() and body.phase=="hangar" and body.assignment=="" and body.get("lunar_start",false):
 			show_program = true
-		if state.get("phase")=="flight" and body.phase=="hangar" and body.assignment!="" and Session.Program.passed(state.vessel,state.events):
+		if state.get("phase")=="flight" and body.phase=="hangar" and body.assignment!="" and not body.get("refitting",false) and Session.Program.passed(state.vessel,state.events):
 			show_program = true
 		# Godot decodes JSON numbers as float. Array membership tests, hashes
 		# and part lookups require integer identifiers on both sides.
-		body.design = decoded
+		if body.phase=="hangar":
+			body.shelf = Session.Workshop.decode(body.shelf)
+		else:
+			body.stages = Assembly.stages(decoded)
 		Session.Outpost.normalize(body.outpost)
 		body.crew = [int(body.crew[0]), int(body.crew[1])]
 		body.pilot = int(body.pilot)
@@ -244,16 +250,22 @@ static func valid_snapshot(body: Dictionary) -> bool:
 	if not body.get("assignment") is String or not Session.Program.valid_records(body.get("records")) or not body.get("program_error") is String:
 		return false
 	if not Session.Outpost.valid(body.get("outpost"),body.records): return false
+	if not Session.Technology.valid(body.get("research"),body.records) or not body.get("proposal") is String: return false
+	if body.proposal!="" and Session.Technology.issue(body.proposal,body.records,body.research)!="": return false
 	if body.assignment != "" and not Session.Program.available(body.assignment,body.records):
 		return false
 	if not body.get("crew") is Array or body.crew.size() != 2 or body.crew[0] != 1 or body.crew[1] != 2:
 		return false
 	if not Assembly.whole(body.get("pilot"), 1, 2) or not body.get("locks") is Dictionary:
 		return false
+	if not body.get("timing") is Dictionary: return false
+	if not body.timing.is_empty() and (body.timing.get("revision")!=body.design.get("revision") or not Session.TestRange.valid_mark(body.timing.get("seconds"),body.timing.get("turn"))):
+		return false
 	if body.get("phase") == "hangar":
-		return body.get("guided") is bool
+		return body.get("guided") is bool and body.get("shelf_error") is String and not Session.Workshop.decode(body.get("shelf")).is_empty()
 	if body.get("phase") != "flight" or not body.get("vessel") is Dictionary:
 		return false
+	if not Assembly.number(body.get("coast_peak"),0,1e9): return false
 	if not Session.Program.valid_training(body.vessel.get("training")) or body.vessel.training.id != body.assignment:
 		return false
 	if not Assembly.number(body.vessel.get("time"),0,1e12) or not Session.Flight.Payload.valid(body.vessel.get("ops"),body.vessel.time,body.design):
@@ -273,6 +285,13 @@ static func valid_snapshot(body: Dictionary) -> bool:
 		return false
 	if not body.get("stages") is Array or not body.get("events") is Array or not body.vessel.get("plan") is Dictionary:
 		return false
+	var design := Assembly.decode(body.design)
+	if design.is_empty() or not body.vessel.get("fuel") is Array: return false
+	var order := Assembly.stages(design)
+	if body.stages.size()!=order.size() or body.vessel.fuel.size()!=order.size(): return false
+	for i in range(order.size()):
+		if not body.stages[i] is Dictionary or body.stages[i].get("motor")!=order[i].get("motor"): return false
+		if not Assembly.number(body.vessel.fuel[i],0.0,order[i].fuel+0.001): return false
 	if body.vessel.plan.get("kind") in ["rendezvous","match"] and (body.vessel.ops.target=="" or body.vessel.plan.get("target")!=body.vessel.ops.target):
 		return false
 	if body.events.is_empty() and body.vessel.get("mode") != "pad":

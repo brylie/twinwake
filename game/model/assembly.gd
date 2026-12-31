@@ -6,7 +6,7 @@ extends RefCounted
 
 const Size := preload("res://game/model/dimensions.gd")
 const Cargo := preload("res://game/model/cargo.gd")
-const FORMAT := 6
+const FORMAT := 7
 const KINDS := ["nose", "command", "tank", "engine", "decoupler"]
 const STANDARD := ["radial", "chute", "shield", "gravity", "light", "mapper"]
 const MODULES := ["radio", "solar", "bay", "arm", "port", "cabin", "lander"]
@@ -53,8 +53,28 @@ const MIN_DIAMETER := 1.2
 const MAX_DIAMETER := 3.0
 const MAX_PARTS := 12
 const DENSITY := 500.0
+# Version 1–6 engines and the heavy carrier use the original Heron.
 const THRUST := 220000.0
 const EXHAUST := 1650.0
+const MOTORS := {
+	"swift":{"name":"Swift", "thrust":12000.0, "exhaust":1350.0, "mass":86.0, "bells":1},
+	"kestrel":{"name":"Kestrel", "thrust":28000.0, "exhaust":1000.0, "mass":146.0, "bells":2},
+	"ibis":{"name":"Ibis", "thrust":8000.0, "exhaust":2090.0, "mass":75.0, "bells":1},
+	"osprey":{"name":"Osprey", "thrust":73000.0, "exhaust":1480.0, "mass":185.0, "bells":4},
+	"heron":{"name":"Heron", "thrust":THRUST, "exhaust":EXHAUST, "mass":200.0, "bells":1},
+	"petrel":{"name":"Petrel", "thrust":52000.0, "exhaust":2550.0, "mass":245.0, "bells":1},
+	"pipit":{"name":"Pipit", "thrust":14500.0, "exhaust":870.0, "mass":53.0, "bells":1},
+}
+const SOLID_KG_PER_M := 120.0
+const OPTIONS := {"radial":"crossfeed","tank":"composite","mapper":"swath"}
+const MANIFOLD_KG := 60.0
+const ARRAY_KG := 24.0
+# Same sockets and envelope. Lighter shells give up some streamlining.
+const NOSES := {
+	"dome":{"name":"Dome","mass":26.0,"cd":0.49},
+	"ogive":{"name":"Ogive","mass":FIXED.nose[2],"cd":0.32},
+	"point":{"name":"Point","mass":86.0,"cd":0.19}
+}
 
 
 static func empty(first_id: int = 1) -> Dictionary:
@@ -178,21 +198,68 @@ static func width_m(part: Dictionary) -> float:
 	return part.diameter if part.kind in ["tank", "radial"] else FIXED[part.kind][1]
 
 
-static func fuel_kg(part: Dictionary) -> float:
+static func capacity_kg(part: Dictionary) -> float:
+	if solid(part):
+		return 2.0 * SOLID_KG_PER_M * part.length
 	if part.kind == "lander":
 		return LARK_FUEL + (Cargo.XL_FUEL if Cargo.wide(part.get("manifest",{})) else 0.0)
 	if part.kind not in ["tank", "radial"]:
 		return 0.0
 	var count := 2 if part.kind == "radial" else 1
-	return count * DENSITY * PI * float(part.diameter) ** 2 * part.length / 4.0
+	var usable := 0.9 if part.get("option")=="composite" else 1.0
+	return count * usable * DENSITY * PI * float(part.diameter) ** 2 * part.length / 4.0
+
+
+static func fuel_kg(part: Dictionary) -> float:
+	return capacity_kg(part) * (part.get("fill",100) / 100.0)
+
+
+static func motor(part: Dictionary) -> Dictionary:
+	return MOTORS[part.get("motor","heron")]
+
+
+static func nose_shape(part: Dictionary) -> Dictionary:
+	return NOSES[part.get("profile","ogive")]
+
+
+static func nose_radius(profile: String, t: float) -> float:
+	# Normalized radius from tip to shoulder, also used by the shelf drawing.
+	match profile:
+		"dome": return sqrt(1.0-pow(1.0-t,2.4))
+		"point": return t*(1.16-0.16*t)
+	return sqrt(1.0-pow(1.0-t,1.52))*(0.66+0.34*smoothstep(0.0,1.0,t))
+
+
+static func solid(part: Dictionary) -> bool:
+	return part.get("motor","")=="pipit"
+
+
+static func fits_motor(kind: String, model: Variant) -> bool:
+	if not model is String or model not in MOTORS: return false
+	return (kind=="radial" and model!="petrel") or (kind=="engine" and model!="pipit")
+
+
+static func fit_motor(p: Dictionary, model: String) -> void:
+	p.motor = model
+	if solid(p):
+		p.diameter = MIN_DIAMETER
+		p.erase("fill")
+		p.erase("option")
 
 
 static func dry_kg(part: Dictionary) -> float:
+	if part.kind=="nose":
+		return nose_shape(part).mass
+	if part.kind == "engine":
+		return motor(part).mass
 	if part.kind == "radial":
 		# Two tanks, nose cones, engines and radial separators.
-		return 2.0 * (40.0 + 60.0 + 200.0 + 65.0) + 0.1 * fuel_kg(part)
+		var pump := MANIFOLD_KG if part.get("option")=="crossfeed" else 0.0
+		return pump + 2.0 * (40.0 + 60.0 + motor(part).mass + 65.0) + 0.1 * capacity_kg(part)
 	if part.kind == "tank":
-		return 40.0 + 0.1 * fuel_kg(part)
+		if part.get("option")=="composite": return 40.0+0.055*capacity_kg(part)
+		return 40.0 + 0.1 * capacity_kg(part)
+	if part.kind=="mapper" and part.get("option")=="swath": return KIT_MASS.mapper+ARRAY_KG
 	if part.kind == "bay":
 		return KIT_MASS.bay + LOAD_MASS[part.payload]
 	if part.kind == "lander":
@@ -248,6 +315,8 @@ static func stages(design: Dictionary) -> Array:
 		if part.kind == "decoupler":
 			result.push_front(stage)
 			stage = {"kind": "core", "dry": 0.0, "fuel": 0.0, "diameter": stage.diameter, "part_count": 0, "engines": 1}
+		if part.kind == "engine":
+			stage.motor = part.get("motor","heron")
 		stage.dry += dry_kg(part)
 		stage.fuel += fuel_kg(part)
 		stage.diameter = maxf(stage.diameter, width_m(part))
@@ -256,26 +325,50 @@ static func stages(design: Dictionary) -> Array:
 	var pair := kit(design, "radial")
 	if not pair.is_empty():
 		var d := sqrt(stage.diameter ** 2 + 2.0 * pair.diameter ** 2)
-		result.push_front({"kind": "radial", "dry": dry_kg(pair), "fuel": fuel_kg(pair),
+		result.push_front({"kind": "radial", "dry": dry_kg(pair), "fuel": fuel_kg(pair), "motor":pair.get("motor","heron"),
 			"diameter": d, "part_count": design.parts.size(), "engines": 2})
 	if "lander" in design:
 		for unit: Dictionary in result:
 			var extra: float = 2.0*pair.diameter**2 if unit.kind=="radial" else 0.0
 			unit.shrouded = sqrt(width_m(design.lander)**2+extra)
+	# Work from the nose down. A live upper stage is payload for every
+	# stage underneath it. Incomplete workshop stacks have no thrust.
+	var payload := 0.0
+	var drag: float = NOSES.ogive.cd
+	if not design.parts.is_empty() and design.parts[0].kind=="nose":
+		drag = nose_shape(design.parts[0]).cd
+	for i in range(result.size()-1,-1,-1):
+		var unit: Dictionary = result[i]
+		# Side boosters keep their own standard noses. The variable
+		# profile affects only the carrier's share of frontal area.
+		var fraction := 1.0
+		if unit.kind=="radial":
+			fraction = 1.0-2.0*(pair.diameter/unit.diameter)**2
+		unit.cd = lerpf(NOSES.ogive.cd,drag,fraction)
+		var burnout: float = payload + unit.dry
+		payload = burnout + unit.fuel
+		unit.wet = payload
+		unit.thrust = motor(unit).thrust * unit.engines if "motor" in unit else 0.0
+		unit.exhaust = motor(unit).exhaust
+		unit.flow = unit.thrust / unit.exhaust
+		if unit.kind=="radial" and pair.get("option")=="crossfeed" and "motor" in result[i+1]:
+			# Both side tanks feed all three motors. The core stays full
+			# until separation, so only this stage has a mixed exhaust speed.
+			var core: Dictionary = result[i+1]
+			unit.crossfeed = true
+			unit.engines += 1
+			unit.thrust += core.thrust
+			unit.flow += core.flow
+			unit.exhaust = unit.thrust/unit.flow
+		unit.twr = unit.thrust / (4.0 * payload) if payload > 0 else 0.0
+		unit.dv = unit.exhaust * log(payload / burnout) if burnout > 0 and unit.thrust > 0 else 0.0
 	return result
 
 
 static func ideal_delta_v(design: Dictionary) -> float:
 	var budget := 0.0
-	var payload := 0.0
-	var order := stages(design)
-	order.reverse()
-	for stage: Dictionary in order:
-		var burnout: float = payload + stage.dry
-		var loaded: float = burnout + stage.fuel
-		if burnout > 0.0:
-			budget += EXHAUST * log(loaded / burnout)
-		payload = loaded
+	for stage: Dictionary in stages(design):
+		budget += stage.dv
 	return budget
 
 
@@ -318,6 +411,20 @@ static func decode(raw: Variant) -> Dictionary:
 			if not lookup(design, entry.id).is_empty() or not entry.get("kind") in kinds:
 				return {}
 			var part := {"id": int(entry.id), "kind": str(entry.kind)}
+			if "profile" in entry:
+				if raw.version<7 or part.kind!="nose" or not entry.profile is String or entry.profile not in NOSES: return {}
+				part.profile = entry.profile
+			if "motor" in entry:
+				if raw.version<7 or not fits_motor(part.kind,entry.motor):
+					return {}
+				part.motor = entry.motor
+			if "option" in entry:
+				if raw.version<7 or part.kind not in OPTIONS or solid(part) or entry.option!=OPTIONS[part.kind]: return {}
+				part.option = entry.option
+			if "fill" in entry:
+				if raw.version<7 or part.kind not in ["tank","radial"] or not valid_fill(entry.fill):
+					return {}
+				part.fill = int(entry.fill)
 			if raw.version>=5 and (group=="lander")!=(part.kind=="lander"):
 				return {}
 			if part.kind == "bay":
@@ -342,6 +449,7 @@ static func decode(raw: Variant) -> Dictionary:
 				if not dimensions_ok(entry.get("length"), entry.get("diameter")):
 					return {}
 				part.merge({"length": float(entry.length), "diameter": float(entry.diameter)})
+				if solid(part) and ("fill" in part or part.diameter!=MIN_DIAMETER): return {}
 			if group=="kits": original_kits.append(part)
 			if part.kind=="lander":
 				design.lander = part
@@ -374,6 +482,10 @@ static func decode(raw: Variant) -> Dictionary:
 	return design
 
 
+static func valid_fill(fill: Variant) -> bool:
+	return whole(fill,5,100) and int(fill)%5==0
+
+
 static func check(design: Dictionary, for_launch: bool=true) -> String:
 	var lark := kit(design,"lander")
 	if "manifest" in lark:
@@ -397,10 +509,8 @@ static func check(design: Dictionary, for_launch: bool=true) -> String:
 		if kinds.is_empty() or kinds.pop_front() != "engine":
 			return "Fit an engine below the tanks."
 		if kinds.is_empty():
-			var totals := geometry(design)
-			var engines: int = stages(design)[0].engines
-			if for_launch and (totals.dry + totals.fuel) * 4.0 >= THRUST * engines:
-				return "Too heavy for liftoff."
+			if for_launch and stages(design)[0].twr <= 1.0:
+				return "Thrust must exceed weight. Unload fuel or fit a stronger first engine."
 			return ""
 		if i == 1 or kinds.pop_front() != "decoupler":
 			return "Separate stages with one ring."

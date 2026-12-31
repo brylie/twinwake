@@ -44,13 +44,17 @@ func prepare(id: String) -> void:
 	check(host.assignment == id,"assignment "+id)
 	var d := host.design
 	check(Link.valid_snapshot(host.snapshot()),"two-seat hangar")
+	if id=="hop":
+		check(Assembly.check(d)!="","choose the first motor")
+		act("insert",{"revision":d.revision,"kind":"engine","slot":d.parts.size(),"motor":"swift"})
+		act("release")
 	for kit: String in Program.FLIGHTS[id].parts:
 		if Assembly.kit(d,kit).is_empty():
 			act("attach",{"kind":kit,"revision":d.revision},2)
 			act("release",{},2)
 	if id == "edge":
 		var tank: Dictionary = d.parts[2]
-		check(Program.preflight(id,d,host.records)!="","short tank")
+		check(Program.preflight(id,d,host.records)=="" and Flight.TestRange.rehearse(d,id).peak<Orbit.AIR,"short tank can fly and miss")
 		act("reserve",{"id":tank.id},2)
 		act("resize",{"id":tank.id,"length":1.6,"diameter":1.2},2)
 		act("release",{},2)

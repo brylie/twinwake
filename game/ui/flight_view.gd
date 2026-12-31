@@ -432,7 +432,7 @@ func status() -> void:
 			thrust = "RCS  %.0f°" % rad_to_deg(Flight.Attitude.error(s))
 		if s.throttle > 0.0 or Flight.Attitude.turning(s):
 			plate(Rect2(16, 89, 217, 30))
-			label(29,109,current.kind.capitalize() if s.lander.is_empty() else "Lander",13,MUTED,true)
+			label(29,109,Assembly.motor(current).name if s.lander.is_empty() else "Lander",13,MUTED,true)
 			label(109, 109, thrust, 13, GOLD, true, 111, HORIZONTAL_ALIGNMENT_RIGHT)
 	if "assembly_lab" in s.expedition:
 		button("yard_help",Rect2(350,16,146,34),"EVA guide    P",SEA if drawer=="yard_help" else TILE,true,14,"How to build together. L opens the event log.")
@@ -518,6 +518,8 @@ func guidance() -> void:
 	var choice := 151.0 if op=="rejoin" and pilot else 0.0
 	width = minf(width, size.x - 562.0 - choice)
 	var y := size.y - 88
+	if s.training.id in Program.SUBORBITAL+["orbit"] and s.mode=="manual" and s.throttle>0 and not s.impacted and not s.training.insert and not Assembly.solid(link.state.stages[s.stage]):
+		cutoff_gauge(y-48)
 	plate(Rect2(16, y, width + choice + (156.0 if has_action else 0.0), 72))
 	label(32, y + 29, guide.title, 17, RED if s.impacted else GOLD, true, width - 27)
 	label(32, y + 53, detail, 14, PAPER, false, width - 27)
@@ -534,6 +536,22 @@ func guidance() -> void:
 			label(width+18,y+50,guide.caption,14,PAPER,true,136,HORIZONTAL_ALIGNMENT_CENTER)
 	if not s.plan.is_empty() and not s.plan.armed and op != "cancel":
 		button("guide:cancel", Rect2(16, y - 41, 126, 34), "Cancel plan", TILE, pilot, 14)
+
+
+func cutoff_gauge(y: float) -> void:
+	var peak: float = link.state.coast_peak
+	var target: float = Flight.TestRange.TARGETS[s.training.id]
+	var low := Program.BULLSEYE-Program.TOLERANCE if s.training.id=="hop" else target*0.88
+	var high := Program.BULLSEYE+Program.TOLERANCE if s.training.id=="hop" else target*1.12
+	var scale := 245.0/(target*1.55)
+	plate(Rect2(16,y,387,42))
+	label(31,y+26,"Climb %.1f s" % maxf(0.0,s.time-s.release_at),14,PAPER,true,98)
+	var x := 136.0
+	box(Rect2(x,y+17,245,8),RIM,4)
+	box(Rect2(x+low*scale,y+13,(high-low)*scale,16),Color(SEA,0.65),3)
+	var at := clampf(peak*scale,0.0,245.0)
+	line(x,y+21,x+at,y+21,GOLD,3.0)
+	draw_circle(Vector2(x+at,y+21),5,SEA if peak>=low and peak<=high else GOLD,true,-1,true)
 
 
 func shared_time() -> void:
@@ -746,10 +764,11 @@ func instruments() -> void:
 		return
 	var active: bool = pilot and s.mode not in ["pad", "spool"]
 	var stage: Dictionary = link.state.stages[s.stage]
-	metric(x, y + 234, 292, "%s   ·   %d / %d" % [stage.kind.capitalize(), s.stage + 1, link.state.stages.size()], "%.0f kg   ·   Δv %.0f m/s" % [s.fuel[s.stage], Vehicle.delta_v(s, link.state.stages)], SEA)
-	metric(x, y + 261, 292, "Throttle  W / S", "%.0f%%" % (s.throttle * 100), GOLD)
+	var solid := Assembly.solid(stage)
+	metric(x, y + 234, 292, "%s   ·   %d / %d" % [Assembly.motor(stage).name, s.stage + 1, link.state.stages.size()], "%.0f kg   ·   Δv %.0f m/s" % [s.fuel[s.stage], Vehicle.delta_v(s, link.state.stages)], SEA)
+	metric(x, y + 261, 292, "Solid motor" if solid else "Throttle  W / S", "%.0f%%" % (s.throttle * 100), GOLD)
 	for i in range(4):
-		button(["cut", "less", "more", "full"][i], Rect2(x + i * 75, y + 274, 67, 33), ["Cut X", "−", "+", "Full Z"][i], FIELD, active or (i == 0 and pilot and s.mode == "spool"), 14)
+		button(["cut", "less", "more", "full"][i], Rect2(x + i * 75, y + 274, 67, 33), ["Cut X", "−", "+", "Full Z"][i], FIELD, (active and not solid) or (i == 0 and pilot and s.mode == "spool"), 14)
 	axis_row("Pitch   A / D", "pitch", y + 316, active)
 	axis_row("Heading   Q / E", "heading", y + 357, active)
 	button("prograde", Rect2(x, y + 399, 142, 34), "Prograde", SEA if s.rcs.mode == "prograde" else FIELD, active, 14)
@@ -762,7 +781,7 @@ func instruments() -> void:
 		button("detach",Rect2(x,y+442,292,35),"Separate Lark   ·   Space",FIELD,active and reason=="",14)
 		if reason!="": hint = reason
 	else:
-		button("stage", Rect2(x, y + 442, 292, 35), "Separate stage   ·   Space", FIELD, active and s.stage + 1 < link.state.stages.size(), 14)
+		button("stage", Rect2(x, y + 442, 292, 35), "Separate stage   ·   Space", FIELD, active and (not solid or s.fuel[s.stage]<=0.0) and s.stage + 1 < link.state.stages.size(), 14)
 	label(x, y + 504, hint, 13, MUTED)
 
 
@@ -804,27 +823,42 @@ func science() -> void:
 	panel(x, y, 340, 579, "Science")
 	x += 16
 	var sensors: Array = link.state.instruments
+	var school: bool = s.training.id in Program.SUBORBITAL
+	var issue := Flight.sample_issue(s,sensors,link.state.rate)
+	if school and not owns_systems(): issue = "The engineer logs the coast reading."
 	var note := "Finish the EVA power test to read sensors."
 	if sensors.is_empty():
 		note = "Fit a sensor to the upper tank in the hangar."
+	elif school:
+		note = issue if issue!="" else "Compare live and recorded readings."
+		if "coast_survey" in Program.marks(link.state.events,s): note = "High science logged. Return for +1 RP."
 	elif s.panel == "fixed":
 		note = "First readings are saved in each stable orbit."
 	elif s.panel == "intact":
 		note = "Sensors ready for orbital commissioning."
 	label(x, y + 77, note, 13, SKY)
 	for i in range(2):
-		var body := Orbit.HOME if i == 0 else Orbit.MOON
+		var body := Orbit.HOME if i == 0 or school else Orbit.MOON
 		var sample: Dictionary = s.science.get(body, {})
+		if school and i==0:
+			sample = {} if Recovery.capsule(s) or s.impacted or sensors.is_empty() else Flight.reading_at(s,sensors)
 		var top := y + 115 + i * 118
-		label(x, top, body, 16, SEA if not sample.is_empty() else MUTED, true)
+		label(x, top, ("Live" if i==0 else "Recorded") if school else body, 16, SEA if not sample.is_empty() else MUTED, true)
 		label(x + 86, top, "T+ " + stamp(sample.time) if not sample.is_empty() else "Awaiting survey", 13, MUTED, false, 222, HORIZONTAL_ALIGNMENT_RIGHT)
 		metric(x, top + 25, 308, "Altitude", "%.2f km" % (sample.altitude / 1000.0) if "altitude" in sample else "—")
 		metric(x, top + 48, 308, "Gravimeter", "%.4f m/s²" % sample.gravity if "gravity" in sample else ("—" if "gravity" in sensors else "Not fitted"))
 		metric(x, top + 71, 308, "Solar irradiance", "%.1f W/m²" % sample.flux if "flux" in sample else ("—" if "light" in sensors else "Not fitted"))
-	var available: bool = not sensors.is_empty() and s.panel == "fixed" and link.state.rate == 1 and Orbit.stable(s) and not Recovery.capsule(s) and not s.impacted
-	button("sample", Rect2(x, y + 335, 308, 37), "Update " + s.body + " readings", FIELD, available, 14, "Use a repaired instrument in a stable orbit at 1×.")
+	var caption: String = "Record coast reading" if school else "Update " + s.body + " readings"
+	button("sample",Rect2(x,y+335,308,37),caption,SEA if school else FIELD,issue=="",14,issue)
 	button("surface", Rect2(x, y + 382, 139, 37), "Surface   B", FIELD, can_view_surface(), 14, "Look down from above 180 m with the crew aboard.")
 	button("atlas", Rect2(x + 146, y + 382, 162, 37), "Radar map   G", SEA, true, 14, "Shared terrain, radar coverage and candidate landing sites.")
+	if school:
+		label(x,y+455,"COAST EXPERIMENT",13,SKY,true)
+		var experiment := "Measure gravity here and compare it with 4 m/s² on the pad. Gravity weakens with distance from Ardin’s centre."
+		if "gravity" not in sensors: experiment = "Fit a gravimeter to compare gravity at altitude with gravity on the launch pad."
+		if s.training.id=="arc" and "gravity" in sensors: experiment = "Sample gravity above 6.5 km and bring the capsule home. How much weaker is the pull than the 4 m/s² on the pad?"
+		paragraph(x,y+485,307,experiment,15,MUTED,20)
+		return
 	var coast: bool = link.state.rate == 1 and s.plan.is_empty() and link.state.watch.is_empty() and link.state.restriction == "" and s.body == Orbit.HOME and Orbit.stable(s) and s.mode == "manual"
 	label(x, y + 450, "Stop at the next pass", 14, SKY, true)
 	label(x, y + 470, "Both crew still vote to accelerate time.", 13, MUTED)
@@ -982,10 +1016,11 @@ func press(id: String) -> void:
 			lessons.hints = not lessons.hints
 		"predict":
 			lessons.quiz = not lessons.quiz
-		"flight_program":
+		"refit","flight_program","review_tech":
 			if link.seat==1 and (s.recovery.phase=="splash" or s.impacted):
-				link.show_program = Program.passed(s,link.state.events)
-				link.send({"op":"hangar"})
+				link.show_program = id!="refit" and Program.passed(s,link.state.events)
+				link.show_technology = id=="review_tech" and link.show_program
+				link.send({"op":"hangar","refit":id=="refit"})
 		"atlas":
 			var open := not atlas.visible
 			toggle_drawer("")

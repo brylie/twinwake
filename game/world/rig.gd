@@ -21,6 +21,8 @@ var height := 0.0
 var fore := 0.0
 var radar_head: Node3D
 var flame: Exhaust
+var main_plumes: Array[Exhaust] = []
+var crossfeed := false
 var side_plumes: Array[Exhaust] = []
 var jets: Array[MeshInstance3D] = []
 var axial_jets: Array[MeshInstance3D] = []
@@ -37,6 +39,7 @@ func clear_parts() -> void:
 	parts.clear()
 	ports.clear()
 	side_plumes.clear()
+	main_plumes.clear()
 	condensation.clear()
 	jets.clear()
 	axial_jets.clear()
@@ -79,7 +82,7 @@ func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
 			"nose":
 				if "lander" in design and p.id==Assembly.anchor(design.parts,"lander"):
 					top = i
-				nose(piece, r, h, top==i or not Assembly.kit(design, "port").is_empty(), top!=i)
+				nose(piece, r, h, top==i or not Assembly.kit(design, "port").is_empty(), top!=i, p.get("profile","ogive"))
 			"command":
 				pod(piece, r, h)
 				pod_equipment(piece, design)
@@ -91,6 +94,10 @@ func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
 					belt(piece,-h-0.283,0.037,neck+0.057,INCONEL)
 			"tank":
 				tank(piece, r, h, "TW  /  %02d" % p.id)
+				if p.get("option")=="composite":
+					for zone: float in [0.23,0.5,0.77]:
+						belt(piece,-h*zone,minf(0.113,h*0.061),r+0.006,INCONEL,3)
+						belt(piece,-h*zone,0.017,r+0.008,STEEL)
 				if design.has("kits") and Assembly.anchor(design.parts, "gravity") == p.get("id", -2):
 					service_index = i
 					instruments(piece, design, r, h)
@@ -101,12 +108,15 @@ func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
 				if i+1<count and design.parts[i+1].kind=="tank":
 					belt(piece,-h+0.052,0.104,maxf(r,design.parts[i+1].diameter*0.5),ALLOY)
 			"engine":
-				engine(piece, r, h)
+				engine(piece, r, h, p)
 				if i + 1 < count and design.parts[i + 1].kind == "decoupler":
 					var radius := maxf(0.90,Assembly.width_m(design.parts[i-1])*0.5) if i>0 else 0.9
 					shroud(piece, h, design.parts[i+1].get("finish","Porcelain"),radius)
-	flame = plume(self, -height / 2.0)
+	if count>0 and design.parts[count-1].kind=="engine":
+		outlets(self, -height / 2.0, design.parts[count-1], 1.0, main_plumes)
+		flame = main_plumes[0]
 	var pair := Assembly.kit(design, "radial")
+	crossfeed = with_pair and pair.get("option")=="crossfeed"
 	if with_pair and not pair.is_empty():
 		var shape := Assembly.geometry(design)
 		for side: int in [-1, 1]:
@@ -114,6 +124,12 @@ func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
 			unit.position = Vector3(side * shape.offset, -height / 2, 0)
 			var core_r := Assembly.width_m(Assembly.lookup(design, Assembly.anchor(design.parts, "radial"))) / 2.0
 			var gap: float = shape.offset - core_r - pair.diameter * 0.5
+			if crossfeed:
+				for z in [-0.21,0.21]:
+					var a := Vector3(side*(core_r-0.08),1.4-height/2,z)
+					var b := a+Vector3(side*(gap+0.17),0,0)
+					strut(self,a,b,0.046,BRASS)
+					strut(self,a.lerp(b,0.42),a.lerp(b,0.58),0.067,STEEL)
 			for y: float in [1.32, 0.94 + pair.length]:
 				var x: float = side * (core_r + gap * 0.5)
 				block(self, Vector3(x, y - height / 2, 0), Vector3(gap + 0.11, 0.33, 0.36), STEEL)
@@ -171,15 +187,37 @@ func plume(parent: Node3D, y: float) -> Exhaust:
 	return jet
 
 
+# The same tooling pattern places the metal bell and the jet at each exit.
+func pattern(p: Dictionary) -> Array[Vector3]:
+	match p.get("motor","heron"):
+		"kestrel": return [Vector3(-0.385,0,0),Vector3(0.385,0,0)]
+		"osprey": return [Vector3(-0.35,0,0.35),Vector3(0.35,0,0.35),Vector3(-0.35,0,-0.35),Vector3(0.35,0,-0.35)]
+	return [Vector3.ZERO]
+
+
+func nozzle_radius(p: Dictionary) -> float:
+	return {"swift":0.413,"kestrel":0.33,"ibis":0.604,"osprey":0.275,"heron":0.695,"pipit":0.52,"petrel":0.718}[p.get("motor","heron")]
+
+
+func outlets(n: Node3D, y: float, p: Dictionary, scale_xz: float, jets_out: Array[Exhaust]) -> void:
+	var size := nozzle_radius(p)/0.695
+	for at: Vector3 in pattern(p):
+		var jet := plume(n,y)
+		jet.position += at*scale_xz
+		jet.scale = Vector3(scale_xz*size,sqrt(size),scale_xz*size)
+		jets_out.append(jet)
+
+
 func fire(throttle: float, seconds: float, vacuum: float) -> void:
 	if not is_instance_valid(flame):
 		return
-	flame.burn(throttle if side_plumes.is_empty() else 0.0,seconds,vacuum)
-	for jet: Exhaust in side_plumes:
-		jet.burn(throttle,seconds+(0.0 if jet == side_plumes[0] else 7.916),vacuum)
+	for i in range(main_plumes.size()):
+		main_plumes[i].burn(throttle if side_plumes.is_empty() or crossfeed else 0.0,seconds+i*3.958,vacuum)
+	for i in range(side_plumes.size()):
+		side_plumes[i].burn(throttle,seconds+i*7.916,vacuum)
 
 
-func vapor(n: Node3D, r: float, h: float) -> void:
+func vapor(n: Node3D, r: float, h: float, profile: String="ogive") -> void:
 	var cloud := MultiMesh.new()
 	cloud.transform_format = MultiMesh.TRANSFORM_3D
 	cloud.use_custom_data = true
@@ -196,6 +234,7 @@ func vapor(n: Node3D, r: float, h: float) -> void:
 	layer.shader = Slipstream
 	layer.set_shader_parameter("height",h)
 	layer.set_shader_parameter("radius",r)
+	layer.set_shader_parameter("profile",-1 if profile=="dome" else (1 if profile=="point" else 0))
 	layer.set_shader_parameter("vapor",FinishNoise.volume())
 	layer.render_priority = 1
 	shock.material_override = layer
@@ -204,11 +243,12 @@ func vapor(n: Node3D, r: float, h: float) -> void:
 	condensation.append(shock)
 
 
-func nose(n: Node3D, r: float, h: float, docking: bool=false, exposed: bool=true) -> void:
-	if exposed: vapor(n,r,h)
+func nose(n: Node3D, r: float, h: float, docking: bool=false, exposed: bool=true, profile: String="ogive") -> void:
+	if exposed: vapor(n,r,h,profile)
 	if docking:
-		turn(n,[0.236,-0.022, 0.383,-0.024, 0.392,-0.057, 0.433,-0.16*h, r*0.76,-h*0.39,
-			r*0.93,-h*0.66, r*0.995,-h*0.91, r,-h+0.009, 0,-h+0.009],coating,1)
+		var shoulder: Vector3 = {"dome":Vector3(0.90,0.98,1.0),"point":Vector3(0.54,0.76,0.94)}.get(profile,Vector3(0.76,0.93,0.995))
+		turn(n,[0.236,-0.022, 0.383,-0.024, 0.392,-0.057, 0.433,-0.16*h, r*shoulder.x,-h*0.39,
+			r*shoulder.y,-h*0.66, r*shoulder.z,-h*0.91, r,-h+0.009, 0,-h+0.009],coating,1)
 		belt(n,-0.085,0.036,0.42,INCONEL)
 		belt(n,-h+0.045,0.064,r+0.005,ALLOY)
 		fasteners(n,30,-h+0.048,r+0.007,0.017,STEEL,true)
@@ -235,10 +275,11 @@ func nose(n: Node3D, r: float, h: float, docking: bool=false, exposed: bool=true
 	var shape := [0.0,0.0]
 	for i in range(25):
 		var t := i/24.0
-		var radius := r*sqrt(1.0-pow(1.0-t,1.52))*(0.66+0.34*smoothstep(0.0,1.0,t))
+		var radius := r*Assembly.nose_radius(profile,t)
 		shape.append_array([maxf(0.022,radius),-0.007-t*(h-0.014)])
 	turn(n,shape,coating,1)
-	turn(n,[0,0.009, 0.026,0.006, 0.081*r,-0.009, 0.158*r,-h*0.034],INCONEL)
+	var tip := r*Assembly.nose_radius(profile,1.0/24.0)
+	turn(n,[0,0.009, 0.026,0.006, tip*0.46,-0.009, tip*0.88,-h*0.034],INCONEL)
 	belt(n,-h+0.043,0.068,r+0.005,ALLOY)
 	belt(n,-h+0.012,0.021,r+0.011,DARK)
 	fasteners(n,40,-h+0.043,r+0.005,0.015,STEEL,true)
@@ -249,7 +290,7 @@ func nose(n: Node3D, r: float, h: float, docking: bool=false, exposed: bool=true
 		var prev := Vector3.ZERO
 		for j in range(1,25,2):
 			var t := j/24.0
-			var radius := r*sqrt(1.0-pow(1.0-t,1.52))*(0.66+0.34*smoothstep(0.0,1.0,t))
+			var radius := r*Assembly.nose_radius(profile,t)
 			var p := Vector3(0,-0.007-t*(h-0.014),radius+0.002)
 			if j > 1:
 				strut(rail,prev,p,0.0045,SILVER,6)
@@ -388,19 +429,23 @@ func side_unit(pair: Dictionary, side: int) -> Node3D:
 	var unit := pivot(self)
 	var r: float = pair.diameter*0.5
 	var motor := pivot(unit,Vector3.UP*1.15)
-	engine(motor,r,1.15)
+	engine(motor,r,1.15,pair)
 	var casing := pivot(unit,Vector3.UP*(1.15+pair.length))
 	tank(casing,r,pair.length,"R  /  01" if side < 0 else "R  /  02")
+	if Assembly.solid(pair):
+		var bands := maxi(2,roundi(pair.length/0.55))
+		for i in range(1,bands):
+			var y: float = -pair.length*i/bands
+			belt(casing,y,0.124,r+0.009,CARBON)
+			belt(casing,y,0.067,r+0.014,HONEY)
+			fasteners(casing,20,y,r+0.018,0.021,STEEL,true)
 	var cap := pivot(unit,Vector3.UP*(casing.position.y+1.08))
 	nose(cap,r,1.08)
 	for edge: float in [1.32,casing.position.y-0.21]:
 		belt(unit,edge,0.081,r+0.035,STEEL,0,0.042)
 		block(unit,Vector3(-side*r,edge,0),Vector3(0.14,0.33,0.29),INCONEL)
 		block(unit,Vector3(-side*r,edge,0.14),Vector3(0.14,0.081,0.052),OXIDE)
-	var jet := plume(unit,0.0)
-	jet.scale.x = r/0.825
-	jet.scale.z = jet.scale.x
-	side_plumes.append(jet)
+	outlets(unit,0.0,pair,r/0.825,side_plumes)
 	instance_fittings(unit)
 	return unit
 
@@ -469,6 +514,12 @@ func instruments(n: Node3D, design: Dictionary, r: float, h: float) -> void:
 		strut(radar,Vector3(0,0,r+0.08),Vector3(0,0,r+0.27),0.074,ALLOY)
 		radar_head = pivot(radar,Vector3(0,0,r+0.27))
 		radar_head.rotation.x = PI/2.0
+		if Assembly.kit(design,"mapper").get("option")=="swath":
+			for side: int in [-1,1]:
+				strut(radar_head,Vector3.ZERO,Vector3(side*0.34,0,0),0.027,STEEL)
+				plate(radar_head,Vector3(side*0.36,0,0),Vector3(0.16,0.049,0.41),ALLOY)
+				for k in range(5):
+					block(radar_head,Vector3(side*0.36,0.026,0.072*(k-2)),Vector3(0.13,0.012,0.049),DARK)
 		turn(radar_head,[0,0.005, 0.09,0.014, 0.185,0.039, 0.248,0.081, 0.262,0.09,
 			0.26,0.067, 0.15,0.002, 0.046,-0.034, 0,-0.039],ALLOY,4,40)
 		belt(radar_head,0.083,0.023,0.267,INCONEL)
@@ -602,10 +653,13 @@ func separator(n: Node3D, r: float, h: float) -> void:
 		radial(n,a,-h/2,r+0.037,Vector3(0.078,h*0.27,0.031),OXIDE)
 
 
-func engine(n: Node3D, r: float, h: float) -> void:
+func engine(n: Node3D, r: float, h: float, p: Dictionary) -> void:
 	var barrel := pivot(n)
 	barrel.scale.x = r/0.825
 	barrel.scale.z = barrel.scale.x
+	if p.get("motor","heron")!="heron":
+		powerhead(barrel,p,h)
+		return
 	turn(barrel,[0,-0.012,0.784,-0.012,0.817,-0.033,0.806,-0.104,0.65,-0.164,0.433,-0.208,0.395,-0.24,0,-0.247],coating,1)
 	belt(barrel,-0.068,0.073,0.829,STEEL)
 	fasteners(barrel,40,-0.057,0.83,0.026,ALLOY,true)
@@ -634,3 +688,53 @@ func engine(n: Node3D, r: float, h: float) -> void:
 			var pump := pivot(manifold,Vector3(-0.103,-0.289,0.543))
 			ring(pump,0,0.229,0.067,STEEL)
 			ring(pump,-0.074,0.046,0.076,ALLOY)
+
+
+func powerhead(barrel: Node3D, p: Dictionary, h: float) -> void:
+	# All inline engines share a flanged 1.65 m mount. The single-bell
+	# variants have exposed feed lines, the clusters a common manifold.
+	var large: bool = p.motor in ["ibis","petrel"]
+	var tint := BRASS if large else OXIDE
+	turn(barrel,[0,0, 0.78,0, 0.821,-0.023, 0.821,-0.081, 0.776,-0.119, 0.72,-0.145, 0,-0.145],coating,1)
+	belt(barrel,-0.067,0.042,0.826,STEEL)
+	fasteners(barrel,36,-0.065,0.832,0.023,ALLOY,true)
+	belt(barrel,-0.128,0.042,0.739,tint)
+	ring(barrel,-0.168,0.052,0.607,DARK)
+	var radius := nozzle_radius(p)
+	var neck := -0.36 if large else (-0.55 if p.motor=="swift" else -0.61)
+	for at: Vector3 in pattern(p):
+		var head := pivot(barrel,at)
+		head.name = "Nozzle"+str(barrel.get_child_count())
+		var throat := radius*0.39
+		ring(head,(neck-0.155)*0.5,-neck-0.15,throat,STEEL)
+		for j in range(3):
+			belt(head,lerpf(-0.218,neck,0.45*j),0.032,throat+0.026,BRASS if j==1 else ALLOY)
+		for j in range(6):
+			var mount := pivot(head,Vector3.ZERO,TAU*j/6.0)
+			strut(mount,Vector3(0,-0.139,radius*0.89),Vector3(0,neck+0.012,throat),0.015,ALLOY)
+			if j%2==0:
+				strut(mount,Vector3(0,-0.145,radius*0.67),Vector3(0,neck+0.094,radius*0.67),0.024,tint)
+				strut(mount,Vector3(0,neck+0.094,radius*0.67),Vector3(0,neck+0.05,throat),0.023,tint)
+		var wall := [throat,neck+0.041, throat*0.77,neck-0.026, radius*0.42,neck-0.091,
+			radius*0.61,lerpf(neck,-h,0.39), radius*0.78,lerpf(neck,-h,0.62),
+			radius*0.905,lerpf(neck,-h,0.85),radius,-h]
+		turn(head,wall,INCONEL,3,48)
+		var liner := []
+		for j in range(wall.size()-2,-1,-2):
+			liner.append_array([wall[j]-0.016,wall[j+1]])
+		liner.append_array([0,neck])
+		turn(head,liner,SHADOW,3,48)
+		for j in [6,8,10,12]:
+			belt(head,wall[j+1]+0.012,0.024,wall[j]+0.009,ALLOY if j!=10 else STEEL,0,0.024)
+		if large:
+			belt(head,-h+0.035,0.046,radius+0.005,BRASS)
+		if p.motor=="petrel":
+			for i in range(8):
+				var vane := pivot(head,Vector3.ZERO,TAU*i/8)
+				strut(vane,Vector3(0,neck,throat),Vector3(0,-h+0.091,radius*0.966),0.012,STEEL)
+	if p.motor=="swift":
+		for side: int in [-1,1]:
+			var pump := pivot(barrel,Vector3(side*0.507,-0.31,0.085))
+			ring(pump,0,0.278,0.106,STEEL)
+			belt(pump,0,0.069,0.118,OXIDE)
+			strut(pump,Vector3(0,-0.112,0),Vector3(-side*0.309,-0.184,0),0.039,ALLOY)

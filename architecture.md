@@ -8,7 +8,7 @@ send intentions through `Session.command`. Only the host advances `Flight`.
 A client renders a snapshot, controls its own camera, and has no separate
 physics simulation to reconcile.
 
-`Link` uses protocol 10 on TCP 42821 for one guest on a trusted LAN. `Channel`
+`Link` uses protocol 11 on TCP 42821 for one guest on a trusted LAN. `Channel`
 frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
 partial reads and writes and times out silent peers after eight seconds.
 Idle seats send a heartbeat every second of wall time. Each poll checks
@@ -46,7 +46,8 @@ navigation searches the visible map by position.
 Answers have no effect on access to later assignments.
 
 Ardin Space Centre is the 3D entry point for the program. Mission Control,
-Vehicle Assembly, Tracking and Research all read the same host state.
+Vehicle Assembly, Tracking, Life support and the technology tree all read
+the same host state.
 The Rover Lab borrows the current seats and starts a temporary flight
 at the lunar surface. It uses the actual driving, work and commissioning
 rules. Leaving it restores the prior design and assignment without
@@ -79,8 +80,11 @@ The camera scale is independent of part length.
 
 ## Rocket and flight model
 
-`Assembly` format 6 stores a revision, increasing part IDs, the next ID, up
-to twelve carrier parts, equipment, finishes, cargo and explicit connections.
+`Assembly` format 7 stores a revision, increasing part IDs, the next ID, up
+to twelve carrier parts, equipment, finishes, nose profile, motor choice, tank load, upgrades, cargo and
+explicit connections. Designs up to version 6 default to the ogive,
+Heron engines and full tanks. Engine and tank fields are checked against
+their part type and version before the host accepts an archive.
 The optional `lander` owns its own ID, payload and freight plan. Its bottom
 socket connects to the top of the nose adapter. The cargo bay mounts on
 the first tank and has its own reservation. `Assembly.fittings` includes
@@ -99,16 +103,17 @@ boosters when present.
 
 | Part | Length × diameter in metres | Dry kg |
 | --- | --- | ---: |
-| Nose | 1.70 × 2.62 | 60 |
+| Nose | 1.70 × 2.62 | Dome 26, ogive 60, point 86 |
 | Pod | 2.30 × 2.76 | 188 + two suited crew at 106 each |
-| Engine | 1.15 × 1.65 | 200 |
+| Engine | 1.15 × 1.65 | Per model below |
 | Decoupler | 0.35 × 1.8 | 65 |
-| Tank | 1–5.8 × 1.2–3.0 in 0.1 m steps | 40 + 10% of capacity |
-| Side pair | Two matched tanks, noses, engines and separators | 730 + 10% of combined capacity |
+| Tank | 1–5.8 × 1.2–3.0 in 0.1 m steps | 40 + 10% of capacity, or 40 + 5.5% for composite |
+| Crossfeed | Option on a liquid pair | 60 |
+| Side pair | Two matched tanks, noses, engines and separators | 330 + both engines + 10% of combined capacity |
 | Shield | Includes 36 kg of ablator | 72 |
 | Parachutes | Drogue and three mains | 44 |
 | Gravimeter and light sensor | Independently removable | 12 and 9 |
-| Surface radar | On the upper tank | 18 |
+| Surface radar | On the upper tank | 18, or 42 with wide array |
 | Radio and wings | Separate deployable parts | 14 and 46 |
 | Cargo bay and arm | Empty bay, optional articulated arm | 92 and 55 |
 | Cargo | Kite, Tern, food, medical kits or Waystation | 95, 126, 210, 142 or 318 |
@@ -131,11 +136,36 @@ The residency mission leaves both astronauts and their packs on Oru.
 The return lander loses 270 kg and the remote pod comes home 212 kg
 lighter. Additional rescue passengers count from the time they board.
 
-Fuel in kg is 500 × π × (diameter / 2)² × length per tank. Each active engine
-delivers up to 220 kN with effective exhaust velocity 1,650 m/s. Flow is
-thrust divided by exhaust velocity. Only the active stage burns. Both side
-engines fire together, then the core fires, then the upper stage. Separation
-drops residual fuel and hardware, including the protective interstage sleeve.
+The liquid capacity in kg is 500 × π × (diameter / 2)² × length per
+tank. A composite liner reduces usable capacity by 10%. Loading 5–100%
+in steps of five changes the propellant mass. Tank dry mass uses
+capacity regardless of the amount loaded. The two Pipit solid motors each
+carry 120 kg per metre in a fixed 1.2 m diameter casing. They always
+carry a full charge.
+
+| Motor | Thrust (kN) | Exhaust speed (m/s) | Mass (kg) | Bells |
+| --- | ---: | ---: | ---: | ---: |
+| Swift | 12 | 1,350 | 86 | 1 |
+| Kestrel | 28 | 1,000 | 146 | 2 |
+| Ibis | 8 | 2,090 | 75 | 1 |
+| Osprey | 73 | 1,480 | 185 | 4 |
+| Heron | 220 | 1,650 | 200 | 1 |
+| Petrel (inline only) | 52 | 2,550 | 245 | 1 |
+| Pipit (side only) | 14.5 | 870 | 53 | 1 |
+
+A motor's thrust counts all of its bells. Flow is thrust divided by
+exhaust speed. One set of tanks supplies the active engines. By
+default the side engines fire first, followed by the lower inline stage
+if fitted and then the upper stage. With crossfeed enabled, the core
+and side engines ignite together, all drawing from the side pair.
+Add their thrusts and mass flows, then divide total thrust by total
+flow for the effective exhaust speed. Stage the empty pair and relight
+the full core. Changing the pair to solid motors removes the plumbing.
+
+Separation drops residual fuel and hardware, including the
+protective interstage sleeve. `Assembly.stages` works from the nose down
+to count all carried mass and returns the stages in firing order. The
+first stage must produce more thrust than the stack's weight at 4 m/s².
 
 The carrier lifts a fully fuelled lunar stage. Its engines cannot consume
 the lunar reserve. The assembly estimate for carrier Δv includes the
@@ -144,8 +174,8 @@ atmosphere releases two shell halves and subtracts 68 kg once. The
 exposed lander has a transfer tunnel between two bells and a forward
 collar for station visits. If a flight skips the surface, Lark remains
 on the nose adapter until the capsule separates for reentry.
-Ideal Δv sums 1,650 ln(loaded mass / burnout mass) for each stage, counting
-all carried payload. The 1,300 m/s warning is a rough design aid.
+Ideal Δv sums exhaust speed × ln(loaded mass / burnout mass) over the
+stages. The 1,300 m/s free-flight warning is a rough design aid.
 
 `Orbit` stores position and velocity in six 64-bit scalar components, in SI
 units. The craft starts on +X at 0.5 m altitude. East is +Y and north is +Z.
@@ -169,17 +199,82 @@ the new local pitch and heading.
 
 Powered motion and flight below 6,500 m on Ardin use explicit midpoint
 integration in steps no longer than 1/60 s. Drag opposes velocity with force
-½ ρ v² Cd A, Cd = 0.32 and ρ = 0.11 exp(−altitude / 1350) kg/m³. The
-atmosphere is stationary. Frontal area uses the widest attached diameter
-plus the side pair's areas while attached. Unpowered vacuum motion at every
+½ ρ v² Cd A in a stationary atmosphere of density
+ρ = 0.11 exp(−altitude / 1350) kg/m³. The carrier uses its widest
+attached diameter. Constant Cd is 0.49 for the dome, 0.32 for the
+ogive and 0.19 for the point. The side pair keeps its own 0.32 area
+contribution. Lark's fairing covers the nose and uses 0.32 across
+the launch envelope. Unpowered vacuum motion at every
 rate uses a universal-variable Kepler solver with Stumpff functions and
 Lagrange coefficients.
 
+## Flight workshop
+
+Each player can run `TestRange.rehearse` locally. It makes a new pad
+state, holds the clamps, applies the launch ramp, slews at the selected
+turn height and stages immediately on burnout. It uses `Vehicle.integrate`
+at the host's 60 Hz during the launch ramp, then steps by 0.05 s under
+power or in air and up to 0.5 s while coasting in vacuum. The plot
+ends at the apex, impact, 180 s or 40 km. Landing range, descent and
+circularization lie outside this approximation. A predicted shortfall
+leaves the launch control available for a flight-ready vehicle.
+
+Only a timing cue crosses from the plot to the flight. Its revision
+ties it to the shared rocket. Changes invalidate it. Climb time starts
+at clamp release. The engineer can call cutoff while the pilot manages
+thrust. `Flight.prediction` estimates an immediate unpowered climb,
+integrating through drag before using the vacuum apoapsis. This estimate
+is independent of the test plot and of any cue.
+
+The host samples the first climb at half-second intervals within the
+same limits. `Workshop` stores the attempt on impact, splash or return
+to the hangar. Either seat can compare those heights with a new test
+or simulate a saved variant under the same settings. Only the host
+can overwrite shared slots. Refit assigns fresh IDs and regenerates
+connections. A guest reservation blocks replacement.
+
+## Mission and technology progression
+
+`Program.FLIGHTS` defines the mission graph. Its edges are milestone
+prerequisites. `Technology.NODES` defines the equipment graph with
+costs and capability prerequisites. `ProgramMap` and `TechnologyTree`
+keep independent local selections. Inspecting either graph leaves
+the shared assignment, airframe and locks unchanged.
+
+The program owns an ordered list of purchases. The host derives the
+balance from 1 starting point, 2 per unique milestone and 1 per bonus,
+less the cost of purchases still outside standard issue. The records
+hold each crew’s best fuel load, hand cutoff accuracy, tank count and
+high-altitude survey. These survive worse flights. Failed attempts,
+rehearsal and free flight earn no points. No mutable balance is sent or
+saved. A multi-milestone return earns credit for each new record.
+
+`Technology.STANDARD` guarantees the equipment for the next compulsory
+vehicle. A prerequisite can come from the standard inventory or from
+a purchase. A paid item that enters standard issue remains in the list
+but stops costing points. This preserves the purchase revision and
+prevents two refunds for the same part. `Session` validates the revision,
+prerequisites, balance and host seat before committing a choice. A
+guest can send a suggestion. The host never spends on its receipt.
+Suggestions clear on disconnect, purchase or launch. Both peers validate
+the ordered list against the same records. The host checks restrictions
+when editing, recalling, reassigning, dispatching and launching a craft.
+
+Suborbital flights can record tank-mounted readings at 1× while
+coasting above 500 m. In a pair the engineer takes the reading. Orbital
+science still requires the EVA power test. The wide radar option increases
+footprint radius by 50% while preserving the original steering offset.
+Even at the maximum offset the far edge stays inside the horizon.
+The map, saved chart and survey calculations use the same footprint.
+
 ## Guidance and shared time
 
-The pad holds time at zero until ignition. The engine consumes propellant
-while the clamps hold for 2.8 seconds. Release power depends on loaded
-weight. Available thrust ramps up over another 6.5 seconds. Assisted
+The pad waits for ignition. A liquid engine consumes propellant during
+the 2.8 s hold. Release power depends on loaded weight. Available thrust
+ramps up over another 6.5 s. Solids ignite at release after a cancellable
+countdown. They run at full thrust until empty. Hand flight starts on
+for the three suborbital lessons. Manual staging separates the next
+engine from the spent stage and waits for throttle input. Assisted
 orbital launch follows the selected course, coasts to a predicted apex
 and matches circular speed near 12 km. The introductory flights use
 lower cutoffs, a commanded turn and a queued insertion. `Attitude`
@@ -556,7 +651,7 @@ twice cannot deliver a second pallet. The relay provides the location
 fix for later landings. Tracking displays its orbit and the selected
 site even between flights.
 
-Time at the site advances in four-day shifts, confirmed at Research or
+Time at the site advances in four-day shifts, confirmed in Life support or
 attempted after a successful resupply. Two residents use 1.6 kg of food
 per day. The water loop reclaims 65% of 6 L/day and oxygen recovery
 reclaims 75% of 1.6 kg/day. Electrolysis consumes another 0.42 L/day and
@@ -752,13 +847,20 @@ loose material.
 
 New saves retain the assignment, repair progress, expedition, lander
 epoch and rendezvous when present. `ardin.json` and `program.json`
-are separate host files. Program format 6 imports version 1 records
+are separate host files. Program format 7 imports version 1 records
 with a fresh outpost and version 2 with the prior site, buildings,
 harvests and stores. Version 3 keeps the custom layout and science.
 These versions start with empty freight inventories. Version 4 keeps
 its existing habitat, pallets and sample ledger. It starts without the
 truss, pier, cold storage or ferry credits. Version 5 keeps the complete
-freight ledger. All previous programs start with no regolith credit.
+freight ledger. Versions 1–5 start with no regolith credit. Version 6
+retains regolith and installed pads. Earlier flights have no inferred
+challenge scores. Existing milestones supply research points on first
+load. Format 7 stores research alongside records and outpost state.
+A malformed purchase list leaves the original program untouched and keeps
+earned milestones readable in memory. `workshop.json` format 1 holds the last attempt and
+three designs separately from the program, flight and named design.
+An unreadable shelf is left intact and falls back to in-memory work.
 Rewinding a flight preserves coverage, qualifications
 and committed deliveries. Invalid charts or ledgers are left on disk and
 the affected progress stays in memory with a warning.

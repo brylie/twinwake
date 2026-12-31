@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 extends RefCounted
 ## Original flat-shaded silhouettes, drawn in local coordinates.
+const Assembly := preload("res://game/model/assembly.gd")
 const SNOW := Color("f5f2e7")
 const SILVER := Color("b1c9d6")
 const SHADOW := Color("617f9a")
@@ -79,7 +80,7 @@ static func planet(c: CanvasItem, p: Vector2, r: float) -> void:
 	c.draw_arc(p, r * 1.012, -2.6, -0.7, 120, Color("e6ffff"), maxf(1.0, r * 0.006), true)
 
 
-static func part(c: CanvasItem, kind: String, rect: Rect2, accent: Color = CORAL) -> void:
+static func part(c: CanvasItem, kind: String, rect: Rect2, accent: Color = CORAL, profile: String="ogive") -> void:
 	var x := rect.position.x
 	var y := rect.position.y
 	var w := rect.size.x
@@ -91,11 +92,11 @@ static func part(c: CanvasItem, kind: String, rect: Rect2, accent: Color = CORAL
 		var right := PackedVector2Array()
 		for i in range(17):
 			var f := i / 16.0
-			var dx := (1.6 * f - 0.6 * f * f) * w * 0.5
+			var dx := Assembly.nose_radius(profile,f)*w*0.5
 			left.append(Vector2(mid - dx, y + h * f))
 			right.append(Vector2(mid + dx, y + h * f))
-		left.append(Vector2(mid + 0.16 * w, base))
-		right.append(Vector2(mid + 0.16 * w, base))
+		left.append(Vector2(mid, base))
+		right.append(Vector2(mid, base))
 		c.draw_colored_polygon(left, accent)
 		c.draw_colored_polygon(right, accent.darkened(0.28))
 		c.draw_rect(Rect2(x, base - h * 0.1, w, h * 0.1), GOLD)
