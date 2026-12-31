@@ -273,7 +273,7 @@ func draw_overlay(v: Surface, state: Dictionary) -> void:
 
 func draw_controls(v: Surface, state: Dictionary) -> void:
 	var s: Dictionary = state.vessel
-	if s.mode == "pad" and s.guided:
+	if s.mode == "pad":
 		var paired: bool = state.assignment!="" and state.crew.size()==2
 		var pilot: bool = v.link.seat!=state.pilot if paired else v.link.seat==state.pilot
 		var titles := ["East", "30° N", "60° N", "Polar", "60° S", "30° S"]
@@ -320,7 +320,7 @@ func draw_track(v: Surface, s: Dictionary) -> void:
 	if s.body != Orbit.HOME:
 		return
 	var ship := project(subpoint)
-	var pad: bool = s.mode == "pad" and s.guided
+	var pad: bool = s.mode == "pad"
 	if active or pad:
 		# A conic in the non-rotating body frame lies in the plane of
 		# position and velocity. Project its ground track at equal angles.

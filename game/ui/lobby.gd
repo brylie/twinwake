@@ -66,7 +66,7 @@ func _draw() -> void:
 	label(160, 117, "COOPERATIVE SPACE PROGRAM", 16, SEA, true)
 	label(93, 229, "Twinwake", 84, PAPER, true)
 	label(101, 287, "Build one rocket. Fly it together.", 24, PAPER, true)
-	mode("host",331,"Host a program","Fly missions and unlock parts.","Start with one pod or continue your program. Play solo or invite a crewmate.")
+	mode("host",331,"Host a program","Earn RP and choose new parts.","Start with one pod or continue your program. Play solo or invite a crewmate.")
 	mode("free",421,"Free flight","Sandbox with all parts available.","Design and launch freely. Sandbox flights earn no mission awards.")
 	line(100,524,498,524,EDGE)
 	label(100,553,"JOIN A CREWMATE",14,MUTED,true)

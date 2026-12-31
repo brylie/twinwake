@@ -92,7 +92,7 @@ func start(state: Dictionary, requested: String="") -> void:
 
 func can_keep(state: Dictionary) -> bool:
 	if project != "":
-		return not state.design.parts.is_empty() and Program.hardware_issue(state.design, state.records, state.research) == ""
+		return not state.design.parts.is_empty() and Program.hardware_issue(state.design,state.research) == ""
 	return not Assembly.kit(state.design,"lander").is_empty()
 
 

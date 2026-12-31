@@ -37,7 +37,9 @@ static func climb(state: Dictionary, a: Dictionary, seat: int) -> Dictionary:
 	var timing: Dictionary = state.get("timing",{})
 	var elapsed: float = s.time-s.release_at
 	var predicted: float = state.get("coast_peak",0.0)
-	var target: float = Flight.TestRange.TARGETS[id]/1000.0
+	var profile := Flight.TestRange.profile(id)
+	var bearing := "north" if id in Program.POLAR else "east"
+	var target: float = Flight.TestRange.TARGETS[profile]/1000.0
 	var engineer: bool = state.crew.size()==2 and state.pilot!=seat
 	var stage: Dictionary = state.stages[s.stage]
 	if s.throttle<=0.0:
@@ -46,19 +48,19 @@ static func climb(state: Dictionary, a: Dictionary, seat: int) -> Dictionary:
 		if s.stage>0 and s.fuel[s.stage]>=stage.fuel-1e-6:
 			return cue("Next engine ready   ·   "+Program.Assembly.motor(stage).name,"Ignite now to keep climbing. W / S adjusts thrust.","full","Full thrust   Z")
 		if Flight.can_queue(s):
-			return cue("Coast to the highest point","Burn east near the peak to lift the low side of the orbit.","queue","Queue burn")
+			return cue("Coast to the highest point","Burn forward near the peak to lift the low side of the orbit.","queue","Queue burn")
 		if predicted<Flight.TestRange.goal(id) and s.fuel[s.stage]>0:
 			return cue("Short of the target   ·   %.2f km" % (predicted/1000.0),"Another burst adds height. Cut again with X.","full","Relight   Z")
 		if s.fuel[s.stage]<=0.0 and predicted<Flight.TestRange.goal(id):
 			return cue("Out of fuel   ·   %.2f km peak" % (predicted/1000.0),"Try more fuel or a more efficient motor. Esc to refit.","menu","Flight menu")
 		return {}
-	var tip: bool = id in ["arc","orbit"] and not s.training.turn
+	var tip: bool = profile in ["arc","orbit"] and not s.training.turn
 	var at := maxi(200,int(timing.get("turn",250)))
 	if tip and a.alt<at:
-		return cue("Vertical climb   ·   %.0f m" % a.alt,"Plan to turn east at %d m. A / D trims pitch." % at)
+		return cue("Vertical climb   ·   %.0f m" % a.alt,"Plan to turn %s at %d m. A / D trims pitch." % [bearing,at])
 	var called := Flight.cutoff_called(s,state.events)
 	if tip and not called and not engineer:
-		return cue("Begin the turn   ·   %.0f m" % a.alt,"More sideways speed carries you farther. A / D trims pitch.","tip","Turn east")
+		return cue("Begin the turn   ·   %.0f m" % a.alt,"More sideways speed carries you farther. A / D trims pitch.","tip","Turn "+bearing)
 	if Program.Assembly.solid(stage):
 		return cue("Pipit   ·   %.1f s to burnout" % (s.fuel[s.stage]/stage.flow),"Fixed thrust. Drop both motors with Space when empty.")
 	var peak := "%.2f km" % (predicted/1000.0) if predicted<100000 else "over 100 km"
@@ -85,7 +87,8 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 		var text := "Review the missed steps and retry with the same design."
 		if passed:
 			title = Program.FLIGHTS[id].name+" complete   ·   %.1f m/s" % s.recovery.speed
-			text = Program.FLIGHTS[id].award
+			var points := Program.research_receipt(state.events)
+			text = points if points!="" else "Review the flight and choose your next mission."
 			if "trip" in s.expedition:
 				title = "Shipment recovered   ·   %.1f m/s" % s.recovery.speed
 				text = Program.feedback(state.events)
@@ -107,9 +110,9 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 			"arc":"Wait for 200 m. Then call the turn toward the east.",
 			"orbit":"After cutoff, queue a prograde burn at the high point."
 		}.get(id,"Reach orbit first. Open P for the flight checklist.")
-		if id in Program.SUBORBITAL+["orbit"] and not s.guided:
+		if not s.guided:
 			text = "Hand flight. Cut with X near a 2 km predicted peak." if id=="hop" else "Cut with X near an 8 km predicted peak."
-			if id in ["arc","orbit"]: text = "Turn east after 200 m. Cut with X near %d km." % (12 if id=="orbit" else 8)
+			if id not in ["hop","edge"]: text = "Turn %s above 200 m. Cut with X near %d km." % ["north" if id in Program.POLAR else "east",8 if id=="arc" else 12]
 			if not state.get("timing",{}).is_empty(): text = "Hand cutoff cue at %.1f s after release. Press X." % state.timing.seconds
 			if state.crew.size()==2 and seat!=state.pilot: text = "Call cutoff during the climb. The pilot cuts power."
 		if "lander" in s.ops.kits: text = "Lark rides above the pod. Its cover opens at 6.5 km."
@@ -118,7 +121,7 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 	if s.mode in ["pad","spool","burn"] or not s.plan.is_empty() or not state.suits.is_empty() or not state.watch.is_empty():
 		return {}
 	var a := Orbit.metrics(s)
-	if id in Program.SUBORBITAL+["orbit"] and s.mode=="manual" and not Recovery.capsule(s) and a.vr>0 and s.recovery.phase=="stowed" and (id!="orbit" or not s.training.insert):
+	if Flight.hand_climb(s):
 		var guidance := climb(state,a,seat)
 		if not guidance.is_empty(): return guidance
 	if id in Program.SUBORBITAL and not Recovery.capsule(s):

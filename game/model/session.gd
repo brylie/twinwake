@@ -61,6 +61,7 @@ var pending_freight := {}
 var rover_drafts := {}
 var program_error := ""
 var damaged_program := false
+var backup_program := false
 var scored := false
 var shelf := Workshop.empty()
 var shelf_error := ""
@@ -128,11 +129,14 @@ func _init(directory: String = "", lunar: bool = false, program: bool = false) -
 				program_error = "Unreadable lunar chart. Progress stays in memory."
 				damaged_program = true
 			if saved.format<7: saved.research = []
+			if saved.format<8:
+				backup_program = existing
+				saved.research = preload("res://game/model/legacy_research.gd").upgrade(saved.get("research"),records)
 			if Technology.valid(saved.get("research"),records):
 				research = saved.research
 				if not records.is_empty() and "rocket" in saved:
 					var rocket := Assembly.decode(saved.rocket)
-					if not rocket.is_empty() and Assembly.check(rocket) == "" and Program.hardware_issue(rocket, records, research) == "":
+					if not rocket.is_empty() and Assembly.check(rocket) == "" and Program.hardware_issue(rocket,research) == "":
 						recovered_design = rocket
 			else:
 				# Keep recovered missions readable and leave the original intact.
@@ -150,15 +154,29 @@ func _init(directory: String = "", lunar: bool = false, program: bool = false) -
 		assignment = next_assignment()
 		design = Assembly.pod() if recovered_design.is_empty() else recovered_design.duplicate(true)
 		design.revision = 1
-		guided = assignment not in Program.SUBORBITAL
+		guided = default_assist(assignment)
 	else:
 		design = Assembly.starter()
 
 
 func next_assignment() -> String:
-	if lunar_start and "heavy" not in records and Program.available("heavy", records):
+	if lunar_start and "heavy" not in records and Program.ready("heavy",records,research):
 		return "heavy"
-	return Program.next_flight(records)
+	var next := Program.next_flight(records)
+	if Program.ready(next,records,research): return next
+	# A flight can be next on the map while still missing hardware.
+	# Restore an eligible assignment so the crew can earn more RP.
+	for id: String in Program.FLIGHTS:
+		if id not in records and Program.ready(id,records,research): return id
+	var done := records.keys()
+	done.reverse()
+	for id: String in done:
+		if Program.ready(id,records,research): return id
+	return "hop"
+
+
+func default_assist(id: String) -> bool:
+	return id=="" or (id not in Program.SUBORBITAL and "guidance" in research)
 
 
 func flush_survey() -> void:
@@ -281,7 +299,7 @@ func return_program(player: int, cmd: Dictionary) -> String:
 		return "The rocket changed. Review it before returning."
 	var target: String = paused_program.get("assignment", next_assignment())
 	var rocket: Dictionary = paused_program.get("design", recovered_design)
-	var issue := Program.hardware_issue(rocket, records, research) if not rocket.is_empty() else ""
+	var issue := Program.hardware_issue(rocket,research) if not rocket.is_empty() else ""
 	if issue != "": return issue
 	var current := design
 	issue = select_flight(player, target)
@@ -309,15 +327,17 @@ func select_flight(player: int, id: Variant, keep: bool=false) -> String:
 	if not id is String: return "Choose a mission on the map."
 	if id!="" and not Program.available(id,records):
 		return Program.unlock_hint(id,records)
+	var missing := Program.research_issue(id,research)
+	if missing!="": return missing
 	if keep:
 		if id == "": return "Choose a mission for this rocket."
-		var error := Program.hardware_issue(design,records,research)
+		var error := Program.hardware_issue(design,research)
 		if error!="": return error
 		if design.parts.is_empty(): return "Build a rocket first."
 		if assignment=="": free_design = design.duplicate(true)
 		if assignment != id:
 			assignment = id
-			guided = id not in Program.SUBORBITAL
+			guided = default_assist(id)
 			timing = {}
 			pending_freight = {}
 		locks.clear()
@@ -338,7 +358,7 @@ func select_flight(player: int, id: Variant, keep: bool=false) -> String:
 	timing = {}
 	pending_freight = {}
 	locks.clear()
-	guided = id not in Program.SUBORBITAL
+	guided = default_assist(id)
 	saved_revision = 0
 	return ""
 
@@ -392,6 +412,10 @@ func log_landing() -> void:
 
 func store_program() -> void:
 	if not damaged_program and archive.root!="":
+		if backup_program:
+			program_error = archive.preserve_program()
+			if program_error!="": return
+			backup_program = false
 		var data := {"format":Program.FORMAT,"records":records,"research":research,"outpost":outpost,"moon":program_moon}
 		if not recovered_design.is_empty(): data.rocket = recovered_design
 		program_error = archive.write(Archive.PROGRAM, data)
@@ -435,9 +459,9 @@ func workshop_command(player: int, cmd: Dictionary) -> String:
 		if cmd.get("clear")==true:
 			timing = {}
 			return ""
-		if assignment not in Program.SUBORBITAL+["orbit"] or not TestRange.valid_mark(cmd.get("seconds"),cmd.get("turn")):
+		if assignment=="" or not TestRange.valid_mark(cmd.get("seconds"),cmd.get("turn")):
 			return "Choose a cutoff in the test range."
-		if cmd.turn>0 and assignment not in ["arc","orbit"]: return "Use a vertical test for this mission."
+		if cmd.turn>0 and TestRange.profile(assignment) not in ["arc","orbit"]: return "Use a vertical test for this mission."
 		if Assembly.check(design)!="": return "Finish the airframe first."
 		timing = {"seconds":cmd.seconds,"turn":int(cmd.turn),"revision":design.revision}
 		return ""
@@ -453,7 +477,7 @@ func workshop_command(player: int, cmd: Dictionary) -> String:
 	var saved := Workshop.draft(shelf,slot)
 	if saved.is_empty(): return "That slot is empty."
 	if assignment!="":
-		var issue := Program.hardware_issue(saved,records,research)
+		var issue := Program.hardware_issue(saved,research)
 		if issue!="": return issue
 	design = Workshop.refit(saved,design)
 	mount_order()
@@ -635,6 +659,12 @@ func award() -> void:
 				fresh.append(milestone)
 	else:
 		earned[assignment] = Program.record_flight(flight.s,design,flight.events,records)
+	# Save the next repeat number with the flight. Resuming a coast can
+	# pay once, even after a restart. A first flight has no such number.
+	var replay: bool = assignment in records and fresh.is_empty() \
+			and flight.s.training.get("replay",0)==int(records[assignment].get("replays",0))+1
+	if replay:
+		earned[assignment].replays = int(records[assignment].get("replays",0))+1
 	if not Program.valid_records(earned) or not Outpost.valid(next,earned):
 		program_error = "Recovery did not match the program. No stock or awards changed."
 		return
@@ -644,8 +674,7 @@ func award() -> void:
 		for id: String in Technology.CHALLENGES:
 			if Technology.achieved(id,earned) and not Technology.achieved(id,records):
 				details.append(Technology.CHALLENGES[id].name)
-		var returned := Technology.spent(records,research)-Technology.spent(earned,research)
-		if returned>0: details.append("%d refunded" % returned)
+		if replay: details.append("Repeat flight")
 		var receipt := "+%d RP" % gained
 		if not details.is_empty(): receipt += "   ·   "+", ".join(details)
 		Objectives.record(flight.events,flight.s,"research",receipt)
@@ -704,6 +733,8 @@ func dispatch(player: int, cmd: Dictionary) -> String:
 		return "Choose an unlocked Oru freight project."
 	if id!="" and not Program.available(id,records):
 		return Program.unlock_hint(id,records)
+	var missing := Program.research_issue(id,research)
+	if missing!="": return missing
 	if cmd.get("revision")!=design.revision or cmd.get("base")!=outpost.revision:
 		return "Review the latest rocket and outpost before loading."
 	var choices := ["keep","standard","heavy"] if id == "" else ["keep","pod"]
@@ -727,12 +758,12 @@ func dispatch(player: int, cmd: Dictionary) -> String:
 			if player!=1: return "The host chooses the project. Both seats can change the current load."
 			if 2 in locks.values(): return "Ask your crewmate to release their part first."
 			if id != "":
-				issue = Program.hardware_issue(design, records, research)
+				issue = Program.hardware_issue(design,research)
 				if issue!="": return issue
 			if id=="": pause_program()
 			if assignment=="": free_design = design.duplicate(true)
 			assignment = id
-			guided = true
+			guided = default_assist(id)
 			locks.clear()
 		load_freight(p)
 		return ""
@@ -773,7 +804,9 @@ func command(player: int, cmd: Dictionary) -> String:
 			if reason=="":
 				# Electrolysis can finish the reserve using resources
 				# made available by the last sample-return flight.
-				if outpost.freight.reserve and "fuel" not in records: records.fuel = records.returns.duplicate()
+				if outpost.freight.reserve and "fuel" not in records:
+					records.fuel = records.returns.duplicate()
+					records.fuel.erase("replays")
 				store_program()
 			return reason
 		if cmd.op=="plan_site":
@@ -821,6 +854,8 @@ func command(player: int, cmd: Dictionary) -> String:
 		if cmd.op == "assist":
 			if player != pilot or not cmd.get("enabled") is bool:
 				return "Only the pilot can set ascent assist."
+			if cmd.enabled and assignment!="" and "guidance" not in research:
+				return "Research Guidance in Technology or fly by hand."
 			guided = cmd.enabled
 			return ""
 		if cmd.op in ["empty", "starter", "load_design", "resume", "record", "finish"]:
@@ -859,6 +894,8 @@ func command(player: int, cmd: Dictionary) -> String:
 				return "Only the pilot can launch."
 			if not cmd.get("guided") is bool or cmd.get("revision") != design.revision:
 				return "Check the latest design before launch."
+			if cmd.guided and assignment!="" and "guidance" not in research:
+				return "Research Guidance in Technology or fly by hand."
 			var issue := Assembly.check(design)
 			if issue == "":
 				issue = Program.preflight(assignment,design,records,outpost,research)
@@ -867,6 +904,8 @@ func command(player: int, cmd: Dictionary) -> String:
 			locks.clear()
 			guided = cmd.guided
 			flight = Flight.new(design,guided,assignment,outpost)
+			if assignment in records:
+				flight.s.training.replay = int(records[assignment].get("replays",0))+1
 			prepare_moon()
 			logging_attempt = assignment in Program.SUBORBITAL+["orbit"]
 			if crew.size()==2 and assignment in Program.SUBORBITAL:
@@ -992,7 +1031,7 @@ func restore(op: String) -> String:
 		if loaded.is_empty():
 			return "Missing, incompatible or damaged design."
 		if assignment != "":
-			var issue := Program.hardware_issue(loaded, records, research)
+			var issue := Program.hardware_issue(loaded,research)
 			if issue != "": return issue + " Try this design in Free flight."
 			design = Workshop.refit(loaded, design)
 		else:
@@ -1015,7 +1054,11 @@ func restore(op: String) -> String:
 		if lesson != "" and not Program.available(lesson,records):
 			return "Restore the matching flight program first."
 		if lesson != "":
-			var issue := Program.hardware_issue(loaded.design, records, research)
+			if loaded.flight.s.guided and "guidance" not in research:
+				return "Research Guidance before loading this assisted flight."
+			var missing := Program.research_issue(lesson,research)
+			if missing!="": return missing
+			var issue := Program.hardware_issue(loaded.design,research)
 			if issue != "": return issue
 		if lesson != "" and assignment == "":
 			free_design = design.duplicate(true)
@@ -1041,15 +1084,28 @@ func restore(op: String) -> String:
 	return ""
 
 
+func prepare_part(part: Dictionary) -> void:
+	# Sandbox defaults use Heron and a long booster. Even a bare insert
+	# from a guest must produce a part this program can actually own.
+	if assignment=="": return
+	Program.training_part(part,assignment)
+	if part.kind in ["engine","radial"] and not Technology.allowed(part.get("motor","heron"),research):
+		part.motor = "kestrel"
+	if part.kind in ["tank","radial"]:
+		var size := Technology.limits(research)
+		part.length = minf(part.length,size.x)
+		part.diameter = minf(part.diameter,size.y)
+
+
 func edit(player: int, cmd: Dictionary) -> String:
 	var solid: bool = cmd.op=="attach" and cmd.get("kind")=="radial" and cmd.get("motor")=="pipit"
-	if assignment != "" and cmd.op in ["insert","attach"] and cmd.get("kind") is String and not Technology.allowed("pipit" if solid else cmd.kind,records,research):
+	if assignment != "" and cmd.op in ["insert","attach"] and cmd.get("kind") is String and not Technology.allowed("pipit" if solid else cmd.kind,research):
 		return "That part is locked. Check Technology or try it in Free flight."
 	if cmd.op == "release":
 		release(player)
 		return ""
 	if cmd.op in ["add_stage","swap_stages"]:
-		if assignment!="" and not Technology.allowed("decoupler",records,research): return "Unlock inline staging first."
+		if assignment!="" and not Technology.allowed("decoupler",research): return "Research Stage ring in Technology."
 		if cmd.get("revision")!=design.revision: return "The stack changed. Review the engine first."
 		if cmd.op=="swap_stages":
 			if Assembly.check(design,false)!="": return "Finish both stages before swapping."
@@ -1092,7 +1148,7 @@ func edit(player: int, cmd: Dictionary) -> String:
 		var added := Assembly.attach(design, cmd.kind)
 		if added < 0:
 			return "Already fitted. Select it to edit."
-		Program.training_part(Assembly.lookup(design,added),assignment)
+		prepare_part(Assembly.lookup(design,added))
 		if cmd.kind == "lander": mount_order()
 		if solid: Assembly.fit_motor(Assembly.lookup(design,added),"pipit")
 		release(player)
@@ -1106,7 +1162,8 @@ func edit(player: int, cmd: Dictionary) -> String:
 		if "motor" in cmd:
 			if cmd.kind!="engine" or not Assembly.fits_motor(cmd.kind,cmd.motor):
 				return "Choose an engine model."
-			if assignment!="" and not Technology.allowed(cmd.motor,records,research): return "Earn this engine first."
+			if assignment!="" and not Technology.allowed(cmd.motor,research):
+				return "Research "+Technology.NODES[cmd.motor].name+" in Technology."
 		if design.parts.size() >= Assembly.MAX_PARTS:
 			return "This bay holds up to 12 parts."
 		var slot := int(cmd.slot)
@@ -1118,7 +1175,7 @@ func edit(player: int, cmd: Dictionary) -> String:
 			return "Ask your crewmate to release the equipment."
 		release(player)
 		var added := Assembly.insert(design, slot, cmd.kind)
-		Program.training_part(design.parts[slot],assignment)
+		prepare_part(design.parts[slot])
 		if "motor" in cmd: design.parts[slot].motor = cmd.motor
 		locks[str(added)] = player
 		return ""
@@ -1144,7 +1201,7 @@ func edit(player: int, cmd: Dictionary) -> String:
 			if item.kind not in Assembly.OPTIONS or Assembly.solid(item): return "No upgrade for this part."
 			var name: String = Assembly.OPTIONS[item.kind]
 			if cmd.enabled:
-				if assignment!="" and not Technology.available(name,records,research):
+				if assignment!="" and not (name in research):
 					return "Research "+Technology.NODES[name].name+" first."
 				item.option = name
 			else:
@@ -1175,9 +1232,10 @@ func edit(player: int, cmd: Dictionary) -> String:
 		"motor":
 			if not Assembly.fits_motor(item.kind,cmd.get("motor")):
 				return "Select an engine model."
-			var pair_locked: bool = item.kind=="radial" and cmd.motor!="pipit" and not Technology.allowed("radial",records,research)
-			if assignment!="" and (not Technology.allowed(cmd.motor,records,research) or pair_locked):
-				return "Earn this engine in the technology tree first."
+			var pair_locked: bool = item.kind=="radial" and cmd.motor!="pipit" and not Technology.allowed("radial",research)
+			if assignment!="" and pair_locked: return "Research Liquid pair in Technology."
+			if assignment!="" and not Technology.allowed(cmd.motor,research):
+				return "Research "+Technology.NODES[cmd.motor].name+" in Technology."
 			Assembly.fit_motor(item,cmd.motor)
 			design.revision += 1
 			return ""
@@ -1189,7 +1247,7 @@ func edit(player: int, cmd: Dictionary) -> String:
 			return ""
 		"rover_part":
 			if cmd.get("revision")!=design.revision: return "Trail changed. Check the latest design."
-			if assignment!="" and not Technology.allowed("trail",records,research): return "Recover Oru and back to unlock Trail."
+			if assignment!="" and not Technology.allowed("trail",research): return "Research Trail rover in Technology."
 			var problem := Assembly.TrailKit.fit(item,cmd.get("slot"),cmd.get("part"))
 			if problem!="": return problem
 			design.revision += 1
@@ -1197,8 +1255,8 @@ func edit(player: int, cmd: Dictionary) -> String:
 		"load_lander":
 			if item.kind!="lander" or cmd.get("payload") not in Assembly.FREIGHT:
 				return "Choose one pallet for the Oru lander."
-			if cmd.payload=="scout" and assignment!="" and not Technology.allowed("trail",records,research):
-				return "Recover Oru and back to unlock Trail."
+			if cmd.payload=="scout" and assignment!="" and not Technology.allowed("trail",research):
+				return "Research Trail rover in Technology."
 			if cmd.payload!="scout":
 				stow_rover(item)
 				item.erase("rover_kit")
@@ -1227,7 +1285,7 @@ func edit(player: int, cmd: Dictionary) -> String:
 				return "Tank dimensions outside the permitted range."
 			if Assembly.solid(item) and cmd.diameter!=Assembly.MIN_DIAMETER: return "Solid boosters use a fixed bore."
 			if assignment != "":
-				var cap := Technology.limits(records,research)
+				var cap := Technology.limits(research)
 				if not Technology.fits(cmd.length,cmd.diameter,cap):
 					return "Program limit is %.1f m long and %.1f m wide." % [cap.x,cap.y]
 			item.length = roundf(cmd.length * 10.0) / 10.0

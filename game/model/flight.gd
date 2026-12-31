@@ -99,9 +99,15 @@ func normal(reason: String = "") -> void:
 	last_stop = reason
 
 
+static func hand_climb(v: Dictionary) -> bool:
+	return v.training.id!="" and not v.training.insert and v.mode=="manual" and v.body==Orbit.HOME \
+		and v.recovery.phase=="stowed" and not v.impacted and v.plan.is_empty() and Orbit.dot_rv(v)>0 \
+		and (not v.guided or v.training.id in TestRange.TARGETS) and not Orbit.stable(v)
+
+
 func prediction() -> float:
 	if Assembly.solid(stages[s.stage]) and s.fuel[s.stage]>0.0: return 0.0
-	if s.training.id not in TestRange.TARGETS or s.mode!="manual" or s.body!=Orbit.HOME or s.impacted or Recovery.capsule(s) or Orbit.dot_rv(s)<=0.0:
+	if not hand_climb(s):
 		return 0.0
 	if s.time-estimate_at>=0.1:
 		estimate = minf(1e9,TestRange.coast_peak(s,stages))
@@ -157,7 +163,7 @@ func measure() -> void:
 	if t.peak < Orbit.AIR and h >= Orbit.AIR:
 		mark("clear_air")
 	t.peak = maxf(t.peak,h)
-	if t.id in ["arc","orbit"] and not t.turn and h>200 and s.mode=="manual" and s.throttle>0 and s.vy>5.0 and Orbit.dot_rv(s)>0:
+	if TestRange.profile(t.id) in ["arc","orbit"] and not t.turn and h>200 and s.mode=="manual" and s.throttle>0 and Orbit.metrics(s).vt>5.0 and Orbit.dot_rv(s)>0:
 		t.turn = true
 		mark("tip")
 	t.range = Orbit.R*acos(clampf(s.x/r,-1.0,1.0))
@@ -432,8 +438,8 @@ static func landing_issue(vessel: Dictionary) -> String:
 func control(cmd: Dictionary) -> String:
 	if s.mode == "pad":
 		if cmd.op == "course":
-			if not s.guided or not Assembly.whole(cmd.get("value"), -60, 90) or int(cmd.value) not in Vehicle.COURSES:
-				return "Choose a listed flight path with ascent assist."
+			if not Assembly.whole(cmd.get("value"), -60, 90) or int(cmd.value) not in Vehicle.COURSES:
+				return "Choose a listed launch course."
 			s.course = int(cmd.value)
 			return ""
 		if cmd.op != "ignite":
@@ -530,17 +536,17 @@ func control(cmd: Dictionary) -> String:
 			s.ops.target = cmd.target
 			s.plan = proposed
 		"call_cut":
-			if s.training.id not in TestRange.TARGETS or s.training.insert or s.mode!="manual" or s.throttle<=0.0 or Orbit.dot_rv(s)<=0.0:
+			if not hand_climb(s) or s.throttle<=0.0:
 				return "Call cutoff while the pilot is climbing under power."
 			if cutoff_called(s,events): return "Cutoff already called."
 			log_climb("call_cut","Engineer called cutoff")
 		"tip":
-			var hand: bool = s.mode=="manual" and s.training.id in ["arc","orbit"] and s.throttle>0.0
+			var hand: bool = hand_climb(s) and TestRange.profile(s.training.id) in ["arc","orbit"] and s.throttle>0.0
 			if (not hand and (s.training.id!="arc" or s.mode!="ascent")) or s.training.turn or Orbit.distance(s)<Orbit.R+200.0 or Orbit.dot_rv(s)<=0.0:
 				return "Call the turn while climbing under power above 200 m."
 			s.training.turn = true
 			if hand:
-				Attitude.target(s,TestRange.turn_pitch(s.training.id),0.0,"ascent")
+				Attitude.target(s,TestRange.turn_pitch(s.training.id),Vehicle.ascent_heading(s),"ascent")
 			mark("tip")
 		"queue":
 			if can_queue(s):
@@ -630,7 +636,7 @@ func log_climb(key: String, title: String) -> void:
 
 
 func set_power(power: float) -> void:
-	if power==0 and s.throttle>0 and s.training.id in TestRange.TARGETS and not s.training.insert and Orbit.dot_rv(s)>0:
+	if power==0 and s.throttle>0 and hand_climb(s):
 		log_climb("cutoff","Pilot cutoff at %.0f m" % (Orbit.distance(s)-Orbit.R))
 	# Trimming thrust during a hand-flown pitch-over leaves the target
 	# alone. Cutting, steering or taking over from guidance cancels it.
@@ -639,10 +645,10 @@ func set_power(power: float) -> void:
 
 
 static func can_queue(vessel: Dictionary) -> bool:
-	if vessel.training.id!="orbit" or vessel.training.insert or vessel.mode!="manual" or vessel.throttle>0 or not vessel.plan.is_empty():
+	if TestRange.profile(vessel.training.id)!="orbit" or not hand_climb(vessel) or vessel.throttle>0:
 		return false
 	var a := Orbit.metrics(vessel)
-	return vessel.body==Orbit.HOME and vessel.recovery.phase=="stowed" and a.bound and a.vr>0 and a.ap>Orbit.HOME_CLEAR and vessel.fuel[vessel.stage]>0
+	return a.bound and a.ap>Orbit.HOME_CLEAR and vessel.fuel[vessel.stage]>0
 
 
 func manual(keep_turn: bool = false) -> void:
@@ -754,6 +760,10 @@ func tick(dt: float) -> void:
 		if s.release_at - s.time <= 1e-10:
 			s.time = s.release_at
 			s.mode = "ascent" if s.guided else "manual"
+			if not s.guided and s.course!=0:
+				# Roll onto the crew's selected azimuth while still vertical.
+				# The pilot decides when to pitch over and cut thrust.
+				Attitude.target(s,PI/2,Vehicle.ascent_heading(s),"ascent")
 			Objectives.record(events, s, "liftoff", "Clamps released")
 			if dt - held > 1e-10:
 				tick(dt - held)

@@ -165,7 +165,7 @@ func exercise() -> void:
 	await button("refit")
 	await button("bench:tech")
 	await capture("earned")
-	for id in ["ibis","decoupler","pipit"]:
+	for id in ["ibis","decoupler","pipit","shield"]:
 		await button("bench:node:"+id)
 		await button("bench:research:"+id)
 		await button("bench:research:"+id)

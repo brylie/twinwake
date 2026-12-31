@@ -93,17 +93,18 @@ func task_list(c: UI, state: Dictionary) -> void:
 	if end and focus=="":
 		var won := missing.is_empty()
 		c.label(x,top+24,"RECOVERED" if won else "TRY AGAIN",14,UI.SEA if won else UI.GOLD,true)
-		var note: String = spec.award if won else Program.STEPS[current][1]
+		var note := "Review your research options." if won else str(Program.STEPS[current][1])
 		if won and ("trip" in s.expedition or id=="courier"):
 			note = Program.feedback(state.events)
 		if s.impacted:
 			note = state.events.back().title+". "+note
 		if won:
 			var total := Program.Technology.balance(state.records,state.research)
-			var receipt := ""
-			for event: Dictionary in state.events:
-				if event.id=="research": receipt = event.title
-			if id in Flight.TestRange.TARGETS and receipt!="": note = receipt+". "+note+"."
+			var receipt := Program.research_receipt(state.events)
+			if receipt!="":
+				if "trip" in s.expedition or id=="courier":
+					note = receipt.split("   ")[0]+"    ·    "+note
+				else: note = receipt+"    ·    Spend in Technology or save for later."
 			if id not in Flight.TestRange.TARGETS and c.link.seat==1:
 				# A long checklist leaves room for the shortcut in the header.
 				c.button("review_tech",Rect2(x+144,top+4,214,29),"Technology    ·    %d RP    ›" % total,UI.FIELD,true,14,

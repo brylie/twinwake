@@ -181,6 +181,17 @@ func second_release(directory: String) -> void:
 	check(f.s.body==Orbit.MOON and not f.s.impacted,"Transfer from 0.2.0 still reaches Oru")
 
 
+func retained_history(host: Session, original: Dictionary) -> bool:
+	# Only the explicit credit for converted equipment may be added.
+	# Every measurement, event and flight revision must stay identical.
+	var copy := host.records.duplicate(true)
+	if "hop" not in copy: return false
+	copy.hop.erase("prior_rp")
+	var prior_balance := 1+2*original.size()
+	return copy==original and not host.damaged_program \
+			and Session.Technology.balance(host.records,host.research)>=prior_balance
+
+
 func third_release(directory: String) -> void:
 	# All three files came from the built-in pilot flying commit c8e2223.
 	var old := Archive.new(directory)
@@ -188,7 +199,7 @@ func third_release(directory: String) -> void:
 	var vessel: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/lander-v3.json"))
 	check(old.write(Archive.PROGRAM,program)=="" and old.write(Archive.COAST,vessel)=="","0.3.0 fixtures")
 	var host := Session.new(directory)
-	check(host.records==program.records and host.records.size()==14,"All fourteen recovery records migrate")
+	check(retained_history(host,program.records) and host.records.size()==14,"All fourteen recovery records migrate")
 	check(host.outpost==Session.Outpost.initial() and Session.Program.available("scout",host.records),"Rover branch unlocks with a fresh site ledger")
 	act(host,"resume")
 	if host.flight==null: return
@@ -211,7 +222,9 @@ func third_release(directory: String) -> void:
 	host.advance(28)
 	check(f.s.lander.is_empty() and Orbit.stable(f.s),"Restore the return ship")
 	host.store_program()
-	check(old.read(Archive.PROGRAM).format==Session.Program.FORMAT and Session.new(directory).records==program.records,"Save upgraded program")
+	var reopened := Session.new(directory)
+	check(old.read(Archive.PROGRAM).format==Session.Program.FORMAT and reopened.records==host.records and retained_history(reopened,program.records),"Save upgraded program")
+	check(old.read(Archive.PRE_RESEARCH)==program,"Keep exact earlier program for the old release")
 	rescue_return(directory)
 
 
@@ -248,7 +261,7 @@ func fourth_release(directory: String) -> void:
 	var vessel: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/supply-v4.json"))
 	check(old.write(Archive.PROGRAM,program)=="" and old.write(Archive.FINISH,vessel)=="","0.4.0 fixtures")
 	var host := Session.new(directory)
-	check(host.records==program.records and host.records.size()==21,"Keep all 21 records")
+	check(retained_history(host,program.records) and host.records.size()==21,"Keep all 21 records")
 	var before: Dictionary = program.outpost
 	var layout := Session.Outpost.Plan.default_layout(true)
 	check(host.outpost.layout==layout and host.outpost.crew and host.outpost.garden,"Retain earlier building positions")

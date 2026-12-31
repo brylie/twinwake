@@ -154,14 +154,12 @@ func compatibility() -> void:
 	var id: int = program.design.lander.id
 	program.design.lander.payload = "empty"
 	check(program.command(1,{"op":"reserve","id":id})=="","reserve Lark")
-	check(program.command(1,{"op":"load_lander","id":id,"payload":"scout"})!="" and program.design.lander.payload=="empty","program requires a recovered lunar flight")
+	check(program.command(1,{"op":"load_lander","id":id,"payload":"scout"})!="" and program.design.lander.payload=="empty","program requires Trail research")
 
 
 func stowed_rover() -> void:
-	var crew := Session.new("",false,true)
-	crew.assignment = "scout"
-	for mission: String in Session.Program.FLIGHTS:
-		crew.records[mission] = {}
+	var crew := Session.new("",true)
+	check(crew.command(1,{"op":"assignment","id":"scout"})=="","select an equipped survey program")
 	crew.design = Session.Program.blueprint("scout",1)
 	var part: Dictionary = crew.design.lander
 	part.rover_kit = HEAVY.duplicate()

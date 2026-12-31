@@ -38,6 +38,8 @@ func prepare(id: String) -> void:
 		return
 	host = Session.new(folder)
 	host.join()
+	research_for(id)
+	if id!="" and stack=="heavy": buy(["heavy_tank"])
 	previous = host.outpost.duplicate(true)
 	var cmd := {"op":"dispatch","id":id,"stack":"pod" if id!="" else stack,"plan":itinerary,"base":host.outpost.revision,"revision":host.design.revision}
 	check(host.command(2,cmd)!="","guest cannot overwrite shared vehicle")

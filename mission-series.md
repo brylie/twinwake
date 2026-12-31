@@ -7,24 +7,24 @@ the pilot seat between flights so both players practise each job.
 
 ## Pick a route
 
-| Milestone | First recover | What you earn or practice |
+| Milestone | First recover | What to bring or practice |
 | --- | --- | --- |
-| First splash | Start here | 2.4 × 1.6 m tanks and heat shield |
-| Edge of space | First splash | 3.0 × 1.8 m tanks, inline staging and downrange guidance |
-| Across the bay | Edge of space | 4.0 × 2.0 m tanks, Heron and orbit guidance |
-| Close the orbit | Across the bay | 5.0 × 2.6 m tanks, liquid side boosters, sensors and payload equipment |
-| Pole to pole | Close the orbit | Polar surveying |
-| First signal | Close the orbit | Docking collar and cargo arm |
-| Outside the hatch | Close the orbit | Orbital repairs and the route to Oru |
-| Eyes on Ardin | Pole to pole and First signal | Polar observation satellite |
-| Meet Harbor | First signal | Station visits and rescue seats |
-| Repair Kite | First signal and Outside the hatch | Satellite servicing |
-| Supply run | Meet Harbor | Standby rescue assignment |
-| Lifeboat | Supply run | Four-seat recovery |
-| Around Oru | Outside the hatch | Lark stage |
-| Oru and back | Meet Harbor and Around Oru | Return a lunar sample |
-| First tracks | Oru and back | Land Trail, compare sites and choose a beacon |
-| Waystation core | Oru and back and First signal | Deploy the relay and unlock 5.8 × 3.0 m tanks |
+| First splash | Start here | Parachutes, a light fuel load and a hand cutoff |
+| Edge of space | First splash | Research the heat shield for 1 RP and fit it for this and all later returns |
+| Across the bay | Edge of space | Turn east while climbing and measure the distance home |
+| Close the orbit | Across the bay | Queue circularization, then plan a retrograde return |
+| Pole to pole | Close the orbit | Fit surface radar and fly north |
+| First signal | Close the orbit | Fit wings, radio and a cargo bay for Kite |
+| Outside the hatch | Close the orbit | Bring a gravimeter and solar wings for a spacewalk |
+| Eyes on Ardin | Pole to pole and First signal | Place an observation satellite in polar orbit |
+| Meet Harbor | First signal | Fit a docking collar and match the station’s orbit |
+| Repair Kite | First signal and Outside the hatch | Bring a cargo arm to service the relay |
+| Supply run | Meet Harbor | Use a cargo arm to unload supplies |
+| Lifeboat | Supply run | Add rescue seats for a four-person return |
+| Around Oru | Outside the hatch | Record gravity and light during a lunar round trip |
+| Oru and back | Meet Harbor and Around Oru | Take Lark down to collect a lunar sample |
+| First tracks | Oru and back | Research Trail for 2 RP, land it, compare sites and choose a beacon |
+| Waystation core | Oru and back and First signal | Place a relay in lunar orbit |
 | Power and ice | First tracks and Waystation core | Set panel tilt and drill depth |
 | Room to breathe | Power and ice | Expand a two-person pressure habitat |
 | First residents | Room to breathe | Move in and fly the empty craft home |
@@ -71,10 +71,27 @@ rockets. Work along any branch, or switch between branches. The host
 confirms purchases for both seats. The other player can suggest a part,
 change that suggestion or withdraw it.
 
-Each program starts with 1 RP. A new milestone adds 2 RP, even if several
-milestones finish on one flight. Each optional challenge adds 1 RP once
-you bring the crew home. You can earn the bonuses on different attempts.
-A heavier launch later leaves your lightest successful record intact.
+Each program starts with **1 RP**. A successful return brings **3 RP per
+new milestone**, including flights that finish several projects. A
+successful repeat of a completed mission earns **1 RP**. Each new
+challenge earns **1 RP** once, even on a replay. Set your records on
+different flights. A heavier launch later leaves your lightest successful
+record intact. Resuming a saved coast and finishing the flight pays once.
+
+Look under **Required equipment** before committing to a mission. Both
+seats see the parts to fit, all missing research and the price including
+prerequisites. Wings and a radio share a single purchase. Open **Review**
+to see the required nodes marked in gold. After each purchase you can
+review the next one or go back to the same briefing. Research allows
+you to install equipment. The crew still builds the rocket.
+
+For example, First splash needs no purchases. A single recovery covers
+a Stage ring, Long tanks and Guidance at 1 RP each if you want all three.
+Save 1 RP for the Heat shield to fly Edge of space. If you have spent
+everything, choose **Replay First splash** and return safely. You can
+revisit any other completed mission too. You can cover the listed
+requirements along every branch without replays if you budget for them
+first. More ambitious vehicle designs may need additional research.
 
 | Bonus | Assignment | What to try |
 | --- | --- | --- |
@@ -83,17 +100,18 @@ A heavier launch later leaves your lightest successful record intact.
 | Tank train | Edge of space | Use at least two inline tanks. |
 | High science | Across the bay | Fit a gravimeter. Record gravity above 6.5 km while coasting at 1×. |
 
-The costs below are per purchase. Read each row from left to right.
-A part marked **Standard** is already available. If you bought it early,
-its cost has returned to your balance. Every required flight can be
-completed without spending a point. Use **Free flight** to try any build.
+Each arrow shows a prerequisite. You can start at any item without an
+incoming arrow. Costs are per purchase, in RP. Try a design with any
+combination of parts in **Free flight** before you spend.
 
-| Branch | First choice | Next | Next | Specialist equipment |
-| --- | --- | --- | --- | --- |
-| Propulsion | Ibis · 1 RP | Osprey · 2 RP | Heron · 3 RP | Petrel · 6 RP |
-| Staging | Stage ring · 1 RP | Pipit · 1 RP | Liquid pair · 2 RP | Crossfeed · 5 RP |
-| Tank tooling | Long tanks · 1 RP | Wide tanks · 2 RP | Heavy tanks · 3 RP | Composite · 5 RP |
-| Instruments | Science kit · 1 RP | Power & radio · 1 RP | Surface radar · 2 RP | Wide radar · 4 RP |
+| Branch | Research paths |
+| --- | --- |
+| Propulsion | Ibis 1 → Osprey 1 → Heron 2 → Petrel 6 |
+| Staging | Stage ring 1 → Pipit 1 → Liquid pair 1 → Crossfeed 5 |
+| Tank tooling | Long tanks 1 → Wide tanks 1 → Heavy tanks 3 → Composite 5 |
+| Instruments | Science kit 1 → Power & radio 1 → Surface radar 1 → Wide radar 4 |
+| Flight systems | Heat shield 1 · Guidance 1 · Docking collar 1 → Rescue seats 2 |
+| Cargo & exploration | Cargo bay 1 → Cargo arm 2 · Lark stage 3 → Trail rover 2 |
 
 <details>
 <summary>Four ways to fly First splash with one research point</summary>
@@ -112,7 +130,8 @@ the example time. The clock starts when the clamps release.
 
 These are hand flights at full thrust. Timing the stage separation
 and engine cutoff changes the result. Recover the pod safely in the
-precision band and all four routes open **Edge of space** with 3 RP.
+precision band on any of these routes for 4 RP. Research the Heat shield
+for 1 RP to fly **Edge of space**.
 
 </details>
 
@@ -172,7 +191,8 @@ and deploys the mains below 1.3 km and 155 m/s. Recover at 12 m/s or
 less. Solo, handle both jobs. **Refit & retry** keeps the stack and
 shows your recorded climb in blue the next time you open **R**.
 
-**Edge of space.** Keep your rocket, add a shield and clear 6.5 km. You can
+**Edge of space.** Open **Review Heat shield**, confirm the 1 RP purchase
+and return to the mission. Keep your rocket, fit the shield and clear 6.5 km. You can
 launch even when the predicted peak falls short. Try lengthening the
 tank or copying it. The two stock tanks at 30% with Swift can make the
 trip with a 31 s burn. Watch your peak and cut by hand. Compare the dry
@@ -197,18 +217,25 @@ the other engine and its fuel. Which order gives more Δv? Which can
 actually lift the stack? Use **Y** to compare without replacing the
 working rocket.
 
-**Close the orbit.** Try two stages with Heron engines. Below the pod,
-fit a 2.4 × 1.6 m tank, engine, decoupler, 3.8 × 2.0 m tank and engine,
-in that order. Fill both tanks. Keep the nose, shield and parachutes.
-Press **F** to fit the taller rocket in view. Ascent assist starts on.
-The rocket clears the tower vertically and pitches over as it gains speed.
-For a manual ascent with this design, switch assist off, turn east near
-250 m, then try cutting at 18.5 s. Check the predicted high point and
-leave fuel for insertion. On the rising coast, with a bound trajectory
+**Close the orbit.** The same heat shield and parachutes can take you
+through your first orbit. Try either of these designs with an ogive nose.
+
+- **One stage.** Mount a Kestrel under a full 2.4 × 1.6 m starter tank.
+  Turn east at 250 m and try cutting at 55.5 s after release. This
+  test flight reached an 11.8 km high point. Save fuel for insertion.
+- **Two stages.** Research Heron, Wide tanks and a Stage ring. From
+  the pod down, fit a 2.4 × 1.6 m tank, Heron, ring, 3.8 × 2.0 m tank
+  and another Heron. Fill both tanks. Press **F** to fit the taller
+  rocket in view. Turn east near 250 m and try cutting at 18.5 s.
+  If you researched Guidance, you can leave Ascent assist on to help
+  with the climb and staging.
+
+On the rising coast, with a bound trajectory
 that reaches above 8 km, the engineer queues circularization. The engine
 relights near the high point. Burning prograde here increases sideways
 speed and raises the opposite low point. Check that the engine is off
-and the low point clears 8 km. Drop the core, then plan the return.
+and the low point clears 8 km. Drop the spent core if you have one,
+then plan the return.
 
 1. The pilot turns **retrograde** with the attitude jets. Watch the ship
    rotate while the orbit stays put.
@@ -222,8 +249,10 @@ and the low point clears 8 km. Drop the core, then plan the return.
 
 ## Explore the planet and its orbit
 
-**Pole to pole.** Fit surface radar. In **G** the engineer sets 90°
-north before ignition. Check the inclination after insertion. Aim the beam
+**Pole to pole.** Research Science kit, Power & radio and Surface radar
+for 3 RP in total. Fit the radar. In **G** the engineer sets 90° north
+before ignition. With the single Kestrel design above, turn north at
+250 m and try a 56 s cutoff. Check the inclination after insertion. Aim the beam
 to either side in **G**. Accelerate together on a clear coast. Slow to
 1× above 70° latitude and add a pin on a revealed area. Discuss where
 you would land. Deorbit and recover. The host keeps surveyed terrain and

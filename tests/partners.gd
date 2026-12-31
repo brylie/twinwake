@@ -36,9 +36,23 @@ func press(who: int, id: String) -> void:
 	await draw_frames(2)
 
 
+func buy(nodes: Array) -> void:
+	await press(1,"bench:tech")
+	for node: String in Flight.Program.Technology.missing(nodes,game.link.state.research):
+		await press(1,"bench:node:"+node)
+		await press(1,"bench:research:"+node)
+		await press(1,"bench:research:"+node)
+		check(node in second.state.research,"Crew shares the purchase of "+node)
+	await press(1,"bench:close")
+
+
 func select(id: String) -> void:
 	await seat(1)
 	check(game.view.browsing and game.view.lessons.selected==id,"Next flight "+id)
+	if id=="edge":
+		check("keep_rocket" not in game.view.regions and "bench:tech:shield" in game.view.regions,"Both players review missing equipment")
+		await buy(["shield","guidance"])
+	if id=="orbit": await buy(["heron","decoupler","wide"])
 	await press(1,"keep_rocket" if id=="edge" else "prepare")
 	check(game.link.state.assignment==id and second.state.assignment==id,"Shared assignment")
 	if id != "edge":

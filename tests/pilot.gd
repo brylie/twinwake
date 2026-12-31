@@ -37,6 +37,21 @@ func act(op: String, data: Dictionary = {}, seat: int = 0) -> void:
 	check(problem == "",str(cmd)+"  "+problem)
 
 
+func buy(nodes: Array) -> void:
+	for node: String in Program.Technology.missing(nodes,host.research):
+		act("research",{"node":node,"revision":host.research.size()},1)
+		if failures: return
+
+
+func research_for(id: String) -> void:
+	# The test crew chooses the legacy two-stage carrier and assisted
+	# ascent. Manual and single-stage careers spend differently.
+	if id=="": return
+	buy(["guidance"]+Program.required(id))
+	if id not in Program.SUBORBITAL: buy(["heron","decoupler","wide"])
+	if id not in Program.SUBORBITAL+["orbit"]: buy(["radial"])
+
+
 func assemble(target: Dictionary = {}) -> void:
 	# Reproduce the reference flight profiles using the same operations as
 	# two players. The mission selector supplies only the command pod.
@@ -67,7 +82,7 @@ func assemble(target: Dictionary = {}) -> void:
 				for slot: String in plan:
 					act("rover_part",{"id":item.id,"revision":d.revision,"slot":slot,"part":plan[slot]},engineer)
 	act("release",{},engineer)
-	check(Program.hardware_issue(d,host.records,host.research)=="","Assembled with earned hardware")
+	check(Program.hardware_issue(d,host.research)=="","Assembled with earned hardware")
 
 
 func prepare(id: String) -> void:
@@ -77,6 +92,8 @@ func prepare(id: String) -> void:
 	if host.program_moon.places.is_empty(): host.program_moon.seed = 734051
 	if host.free_moon.places.is_empty(): host.free_moon.seed = 159373
 	host.join()
+	research_for(id)
+	if failures: return
 	act("assignment",{"id":id})
 	check(host.assignment == id,"assignment "+id)
 	assemble()
@@ -87,13 +104,18 @@ func prepare(id: String) -> void:
 		check(Assembly.check(d)!="","choose the first motor")
 		act("insert",{"revision":d.revision,"kind":"engine","slot":d.parts.size(),"motor":"swift"})
 		act("release")
+		# Earn the light-load bonus. This funds the test crew's extra
+		# boosters on its very first satellite launch.
+		act("reserve",{"id":d.parts[2].id},2)
+		act("fill",{"id":d.parts[2].id,"fill":25},2)
+		act("release",{},2)
 	for kit: String in Program.FLIGHTS[id].parts:
 		if Assembly.kit(d,kit).is_empty():
 			act("attach",{"kind":kit,"revision":d.revision},2)
 			act("release",{},2)
 	if id == "edge":
 		var tank: Dictionary = d.parts[2]
-		check(Program.preflight(id,d,host.records)=="" and Flight.TestRange.rehearse(d,id).peak<Orbit.AIR,"short tank can fly and miss")
+		check(Program.preflight(id,d,host.records,host.outpost,host.research)=="" and Flight.TestRange.rehearse(d,id).peak<Orbit.AIR,"short tank can fly and miss")
 		act("reserve",{"id":tank.id},2)
 		act("resize",{"id":tank.id,"length":1.6,"diameter":1.2},2)
 		act("release",{},2)

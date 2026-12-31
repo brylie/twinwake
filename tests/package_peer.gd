@@ -57,7 +57,11 @@ func exercise() -> void:
 	guest.send({"op":"attach","kind":"radial","revision":1})
 	if not expect(arrival(func():return guest.notice.contains("locked")) and guest.state.design==Assembly.pod(), "pair unavailable to guest before unlock"): return
 	guest.send({"op":"insert","kind":"engine","motor":"heron","revision":1,"slot":1})
-	if not expect(arrival(func():return guest.notice.contains("Earn this engine")) and guest.state.design==Assembly.pod(), "unearned engine unavailable"): return
+	if not expect(arrival(func():return guest.notice.contains("Research Heron")) and guest.state.design==Assembly.pod(), "missing engine research named without changing rocket"): return
+	guest.send({"op":"propose","node":"shield","revision":0})
+	if not expect(arrival(func():return guest.state.proposal=="shield") and guest.state.research.is_empty(), "guest can suggest the shield for Edge of space"): return
+	guest.send({"op":"research","node":"shield","revision":0})
+	if not expect(arrival(func():return guest.notice.contains("Only the host spends")) and guest.state.research.is_empty(), "guest cannot spend the shared RP"): return
 	guest.send({"op":"assignment","id":"","revision":1})
 	if not expect(arrival(func():return guest.notice.contains("host chooses")) and guest.state.assignment=="hop", "guest cannot switch the program to sandbox"): return
 	guest.send({"op":"insert","kind":"nose","slot":0,"revision":1})
@@ -70,7 +74,7 @@ func exercise() -> void:
 	if not expect(Assembly.check(original)=="" and original.parts[2].fill==25 and original.parts[3].motor=="swift" and Link.Session.Program.preflight("hop",original,guest.state.records,guest.state.outpost,guest.state.research)=="","ready for the launch pad"): return
 	guest.stop()
 	OS.delay_msec(210)
-	if not expect(connect_guest() and guest.state.design==original and guest.state.locks.is_empty() and guest.state.assignment=="hop","rejoined the same fitted vehicle with released reservations"): return
+	if not expect(connect_guest() and guest.state.design==original and guest.state.locks.is_empty() and guest.state.assignment=="hop" and guest.state.proposal=="" and guest.state.research.is_empty(),"rejoined the same vehicle with released reservations and no purchase"): return
 	guest.stop()
 	print("Release TCP edit and reconnect PASS")
 	quit()

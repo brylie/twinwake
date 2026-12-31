@@ -243,7 +243,7 @@ func palette() -> void:
 		var kind: String = Assembly.KINDS[i]
 		var y := 139.0 + i * 44.0
 		var rect := Rect2(28, y, 237, 39)
-		var ready := current=="" or Technology.allowed(kind,link.state.records,link.state.research)
+		var ready := current=="" or Technology.allowed(kind,link.state.research)
 		var focus := hot(("add:" + kind) if ready else "bench:tech:decoupler", rect, "Select a + on the drawing to insert and snap this part." if ready else "Open Technology to see how to unlock inline staging.")
 		var active := choice == kind
 		box(rect, FIELD if active or focus else PANEL, 7, GOLD if active else (SKY if focus else EDGE))
@@ -260,17 +260,15 @@ func palette() -> void:
 		var item := Assembly.kit(design, kind)
 		var y := 400.0 + i * (31.7 if modules else 37.0)
 		var rect := Rect2(28, y, 237, 29 if modules else 34)
-		var ready := current=="" or Technology.allowed(kind,link.state.records,link.state.research)
-		var solid := kind=="radial" and (Assembly.solid(item) or (not ready and Technology.allowed("pipit",link.state.records,link.state.research)))
+		var ready := current=="" or Technology.allowed(kind,link.state.research)
+		var solid := kind=="radial" and (Assembly.solid(item) or (not ready and Technology.allowed("pipit",link.state.research)))
 		var hint: String = "Fixed power until burnout. Increase the length for a longer burn." if solid else description(kind)[0]
 		ready = ready or solid
 		var focus := ready and hot("kit:" + kind, rect, hint)
 		if not ready:
-			var node: String = "pipit" if kind=="radial" else Technology.KIT_NODES.get(kind,kind)
+			var node := "pipit" if kind=="radial" else Technology.node_for(kind)
 			if node in Technology.NODES:
 				focus = hot("bench:tech:"+node+":"+kind,rect,"View "+Technology.NODES[node].name+" in Technology.")
-			elif rect.has_point(get_local_mouse_position()):
-				tip = "Provided by the program before your crew needs it."
 		var owner := int(link.state.locks.get(str(item.get("id", -1)), 0))
 		var needed: bool = current!="" and kind in Program.FLIGHTS[current].parts and item.is_empty()
 		var tone := (GOLD if owner == 1 else SEA) if owner else (SKY if focus else (GOLD if needed else EDGE))
@@ -527,7 +525,7 @@ func choose_engine() -> void:
 	label(930,174,"Choose a first engine",21,GOLD,true)
 	var engines := ["swift","kestrel"]
 	for engine: String in ["ibis","osprey","heron","petrel"]:
-		if Technology.allowed(engine,link.state.records,link.state.research): engines.append(engine)
+		if Technology.allowed(engine,link.state.research): engines.append(engine)
 	if engines.size()>2:
 		for i in range(engines.size()):
 			var id: String = engines[i]
@@ -587,8 +585,8 @@ func motors() -> void:
 		var y := 201+22*i
 		i += 1
 		var active: bool = selected.get("motor","heron")==model
-		var ready := current=="" or Technology.allowed(model,link.state.records,link.state.research)
-		var locked := pair and model!="pipit" and current!="" and not Technology.allowed("radial",link.state.records,link.state.research)
+		var ready := current=="" or Technology.allowed(model,link.state.research)
+		var locked := pair and model!="pipit" and current!="" and not Technology.allowed("radial",link.state.research)
 		if locked: ready = false
 		var rect := Rect2(926,y,309,21)
 		var hint := "Per engine    ·    %.0f m/s exhaust speed. Higher values give more delta-v for the same fuel fraction." % motor.exhaust
@@ -653,7 +651,7 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 			var upgrade: String = Assembly.OPTIONS[selected.kind]
 			var node: Dictionary = Technology.NODES[upgrade]
 			var installed: bool = "option" in selected
-			var known := current=="" or Technology.available(upgrade,link.state.records,link.state.research)
+			var known: bool = current=="" or (upgrade in link.state.research)
 			var hint: String = node.detail if known else "View "+node.name+" in Technology."
 			var title: String = node.name+("  ✓" if installed else ("  +" if known else "  ›"))
 			box(Rect2(919,111,184,35),PANEL,2)
@@ -700,7 +698,7 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 		elif selected.kind=="lander":
 			var cargo: String = selected.payload
 			var loads := Assembly.FREIGHT.duplicate()
-			if current!="" and not Technology.allowed("trail",link.state.records,link.state.research):
+			if current!="" and not Technology.allowed("trail",link.state.research):
 				loads.erase("scout")
 			var idx := loads.find(cargo)
 			label(930,208,"FREIGHT    /    %.0f kg" % Assembly.freight_kg(cargo,selected),14,MUTED,true)
@@ -788,14 +786,17 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 
 	var saved: bool = link.state.saved_revision == design.revision
 	button("save_design", Rect2(910, 621, 156, 40), "Saved" if saved else "Save design", FIELD, not saved, 15)
-	button("guidance", Rect2(1076, 621, 176, 40), "Ascent assist   " + ("ON" if link.state.guided else "OFF"), FIELD, link.state.pilot == link.seat, 15,"Pilot cuts thrust and stages by hand when off. Click to switch.")
+	if current!="" and "guidance" not in link.state.research:
+		button("bench:tech:guidance",Rect2(1076,621,176,40),"Guidance    ·    1 RP",FIELD,true,15,"Optional ascent assist. You can fly by hand. Open Technology to learn more.")
+	else:
+		button("guidance", Rect2(1076, 621, 176, 40), "Ascent assist   " + ("ON" if link.state.guided else "OFF"), FIELD, link.state.pilot == link.seat, 15,"Pilot cuts thrust and stages by hand when off. Click to switch.")
 	var piloting: bool = link.state.pilot == link.seat
 	button("launch", Rect2(910, 673, 342, 55), "Go to launch pad" if piloting else "Waiting for pilot", GOLD, piloting and issue == "", 20)
 
 
 func stepper(y: int, title: String, field: String, low: float, high: float) -> void:
 	if current!="":
-		var limit := Technology.limits(link.state.records,link.state.research)
+		var limit := Technology.limits(link.state.research)
 		high = roundf((limit.x if field=="length" else limit.y)*10.0)/10.0
 	label(930, y + 27, title, 16, MUTED)
 	button("minus:" + field, Rect2(1052, y, 40, 40), "−", FIELD, selected[field] > low, 21)
@@ -912,7 +913,7 @@ func press(id: String) -> void:
 			if link.state.assignment==intended and not 2 in link.state.locks.values():
 				prepare_hangar()
 				browsing = false
-		"brief","need":
+		"brief","need","replay":
 			bench.close(self)
 			logistics.close(self)
 			if not browsing: open_program()
@@ -967,7 +968,7 @@ func press(id: String) -> void:
 			var item := Assembly.kit(link.state.design, param)
 			if item.is_empty():
 				var cmd := {"op": "attach", "kind": param, "revision": link.state.design.revision}
-				if param=="radial" and current!="" and not Technology.allowed("radial",link.state.records,link.state.research): cmd.motor = "pipit"
+				if param=="radial" and current!="" and not Technology.allowed("radial",link.state.research): cmd.motor = "pipit"
 				link.send(cmd)
 			else:
 				link.send({"op": "reserve", "id": item.id})

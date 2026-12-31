@@ -44,8 +44,13 @@ static func valid_profile(samples: Variant, vessel: Dictionary, active: bool=fal
 	return true
 
 
+static func profile(id: String) -> String:
+	# Every mission beyond the first three starts with an orbital climb.
+	return "orbit" if id!="" and id not in Program.SUBORBITAL else id
+
+
 static func goal(id: String) -> float:
-	match id:
+	match profile(id):
 		"hop": return 1500.0
 		"edge","arc": return Orbit.AIR
 		"orbit": return Orbit.HOME_CLEAR
@@ -53,7 +58,7 @@ static func goal(id: String) -> float:
 
 
 static func turn_pitch(id: String) -> float:
-	return deg_to_rad(30.0) if id=="orbit" else Vehicle.ARC_PITCH
+	return deg_to_rad(30.0) if profile(id)=="orbit" else Vehicle.ARC_PITCH
 
 
 static func coast_peak(vessel: Dictionary, stages: Array) -> float:
@@ -147,5 +152,5 @@ static func advice(id: String, result: Dictionary, target: float) -> String:
 		if result.peak<Program.BULLSEYE-Program.TOLERANCE: return "Enough height. A little more speed could earn a precision bonus."
 		return "In the precision band. Cut by hand and recover for the precision bonus."
 	if id=="arc" and not result.turned: return "Turn east under power to build up sideways speed."
-	if id=="orbit": return "Height alone is only half the job. Queue the orbit burn on the way up."
+	if profile(id)=="orbit": return "Height alone is only half the job. Queue the orbit burn on the way up."
 	return "The flight depends on when you turn, stage and cut thrust."

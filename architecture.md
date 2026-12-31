@@ -263,20 +263,30 @@ costs and capability prerequisites. `ProgramMap` and `TechnologyTree`
 keep independent local selections. Inspecting either graph leaves
 the shared assignment, airframe and locks unchanged.
 
-The program owns an ordered list of purchases. The host derives the
-balance from 1 starting point, 2 per unique milestone and 1 per bonus,
-less the cost of purchases still outside standard issue. The records
-hold each crew’s best fuel load, hand cutoff accuracy, tank count and
-high-altitude survey. These survive worse flights. Failed attempts,
-rehearsal and free flight earn no points. No mutable balance is sent or
-saved. A multi-milestone return earns credit for each new record.
+The program owns an ordered list of purchases. Both seats derive
+the balance from one starting point, three per unique milestone, one
+per successful repeat and one per challenge, plus any migration credit
+and less the full cost of purchased nodes. The records hold each crew’s
+best fuel load, hand cutoff accuracy, tank count and high-altitude
+survey. These survive worse flights. Failed attempts, rehearsal and
+Free flight earn no points. No mutable balance is sent or saved.
 
-`Technology.STANDARD` guarantees the equipment for the next compulsory
-vehicle. A prerequisite can come from the standard inventory or from
-a purchase. A paid item that enters standard issue remains in the list
-but stops costing points. This preserves the purchase revision and
-prevents two refunds for the same part. `Session` validates the revision,
-prerequisites, balance and host seat before committing a choice. A
+A new launch of a completed assignment carries the next repeat number
+in `training.replay`. The coast save retains that number. The host pays
+it only when the flight succeeds and the record is still one repeat
+behind. A first flight and older coasts lack that number. Restoring an
+already paid flight earns no further repeat points. Multi-project returns
+pay for every new milestone, with no repeat bonus on top.
+
+`Program.required` maps fittings to research and includes Trail on
+First tracks. `Technology.missing` walks prerequisites in purchase order,
+counting shared nodes once. The briefing, host assignment, restored
+flights, preflight and peer checks use the same requirements. The
+starter equipment can complete First splash. Every required purchase
+along each shortest mission path fits its budget before challenge or
+replay income. Guidance, larger tanks and staging remain optional.
+`Session` validates the revision, prerequisites, balance and host seat
+before committing a choice. A
 guest can send a suggestion. The host never spends on its receipt.
 Suggestions clear on disconnect, purchase or launch. Both peers validate
 the ordered list against the same records. The host checks restrictions
@@ -295,7 +305,10 @@ The pad waits for ignition. A liquid engine consumes propellant during
 the 2.8 s hold. Release power depends on loaded weight. Available thrust
 ramps up over another 6.5 s. Solids ignite at release after a cancellable
 countdown. They run at full thrust until empty. Hand flight starts on
-for the three suborbital lessons. Manual staging separates the next
+for the three suborbital lessons and stays available on all assignments.
+Only crews that research Guidance can enable program ascent assist.
+The manual turn follows the selected heading, including polar courses.
+Manual staging separates the next
 engine from the spent stage and waits for throttle input. Assisted
 orbital launch follows the selected course, coasts to a predicted apex
 and matches circular speed near 12 km. The introductory flights use
@@ -989,7 +1002,7 @@ loose material.
 
 New saves retain the assignment, repair progress, expedition, lander
 epoch and rendezvous when present. `ardin.json` and `program.json`
-are separate host files. Program format 7 imports version 1 records
+are separate host files. Program format 8 imports version 1 records
 with a fresh outpost and version 2 with the prior site, buildings,
 harvests and stores. Version 3 keeps the custom layout and science.
 These versions start with empty freight inventories. Version 4 keeps
@@ -997,8 +1010,13 @@ its existing habitat, pallets and sample ledger. It starts without the
 truss, pier, cold storage or ferry credits. Version 5 keeps the complete
 freight ledger. Versions 1–5 start with no regolith credit. Version 6
 retains regolith and installed pads. Earlier flights have no inferred
-challenge scores. Existing milestones supply research points on first
-load. Format 7 stores research alongside records and outpost state.
+challenge scores. Format 7 added research to records and outpost state.
+`legacy_research.gd` checks earlier prices and standard equipment before
+converting to a prerequisite-complete purchase list. It keeps existing
+gear and adds migration credit on the first flight record if needed
+to preserve the old spendable balance. Format 8 keeps that credit
+and repeat counts when a record changes. Only the first write makes a
+backup of a converted program. An unsuccessful backup blocks the write.
 A malformed purchase list leaves the original program untouched and keeps
 earned milestones readable in memory. `workshop.json` format 1 holds the last attempt and
 three designs separately from the program, flight and named design.

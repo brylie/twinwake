@@ -88,8 +88,8 @@ Watch the deck drop as the load compresses the suspension.
 
 ## Build Trail
 
-Bring the crew home from **Oru and back** to unlock the rover in your
-program. Choose **First tracks**, fit the Lark lunar stage above your
+Bring the crew home from **Oru and back**. Open **First tracks** and
+research **Trail rover** for 2 RP. Fit the Lark lunar stage above your
 capsule and select it. Choose **Load Trail frame → Build Trail**.
 In Free flight, use the arrows on Lark to choose the rover. The sandbox
 starts with a complete example that you can strip to the 90 kg frame.
@@ -444,11 +444,14 @@ for orbital transfers, fuel, sample returns and example routes.
    **12 m/s or less** and check the debrief.
 6. Choose **Refit & retry** to keep the design. Compare your recorded
    climb with the new prediction in **R**. Choose **Missions** to move on.
-   Select **Use our rocket** to adapt your design, or start with one pod.
-   Your last successful program launch design carries over after a restart.
+   Open **Edge of space → Review Heat shield**. Spend 1 RP on the shield
+   in Technology, then return to the briefing. Select **Use our rocket**
+   to adapt your design, or start with one pod. Fit the shield before
+   launch. Your last successful program design survives a restart.
 
-The first three missions start in hand flight. Switch **Ascent assist**
-on in the hangar for help climbing and staging. **Esc → Pass the pilot
+The first three missions start in hand flight. Research **Guidance**
+for 1 RP to enable **Ascent assist** in the hangar. You can fly by hand
+all the way to orbit. **Esc → Pass the pilot
 seat** swaps flight jobs. During a repair the astronauts keep their
 workstations.
 
@@ -484,19 +487,22 @@ fuel, or a science kit to measure gravity and sunlight. Save the point if
 you want to try the basic kit first. Both players can inspect parts.
 The guest can **Suggest** one, and the host confirms each purchase.
 
-- Earn **2 RP** the first time you complete each milestone. Optional
-  challenges pay **1 RP** apiece, once each, after a safe return.
-  Replaying a mission can still earn a missed challenge.
-- For example, a Swift carrying 25% of the starter tank's fuel can earn
-  both **First splash** bonuses. That leaves **5 RP** if you saved the
-  starting point. You could buy the stage ring and Pipit for 2 RP or
-  Ibis and Osprey for 3 RP.
-- Every mission provides access to its essential equipment by the time
-  you need it. Points spent on an early unlock return automatically
-  when it becomes standard. Try any part in **Free flight** before buying.
+- Earn **3 RP** per new milestone on a safe recovery. Each optional
+  challenge pays **1 RP** once. Re-fly a completed mission and recover
+  successfully for **1 RP** plus any new challenge bonuses.
+- **Required equipment** lists what to fit, the research still needed
+  and its combined cost. Follow **Review** to see those choices marked
+  with gold dots. A warning before you confirm an optional purchase
+  tells you if it would leave you short. You can spend the points anyway.
+  If short, choose **Replay First splash** or revisit a completed flight.
+- Try **Swift** with the starter tank at 25% and cut by hand near 2 km
+  for both **First splash** bonuses. Save the starting point and you can
+  finish with **6 RP**. The first shield costs 1 RP. **Stage ring**,
+  **Long tanks** and **Guidance** cost 1 RP each and are optional.
+  Try any part in **Free flight** before buying.
 
 See the [technology guide](mission-series.md#research-and-equipment)
-for the four branches, bonus flights and advanced equipment.
+for all six branches, bonus flights and advanced equipment.
 
 ## Work together outside
 
@@ -629,11 +635,14 @@ persist separately across flights. Each new save replaces its own slot.
 
 Godot stores these under `user://`. On macOS look in
 `~/Library/Application Support/Godot/app_userdata/Twinwake/`.
-Designs and programs use format 7. Flights use format 9. Earlier rockets
-retain full tanks, Heron engines and the standard ogive. Program versions
-1–5 keep their foundations and start with no loose material. Version 6
-keeps the existing regolith stock. Older programs get credit for all
-recorded milestones and start with no purchases or challenge scores.
+Designs use format 7, programs use format 8 and flights use format 9.
+Earlier rockets retain full tanks, Heron engines and the standard ogive.
+Program versions 1–5 keep their foundations and start with no loose
+material. Versions 6 and 7 keep the existing regolith stock. The first
+save in 0.11.3 keeps the older program as `program-before-0.11.3.json`
+and carries forward equipment, progress and unspent points. To go back
+to 0.11.2, close the game, set the newer `program.json` aside and copy
+the backup to `program.json`. Later progress stays in the newer file.
 The separate `workshop.json` (format 1)
 stores the three shared variants and the latest attempt from the first
 four missions. Returning to the hangar after a short flight records

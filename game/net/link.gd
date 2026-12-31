@@ -259,7 +259,9 @@ static func valid_snapshot(body: Dictionary) -> bool:
 	if not Session.Outpost.valid(body.get("outpost"),body.records): return false
 	if not Session.Technology.valid(body.get("research"),body.records) or not body.get("proposal") is String: return false
 	if body.proposal!="" and Session.Technology.issue(body.proposal,body.records,body.research)!="": return false
-	if body.assignment != "" and not Session.Program.available(body.assignment,body.records):
+	if body.assignment!="" and not Session.Program.ready(body.assignment,body.records,body.research):
+		return false
+	if body.assignment!="" and body.get("guided")==true and "guidance" not in body.research:
 		return false
 	if not body.get("crew") is Array or body.crew.size() != 2 or body.crew[0] != 1 or body.crew[1] != 2:
 		return false

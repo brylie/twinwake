@@ -15,7 +15,7 @@ const SLIDE := preload("res://game/model/rendezvous.gd").SIDE
 const SYSTEMS := ["course","queue","call_cut","trial","deploy","auto_chutes","plan","deorbit","rendezvous",
 	"meet_harbor","meet_kite","meet_waystation","dock","gear","sample_rock","plot_join","beam","aim_landing","clear_landing"]+Expedition.ENGINEER+Payload.ACTIONS+SLIDE
 const Technology := preload("res://game/model/technology.gd")
-const FORMAT := 7
+const FORMAT := 8
 const TRIAL_LIMIT := 60
 const SUBORBITAL := ["hop", "edge", "arc"]
 const STATION := ["station", "supply", "rescue"]
@@ -35,181 +35,181 @@ const POLAR := ["polar", "imager"]
 const PAYLOAD := {"relay":"relay", "imager":"imager", "supply":"food","platform":"platform"}
 const FLIGHTS := {
 	"hop":{
-		"name":"First splash", "needs":[], "award":"Heat shield and larger tanks",
+		"name":"First splash", "needs":[], "hint":"Try a Swift with a partial fuel load.",
 		"goal":"Start with one pod. Fit a nose, tank, engine and parachutes. Fly above 1.5 km and bring the crew home.",
 		"why":"Test a cutoff in the workshop. Momentum carries you higher after you cut thrust. Aim for 2 km.",
 		"crew":"Pilot releases the pod on descent. Engineer opens the drogue and then the main chutes.",
 		"parts":["chute"], "steps":["liftoff","hop_alt","capsule","drogue","mains","safe"]},
 	"edge":{
-		"name":"Edge of space", "needs":["hop"], "award":"Stage rings, long tanks and guidance",
+		"name":"Edge of space", "needs":["hop"], "hint":"Long tanks let one engine carry more fuel.",
 		"goal":"Fit a shield. Carry enough fuel to pass 6.5 km, then return. Try a second tank for a research bonus.",
 		"why":"Delta-v measures how much speed the engines can add. Gravity and drag use part of that budget on the way up.",
 		"crew":"Engineer sets the fuel load and deploys chutes. Pilot controls thrust and pod separation.",
 		"parts":["chute","shield"], "steps":["liftoff","clear_air","entry","capsule","safe"]},
 	"arc":{
-		"name":"Across the bay", "needs":["edge"], "award":"Heron, wide tanks and orbital guidance",
+		"name":"Across the bay", "needs":["edge"], "hint":"Guidance can manage cutoff after the turn.",
 		"goal":"Call the turn during ascent and recover at least 10 km away from the pad.",
 		"why":"Sideways speed keeps carrying you east while gravity bends the flight path down. With enough speed you would miss the ground.",
 		"crew":"Pilot times the turn to clear 10 km. Engineer handles both stages of the parachutes.",
 		"parts":["chute","shield"], "steps":["liftoff","tip","clear_air","capsule","downrange","safe"]},
 	"orbit":{
-		"name":"Close the orbit", "needs":["arc"], "award":"Boosters, instruments and payloads",
+		"name":"Close the orbit", "needs":["arc"], "hint":"A stage ring lets you shed empty tanks.",
 		"goal":"Queue a prograde burn at the high point. Orbit Ardin, then slow down for entry.",
 		"why":"A prograde burn raises the far side of the orbit. A retrograde burn lowers it. Watch the low point cross the atmosphere line.",
 		"crew":"Engineer queues circularization and sets the entry speed change in M. Pilot turns retrograde and arms the burn.",
 		"parts":["chute","shield"], "steps":["liftoff","queue","home_orbit","retro","entry_plot","deorbit_burn","capsule","safe"]},
 	"polar":{
-		"name":"Pole to pole", "needs":["orbit"], "award":"Polar survey qualification",
+		"name":"Pole to pole", "needs":["orbit"], "hint":"Wide radar covers more ground each pass.",
 		"goal":"Launch north, map a polar pass and mark a site to revisit.",
 		"why":"Inclination limits how far north or south you can see. A 90° track crosses both poles without a costly plane change.",
 		"crew":"Engineer sets the course and radar in G. Pilot flies the launch and picks a site to revisit.",
 		"parts":["chute","shield","mapper"], "steps":["polar_orbit","high_latitude","beam","site","deorbit_burn","safe"]},
 	"relay":{
-		"name":"First signal", "needs":["orbit"], "award":"Docking collar and cargo arm",
+		"name":"First signal", "needs":["orbit"], "hint":"Try lighter tanks to offset Kite’s mass.",
 		"goal":"Carry Kite into low orbit. Power up, deploy the relay and check its signal.",
 		"why":"The satellite inherits the ship’s orbital velocity. A gentle push gives it clearance without throwing away that speed.",
 		"crew":"Run the payload controls. Wait for separation before testing the radio.",
 		"parts":["chute","shield","radio","solar","bay"], "steps":["home_orbit","power","link","bay_open","relay","signal","safe"]},
 	"eva":{
-		"name":"Outside the hatch", "needs":["orbit"], "award":"Orbital repair qualification",
+		"name":"Outside the hatch", "needs":["orbit"], "hint":"Try an Ibis for an efficient upper stage.",
 		"goal":"Deploy the wings. Repair a solar hinge and recover the first gravity reading.",
 		"why":"With no air to slow you down, a short jet pulse keeps you drifting. Brake with an opposite pulse before you reach the hull.",
 		"crew":"The operator balances the wing motor at the pod. The technician fits a crank, turns it as the load eases and takes it away.",
 		"parts":["chute","shield","gravity","solar"], "steps":["home_orbit","power","walk","inspection","brace","fasten","clear_tool","repair","boarded","safe"]},
 	"imager":{
-		"name":"Eyes on Ardin", "needs":["polar","relay"], "award":"Observation satellite in service",
+		"name":"Eyes on Ardin", "needs":["polar","relay"], "hint":"A liquid pair can lift a heavier payload.",
 		"goal":"Deploy Tern in a polar orbit and receive its first observation.",
 		"why":"A northbound pass views latitudes an equatorial relay cannot reach. Plan the orbit before you choose a payload.",
 		"crew":"Run the radio check. Compare Tern’s subpoint to your radar track.",
 		"parts":["chute","shield","radio","solar","bay","mapper"], "steps":["polar_orbit","power","link","imager","signal","safe"]},
 	"station":{
-		"name":"Meet Harbor", "needs":["relay"], "award":"Station visits and rescue seats",
+		"name":"Meet Harbor", "needs":["relay"], "hint":"Leave the collar clear for docking.",
 		"goal":"Meet Harbor station, match velocity, dock and depart safely.",
 		"why":"Lower orbits take less time. Start below Harbor to catch up, raise your far point, then match speed before closing the last metres.",
 		"crew":"The pilot sets closing speed. The engineer steers up, down and sideways, brakes on the port axis and locks the collars.",
 		"parts":["chute","shield","radio","solar","port"], "steps":["home_orbit","link","rendezvous_burn","matched","aligned_port","soft_capture","dock","depart","safe"]},
 	"service":{
-		"name":"Repair Kite", "needs":["eva","relay"], "award":"Satellite service qualification",
+		"name":"Repair Kite", "needs":["eva","relay"], "hint":"An empty bay gives the arm room to move.",
 		"goal":"Catch the drifting relay. Secure it with the arm and repair its antenna on EVA.",
 		"why":"Two craft can share the same altitude and still collide at speed. Cancel their relative velocity before reaching with the arm.",
 		"crew":"The operator moves Kite into reach and locks the arm. The technician routes the loose antenna lead with pliers and points the dish.",
 		"parts":["chute","shield","radio","solar","bay","arm"], "steps":["link","matched","bay_open","grapple","inspection","brace","clip","fasten","clear_tool","repair","release_sat","safe"]},
 	"supply":{
-		"name":"Supply run", "needs":["station"], "award":"Standby rescue assignment",
+		"name":"Supply run", "needs":["station"], "hint":"Try a wider tank for a heavy shipment.",
 		"goal":"Dock a loaded ship and transfer food or medical supplies to Harbor.",
 		"why":"Cargo adds mass and reduces delta-v. After unloading, the same engine can change your speed more quickly.",
 		"crew":"Open the bay after docking. Operate the arm and verify the mass change.",
 		"parts":["chute","shield","radio","solar","port","bay","arm"], "steps":["link","matched","dock","bay_open","unload","depart","safe"]},
 	"rescue":{
-		"name":"Lifeboat", "needs":["supply"], "award":"Four-seat recovery qualification",
+		"name":"Lifeboat", "needs":["supply"], "hint":"Budget for two more passengers on return.",
 		"goal":"Harbor’s ferry has failed. Bring its two stranded crew home in spare seats.",
 		"why":"A heavier pod needs more room to slow down. Check the extra seats, the shield and the parachutes before lift-off.",
 		"crew":"Pilot approaches and undocks. Engineer locks the collars and boards the stranded crew.",
 		"parts":["chute","shield","radio","solar","port","cabin"], "steps":["matched","dock","rescue","depart","capsule","safe"]},
 	"oru":{
-		"name":"Around Oru", "needs":["eva"], "award":"Lark stage",
+		"name":"Around Oru", "needs":["eva"], "hint":"Try Petrel to stretch the transfer budget.",
 		"goal":"Time a transfer, brake into lunar orbit and bring the crew back to Ardin.",
 		"why":"Aim for where the moon will be. At closest approach, braking turns a flyby into a bound orbit. Escaping Oru takes a separate burn.",
 		"crew":"Engineer plots each transfer and capture. Pilot reviews and arms each burn. Both vote on warp.",
 		"parts":["chute","shield","gravity","light"], "steps":["home_orbit","transfer_burn","encounter","capture_burn","lunar_orbit","return_burn","return","safe"]},
 	"land":{
-		"name":"Oru and back", "needs":["oru","station"], "award":"Trail rover and Waystation",
+		"name":"Oru and back", "needs":["oru","station"], "hint":"Try a Heron to lift Lark and its fuel.",
 		"goal":"Fit Lark above the pod. Pick a landing on Oru with G or follow your ground track. Land, sample and dock again.",
 		"why":"Oru has no air. Burn against orbital motion first, then control vertical speed with thrust. Save fuel to reach the waiting orbiter.",
 		"crew":"Engineer plots the landing, deploys legs, takes a sample and plans reunion. Pilot separates Lark and docks.",
 		"parts":["chute","shield","radio","solar","port","lander"], "steps":["lunar_orbit","detach","landed","sample_rock","ascend","rejoin","return_burn","safe"]},
 	"scout":{
-		"name":"First tracks", "needs":["land"], "award":"Construction site",
+		"name":"First tracks", "needs":["land"], "hint":"Test Trail’s brakes with a loaded rack.",
 		"goal":"Land Trail, survey at least two sites, choose a home for the outpost and drive back.",
 		"why":"Light powers the air loop. Ice supplies water. Measure both before committing to a site.",
 		"crew":"Use the mast or step out with V to collect cores. Compare sites in M and place the beacon.",
 		"parts":FIELD_KIT, "steps":["lunar_orbit","detach","landed","sample_rock","deploy_rover","survey_one","survey_two","claim_site","park_rover","ascend","rejoin","return_burn","safe"]},
 	"platform":{
-		"name":"Waystation core", "needs":["land","relay"], "award":"A docking port, relay and freight desk",
+		"name":"Waystation core", "needs":["land","relay"], "hint":"Try liquid boosters for the loaded bay.",
 		"goal":"Release the core in a low circular orbit around Oru. Check the link. You will build your terminal here.",
 		"why":"A small sideways push separates the platform into its own orbit. It can relay instructions to the field crew.",
 		"crew":"Pilot stabilises the orbit. Engineer opens the bay, releases Waystation and checks its radio.",
 		"parts":["chute","shield","radio","solar","bay"], "steps":["lunar_orbit","link","bay_open","platform","signal","return_burn","safe"]},
 	"grid":{
-		"name":"Power and ice", "needs":["scout","platform"], "award":"Water and power",
+		"name":"Power and ice", "needs":["scout","platform"], "hint":"Use local soil for the heavy foundations.",
 		"goal":"Deliver the array and drill. Turn local regolith into a foundation for the first power plant.",
 		"why":"Sunlight fuses grains of soil into blocks. Making heavy footings on Oru leaves launch mass for electronics and tools.",
 		"crew":"One drives the collector while the other surveys. Fire six blocks each, lay both halves, then fit the drill and array.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"habitat":{
-		"name":"Room to breathe", "needs":["grid"], "award":"Pressure habitat",
+		"name":"Room to breathe", "needs":["grid"], "hint":"Transport the hull in two packed halves.",
 		"goal":"Transport a packed habitat, seal the air loop and leave a safe home for two.",
 		"why":"Curved walls nest together for transport. The cabin holds air only once you close both halves and weld the seams.",
 		"crew":"Fit a case on each side and share the welds. The pilot pressurises the cabin. The engineer sets airflow.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"crew":{
-		"name":"First residents", "needs":["habitat"], "award":"Research shifts",
+		"name":"First residents", "needs":["habitat"], "hint":"Budget for an empty return by radio.",
 		"goal":"Move two researchers and their stores into the habitat. Bring the empty vehicles back by radio.",
 		"why":"The crew stays on Oru. Less mass changes acceleration, available delta-v and descent under parachutes.",
 		"crew":"Engineer moves the crew inside. Pilot drives the empty rover back and flies the remote return.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"garden":{
-		"name":"Under glass", "needs":["crew"], "award":"Crop experiments",
+		"name":"Under glass", "needs":["crew"], "hint":"Pack extra power for the lamps.",
 		"goal":"Assemble a hydroponic greenhouse and bring the flight crew home. Try a crop in Life support.",
 		"why":"Growing food offsets shipments but draws water and power. Compare harvests for the same four days.",
 		"crew":"Glaze the dome and check the seals. The pilot sets the water feed while the engineer tunes the lamps.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"sustain":{
-		"name":"Supply line", "needs":["crew"], "award":"Repeatable supply flights",
+		"name":"Supply line", "needs":["crew"], "hint":"Compare water, food and energy reserves.",
 		"goal":"Choose supplies for the next shift. Deliver the load and return safely. Repeat whenever stocks run low.",
 		"why":"Reserves cover scarce light or water. Every delivery attempts four research days after splashdown.",
 		"crew":"Choose a load together. Engineer signs for delivery. Pilot parks Trail for the next launch.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"heavy":{
-		"name":"Heavy lift", "needs":["scout","platform"], "award":"Two return cases on Lark XL",
+		"name":"Heavy lift", "needs":["scout","platform"], "hint":"Wide tanks can lift two pallets together.",
 		"goal":"Launch two loaded racks from Ardin. Try taking the power plant and the habitat together.",
 		"why":"A second load reduces delta-v with the same fuel. Compare upper stages and thrust at liftoff before trading a launch for a larger stack.",
 		"crew":"Plan the two racks together. Each pallet gets its own rover trip. The second waits at Lark.",
 		"parts":FIELD_KIT,"steps":HAUL},
 	"depot":{
-		"name":"Orbital harbour", "needs":["platform"], "award":"Four orbital storage berths",
+		"name":"Orbital harbour", "needs":["platform"], "hint":"Check the mass of cargo left on the rack.",
 		"goal":"Dock at the core. Use the arm to lift the habitat. Go outside to connect the air system and secure its frame.",
 		"why":"The arm supports the mass. Bolts carry the load once you release the arm. Fit the air manifold before pressurising.",
 		"crew":"One suit carries the air manifold. The other sets two bolts. Close three rings together, then return to the cabin.",
 		"parts":FIELD_KIT,"steps":["lunar_orbit","rendezvous_burn","matched","dock","exchange","depart","return_burn","safe"]},
 	"fuel":{
-		"name":"Fuel reserve", "needs":["grid"], "award":"240 kg reserve established",
+		"name":"Fuel reserve", "needs":["grid"], "hint":"Carry propellant or split water on site.",
 		"goal":"Build up a 240 kg reserve on Oru. Fly one canister at a time or combine two in Lark XL.",
 		"why":"A 156 kg canister delivers 120 kg of fuel. Its shell costs thrust too. Pump stored fuel into Lark before ascent or run the fuel cell.",
 		"crew":"Check tank room on the freight desk. Aim the rover at the beacon to unload each canister.",
 		"parts":FIELD_KIT,"steps":HAUL},
 	"annex":{
-		"name":"Field laboratory", "needs":["crew"], "award":"Research shifts prepare cases",
+		"name":"Field laboratory", "needs":["crew"], "hint":"The hull and bench can fly separately.",
 		"goal":"Deliver the lab hull and its instruments in either order. Fit the new laboratory to the inhabited base.",
 		"why":"Shipping in sections keeps each landing light. The first piece stays crated until its partner arrives.",
 		"crew":"Fit the oven and detector to the habitat. Align the sights and calibrate the lab together.",
 		"parts":FIELD_KIT,"steps":HAUL},
 	"returns":{
-		"name":"Bring science home", "needs":["annex"], "award":"Electrolysis at the outpost",
+		"name":"Bring science home", "needs":["annex"], "hint":"Reserve fuel for the loaded ascent.",
 		"goal":"Bring home 64 kg of research material over one or more flights. Carry provisions out and samples back.",
 		"why":"Sample cases add mass to ascent, the escape burn and the capsule under its chutes. A lighter return leaves a larger margin.",
 		"crew":"Prepare cases during research shifts. Load Trail at the base, return to Lark and dock to transfer the cases.",
 		"parts":FIELD_KIT,"steps":HAUL},
 	"truss":{
-		"name":"Power truss","needs":["depot"],"award":"Solar wings for the ferry pier",
+		"name":"Power truss","needs":["depot"],"hint":"Each crewmate steers one end of the truss.",
 		"goal":"Fit a folding power truss to Waystation. Join the electrical bus on EVA and deploy both solar wings.",
 		"why":"A large array catches sunlight but gives a small force a long lever. Lock the hinges before opening it.",
 		"crew":"Fit the bus bar and tighten both bolts. Grip opposite ends of the beam and call the burns together.",
 		"parts":FIELD_KIT,"steps":["lunar_orbit","dock","truss_fit","exchange","depart","return_burn","safe"]},
 	"pier":{
-		"name":"Ferry pier","needs":["truss"],"award":"Four refrigerated sample lockers",
+		"name":"Ferry pier","needs":["truss"],"hint":"Chill samples before leaving them in orbit.",
 		"goal":"Add a transfer dock and cold store. Fit the coolant pump outside, tighten the joints and run a test.",
 		"why":"Samples must stay cold between launches. The pump moves waste heat to the radiators. The truss supplies power.",
 		"crew":"Fit the pump and test the flow. Each crew member installs a cold berth and a radiator.",
 		"parts":FIELD_KIT,"steps":["lunar_orbit","dock","pier_fit","exchange","depart","return_burn","safe"]},
 	"ferry":{
-		"name":"Surface ferry","needs":["pier","scout"],"award":"Ferry service to the outpost",
+		"name":"Surface ferry","needs":["pier","scout"],"hint":"Use cargo from an earlier flight.",
 		"goal":"Use a pallet left at Waystation on an earlier launch. Fly it down in Lark, deliver it and return to Ardin.",
 		"why":"A pallet waiting in orbit costs no fuel at liftoff. Lark still needs to brake that mass on the way down.",
 		"crew":"Send a pallet to orbit first if the rack is empty. Dock on a later flight and take it down to the site.",
 		"parts":FIELD_KIT,"steps":HAUL},
 	"courier":{
-		"name":"Sample courier","needs":["pier","annex"],"award":"Science returned through Waystation",
+		"name":"Sample courier","needs":["pier","annex"],"hint":"Leave Lark behind for this pickup.",
 		"goal":"Leave cold cases at the pier on a surface flight. Return with a light orbiter to bring them home.",
 		"why":"A courier skips descent. A lighter ship needs less propellant. Allow for the samples on the return burn.",
 		"crew":"The pilot brings the bare orbiter to the port. The engineer seals the collar and takes the cases aboard.",
@@ -405,23 +405,49 @@ static func fit_heavy(d: Dictionary) -> void:
 	pair.diameter = 1.5
 
 
-static func hardware_issue(design: Dictionary, records: Dictionary, research: Array=[]) -> String:
-	var size := Technology.limits(records,research)
+# Mission dependencies and research stay separate. Derive research from
+# the actual manifest and fittings so the map and pad cannot disagree.
+static func required(id: String) -> Array:
+	if id not in FLIGHTS: return []
+	var nodes := []
+	for kind: String in FLIGHTS[id].parts:
+		var node := Technology.node_for(kind)
+		if node in Technology.NODES and node not in nodes: nodes.append(node)
+	if id=="scout": nodes.append("trail")
+	return nodes
+
+
+static func pending(id: String, research: Array) -> Array:
+	return Technology.missing(required(id),research)
+
+
+static func research_issue(id: String, research: Array) -> String:
+	var unpaid := pending(id,research)
+	if unpaid.is_empty(): return ""
+	return "Research %s first. This mission needs %d RP for remaining equipment." % [Technology.NODES[unpaid[0]].name,Technology.cost(unpaid)]
+
+
+static func ready(id: String, records: Dictionary, research: Array) -> bool:
+	return available(id,records) and pending(id,research).is_empty()
+
+
+static func hardware_issue(design: Dictionary, research: Array) -> String:
+	var size := Technology.limits(research)
 	for part: Dictionary in design.parts+Assembly.fittings(design):
-		if part.get("payload")=="scout" and not Technology.allowed("trail",records,research):
-			return "Recover Oru and back to unlock Trail."
-		if "option" in part and not Technology.available(part.option,records,research):
+		if part.get("payload")=="scout" and not Technology.allowed("trail",research):
+			return "Research Trail rover in Technology."
+		if "option" in part and part.option not in research:
 			return "Research "+Technology.NODES[part.option].name+" or remove this upgrade."
-		if not Technology.allowed("pipit" if Assembly.solid(part) else part.kind,records,research):
+		if not Technology.allowed("pipit" if Assembly.solid(part) else part.kind,research):
 			return Assembly.NAMES[part.kind]+" is locked in this program."
-		if part.kind in ["engine","radial"] and not Technology.allowed(part.get("motor","heron"),records,research):
+		if part.kind in ["engine","radial"] and not Technology.allowed(part.get("motor","heron"),research):
 			return "Swap the locked "+Assembly.motor(part).name+" engine in the workshop."
 		if part.kind in ["radial","tank"] and not Technology.fits(part.length,part.diameter,size):
 			return "Use tanks up to %.1f × %.1f m in this program." % [size.x,size.y]
 	return ""
 
 
-static func preflight(id: String, design: Dictionary, records: Dictionary, base: Dictionary={}, research: Array=[]) -> String:
+static func preflight(id: String, design: Dictionary, records: Dictionary, base: Dictionary, research: Array) -> String:
 	var manifest: Dictionary = Assembly.kit(design,"lander").get("manifest",{})
 	if id == "":
 		if not manifest.is_empty():
@@ -431,7 +457,9 @@ static func preflight(id: String, design: Dictionary, records: Dictionary, base:
 		return ""
 	if not available(id,records):
 		return unlock_hint(id,records)
-	var problem := hardware_issue(design,records,research)
+	var problem := research_issue(id,research)
+	if problem!="": return problem
+	problem = hardware_issue(design,research)
 	if problem!="": return problem
 	for kind: String in FLIGHTS[id].parts:
 		if Assembly.kit(design,kind).is_empty():
@@ -481,6 +509,12 @@ static func receipt(o: Dictionary, earned: Array, p: Dictionary) -> String:
 	if "fuel" in loads: return "Tank now holds %.0f kg of propellant." % d.fuel
 	if p.back>0: return "%.0f kg returned this flight   ·   %.0f kg of science home" % [p.back*Cargo.CASE_KG,d.returned*Cargo.CASE_KG]
 	return "  ·  ".join(d.last).left(90)
+
+
+static func research_receipt(events: Array) -> String:
+	for event: Dictionary in events:
+		if event.id=="research": return event.title
+	return ""
 
 
 static func feedback(events: Array) -> String:
@@ -577,6 +611,8 @@ static func result(s: Dictionary) -> Dictionary:
 static func record_flight(s: Dictionary, design: Dictionary, events: Array, records: Dictionary) -> Dictionary:
 	var r := result(s)
 	var old: Dictionary = records.get(s.training.id,{})
+	for key: String in ["prior_rp","replays"]:
+		if key in old: r[key] = old[key]
 	if s.training.id=="hop":
 		r.leanest = minf(old.get("leanest",INF),Assembly.geometry(design).fuel)
 		if "closest" in old: r.closest = old.closest
@@ -606,6 +642,8 @@ static func valid_records(records: Variant) -> bool:
 				return false
 		if r.speed>12.0 or r.range>PI*Orbit.R+0.001:
 			return false
+		if "prior_rp" in r and (id!="hop" or not Assembly.whole(r.prior_rp,1,Technology.cost(Technology.NODES.keys()))): return false
+		if "replays" in r and not Assembly.whole(r.replays,1,2147483647): return false
 		if "leanest" in r and (id!="hop" or not Assembly.number(r.leanest,1,1e6)): return false
 		if "closest" in r and (id!="hop" or not Assembly.number(r.closest,0,1e12)): return false
 		if "tanks" in r and (id!="edge" or not Assembly.whole(r.tanks,1,Assembly.MAX_PARTS-3)): return false
@@ -615,6 +653,8 @@ static func valid_records(records: Variant) -> bool:
 
 static func valid_training(t: Variant) -> bool:
 	if not t is Dictionary or (t.get("id")!="" and t.get("id") not in FLIGHTS):
+		return false
+	if "replay" in t and (t.id=="" or not Assembly.whole(t.replay,1,2147483647)):
 		return false
 	var limit := TRIAL_LIMIT if t.id=="orbit" else 0
 	return Assembly.whole(t.get("trial"),-limit,limit) and t.get("turn") is bool and t.get("insert") is bool and Assembly.number(t.get("peak"),0,1e14) and Assembly.number(t.get("range"),0,PI*Orbit.R+0.001)

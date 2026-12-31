@@ -209,6 +209,14 @@
 
 ## Added in 0.11.3
 
+- Earn 3 RP per new milestone, 1 RP per successful repeat and 1 RP per
+  new challenge. Spend points in six branches. The mission map shows
+  required parts, missing research and the price. Follow the gold dots
+  or choose a different upgrade and return later. Preserve older programs
+  and equipment when saving under format 8.
+- Fly to orbit with the starter engine, a single tank and the 1 RP
+  heat shield. Research Guidance to add optional ascent assist. Choose
+  a northward turn by hand for polar missions.
 - Start a program with one command pod. Build the first rocket together,
   carry a recovered design into the next assignment or start over.
   Enforce program unlocks in assembly and on load. Use **Free flight**
