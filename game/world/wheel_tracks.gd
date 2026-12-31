@@ -96,7 +96,7 @@ func stamp(ground: Ground, point: Vector2, axis: Vector2, wheel: int, r: Diction
 func dig(ground: Ground, r: Dictionary, now: float) -> void:
 	var amount: float = r.hopper-prior_load
 	prior_load = r.hopper
-	if r.depth<=0:
+	if r.depth<=0 or not r.grounded:
 		loose = 0.0
 		blade = Vector2.INF
 		return
@@ -104,7 +104,11 @@ func dig(ground: Ground, r: Dictionary, now: float) -> void:
 	var head := Vector2(shaft.x,shaft.z)
 	var delta := head-blade
 	blade = head
-	if amount<=0 or delta.length()>1.5 or not r.grounded:
+	var distance := delta.length()
+	# Several frames can show one host snapshot. A repeated observation
+	# leaves the distance since the last cut intact.
+	if amount==0.0 and distance<0.00001: return
+	if amount<=0 or distance>1.5:
 		loose = 0.0
 		return
 	var nose := Ground.forward(r.yaw)
@@ -112,7 +116,7 @@ func dig(ground: Ground, r: Dictionary, now: float) -> void:
 	var across := (ground.point(head+right*0.49)-ground.point(head-right*0.49)).normalized()
 	var back := (ground.point(head-nose*0.08)-ground.point(head+nose*0.08)).normalized()
 	var tangent := Basis(across,back.cross(across),back).orthonormalized()
-	loose += delta.length()
+	loose += distance
 	while loose>0.18:
 		loose -= 0.18
 		var centre := ground.point(head-delta.normalized()*loose,0.009)
@@ -142,6 +146,9 @@ func update(ground: Ground, r: Dictionary, time: float) -> void:
 	# A discontinuity can be a recovery tow or a late snapshot. Never
 	# leave a straight track across a teleport or a jump.
 	if not r.grounded or time-last_time>0.42: trail.clear()
+	if trail.is_empty():
+		blade = Vector2.INF
+		loose = 0.0
 	if r.grounded:
 		var fresh := trail.is_empty()
 		if fresh: trail.resize(2)

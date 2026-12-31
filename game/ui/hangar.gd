@@ -230,7 +230,7 @@ func palette() -> void:
 		if not ready:
 			var node: String = "pipit" if kind=="radial" else Technology.KIT_NODES.get(kind,kind)
 			if node in Technology.NODES:
-				focus = hot("bench:tech:"+node,rect,"View "+Technology.NODES[node].name+" in Technology.")
+				focus = hot("bench:tech:"+node+":"+kind,rect,"View "+Technology.NODES[node].name+" in Technology.")
 			elif rect.has_point(get_local_mouse_position()):
 				tip = "Provided by the program before your crew needs it."
 		var owner := int(link.state.locks.get(str(item.get("id", -1)), 0))

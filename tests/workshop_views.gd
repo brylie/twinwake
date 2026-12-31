@@ -49,6 +49,15 @@ func exercise() -> void:
 	await button("prepare")
 	await capture("choose")
 	check("launch" not in game.view.regions,"Missing engine")
+	# Two instruments share each technology. Both rows must open it.
+	for kind: String in ["gravity","light","radio","solar"]:
+		if kind=="radio": await button("modules")
+		var tech: String = Technology.KIT_NODES[kind]
+		await button("bench:tech:"+tech+":"+kind)
+		check(game.view.bench.page=="tech" and game.view.bench.tree.selected==tech,"Inspect research from "+kind)
+		await button("bench:close")
+	await button("equipment")
+	check(game.link.state.research.is_empty() and game.link.state.assignment=="hop","Inspecting a locked part preserves progress")
 	# Rebuild the first rocket from a completely empty workshop with the
 	# program constraints still active. The rest of the tour flies this one.
 	await button("empty")

@@ -5,6 +5,7 @@ const Soil := Tools.Soil
 const Record := Session.BuildRecord
 const Outpost := Session.Outpost
 const Archive := Session.Archive
+const MoonwalkHUD := preload("res://game/ui/moonwalk_hud.gd")
 const LOWER := {"op":"lower_drum"}
 const TIP := {"op":"tip_hopper"}
 const BACK := {"op":"drive_rover","gas":-1,"turn":0,"brake":false}
@@ -289,8 +290,11 @@ func partial_saves() -> void:
 	for tick in 43:
 		host.command(1,{"op":"use_tool","tool":"lay","index":0})
 		host.advance(0.1)
+		if tick==11:
+			check(MoonwalkHUD.phase_text(e).ends_with("0/12"),"Do not count the first block while it is entering the guide")
 	var feed: float = e.build.feed[0]
 	check(Tools.laid_count(feed)==3,"Three fully seated blocks")
+	check(MoonwalkHUD.phase_text(e).ends_with("3/12"),"The work summary matches the laying gauge")
 	check(host.command(1,{"op":"hangar"})=="","Close lab with a stack held at the fourth block")
 	host = Session.new(folder)
 	check(host.command(1,lab)=="","Reopen a partial feed")
@@ -302,6 +306,7 @@ func partial_saves() -> void:
 	check(host.command(2,OUT)=="" and Hiker.go(host,2,Tools.point(e,"lift",0,true)) and Hiker.work(host,2,"lift",0),"Guest retrieves the unfinished stack")
 	check(Hiker.go(host,2,Tools.point(e,"lay",0,true)) and Hiker.work(host,2,"lay",0,(1.0-feed)*Tools.SECONDS.lay+0.07),"Finish after reopening without repeating the row")
 	check(e.build.laid==[0] and not host.archive.exists(Archive.PROGRAM),"Standalone lab doesn't pay the campaign")
+	check(MoonwalkHUD.phase_text(e).ends_with("6/12"),"A complete row still counts after resetting its feeder")
 
 
 func _initialize() -> void:

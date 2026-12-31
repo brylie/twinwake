@@ -232,7 +232,9 @@ static func phase_text(e: Dictionary) -> String:
 	var name: String = Plan.NAMES[e.project]
 	var part: String = STATE[e.build.stage]
 	if e.build.stage=="pave":
-		part = "Set blocks   %d/12" % (6*e.build.laid.size()+floori(e.build.feed[0]*6)+floori(e.build.feed[1]*6))
+		var count: int = Soil.BLOCKS*e.build.laid.size()
+		for feed: float in e.build.feed: count += Tools.laid_count(feed)
+		part = "Set blocks   %d/%d" % [count,2*Soil.BLOCKS]
 	if e.build.stage=="anchor": part += "  %d/2" % e.build.anchors.size()
 	if e.build.stage=="frame":
 		var count: int = e.build.courses[0]+e.build.courses[1]
