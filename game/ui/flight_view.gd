@@ -92,7 +92,10 @@ func render_size() -> Vector2i:
 
 
 func _process(delta: float) -> void:
-	present(delta,get_window().has_focus())
+	# A minimized window can still report focus on macOS. Leave the
+	# pointer free and stop sampling controls until it is visible again.
+	var window := get_window()
+	present(delta,window.mode!=Window.MODE_MINIMIZED and window.has_focus())
 
 
 func present(delta: float, focused: bool) -> void:

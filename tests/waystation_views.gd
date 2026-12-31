@@ -26,8 +26,10 @@ func observe(id: String, seat: int=2, dt: float=0.0, action: String="", tag: Str
 	# Field controls send an initial brake command even in a passive
 	# replay. Give those inputs their own host, isolated from the pilot.
 	var replay := Pilot.Session.new()
-	for field: String in ["phase","assignment","design","crew","pilot","outpost","records"]:
+	for field: String in ["phase","assignment","design","crew","pilot","outpost","records","research","guided"]:
 		replay.set(field,state[field])
+	replay.program_moon = pilot.host.program_moon.duplicate(true)
+	replay.scored = state.vessel.recovery.phase=="splash"
 	replay.flight = Flight.new(state.design)
 	replay.flight.s = state.vessel
 	replay.flight.debris.pieces = state.get("detached",{})

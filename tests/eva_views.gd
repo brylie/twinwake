@@ -10,10 +10,16 @@ func draw_frames(count: int=2) -> void:
 		await super(count)
 		return
 	game.view.set_process(false)
+	# The harness pushes every key and relative-motion sample between
+	# renders. While awaiting native frames, ignore unrelated pointer
+	# movements that can still arrive on a minimized Mac window.
+	var isolate := "minimized" in OS.get_cmdline_user_args()
+	if isolate: root.set_disable_input(true)
 	for i in count:
 		game.view.present(1.0/30,true)
 		await process_frame
 	await RenderingServer.frame_post_draw
+	if isolate: root.set_disable_input(false)
 
 
 func hold(code: Key, down: bool) -> void:
@@ -95,6 +101,12 @@ func fly_by_mouse(suit: Dictionary, remote: bool) -> void:
 	key(KEY_C)
 	await draw_frames()
 	check(view.jets.mouse_flight,"C resumes flight without a click")
+	if root.mode==Window.MODE_MINIMIZED:
+		view._process(0.01)
+		check(not view.jets.mouse_flight and not view.captured_pointer,"A minimized window cannot steer the suit")
+		key(KEY_C)
+		await draw_frames()
+		check(view.jets.mouse_flight,"Resume after restoring the play window")
 	view.present(0.01,false)
 	check(not view.jets.mouse_flight and not view.captured_pointer,"Switching apps releases the pointer")
 	await draw_frames()
@@ -160,6 +172,7 @@ func exercise() -> void:
 	advance(0.4)
 	await capture("at-hatch",20)
 	var suit: Dictionary = f.eva.suits["1"]
+	var initial := Spacewalk.attitude(suit)
 	var guest: Dictionary = f.eva.suits["2"]
 	var partner := Spacewalk.position(guest)
 	var q := Spacewalk.attitude(guest)
@@ -171,6 +184,7 @@ func exercise() -> void:
 	advance(1.2)
 	check(Spacewalk.position(suit).length()>4.2 and Spacewalk.velocity(suit).is_zero_approx(),"Back off to inspect the hull")
 	await capture("free-pack",14)
+	check(initial.angle_to(Spacewalk.attitude(suit))<0.001 and not game.view.jets.aiming,"Backing away leaves the visor at the original bearing")
 	await fly_by_mouse(suit,false)
 	click("pack_controls")
 	await capture("controls")

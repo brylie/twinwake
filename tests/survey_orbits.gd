@@ -91,6 +91,13 @@ func _initialize() -> void:
 			check(false, "gap in survey")
 			break
 	act({"op":"launch","guided":false,"revision":h.design.revision})
-	check(h.command(1, {"op":"course","value":90}) != "", "no manual assist")
+	check(h.command(2,{"op":"course","value":90})!="","only the pilot sets a manual sandbox heading")
+	act({"op":"course","value":90})
+	act({"op":"ignite"})
+	h.advance(Vehicle.HOLD+8.0)
+	var s := h.flight.s
+	check(s.course==90 and not s.guided and s.mode=="manual","selecting an azimuth never enables ascent assist")
+	check(absf(s.heading-Vehicle.ascent_heading(s))<0.01 and absf(s.pitch-PI/2.0)<0.001,"roll north but wait for the pilot to pitch over")
+	check(h.command(1,{"op":"course","value":0})!="" and s.course==90,"manual course is fixed at release")
 	print(count, " survey orbit checks: ", failures, " failures")
 	quit(1 if failures else 0)

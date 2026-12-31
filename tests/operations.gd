@@ -99,6 +99,10 @@ func push(action: String, wait: float=0.0, seat: int=0) -> void:
 	if seat==0:
 		seat = 2 if action in Pilot.Program.SYSTEMS else 1
 	await choose(seat)
+	if game.view.jets.mouse_flight:
+		key(KEY_TAB)
+		await draw_frames()
+		check(not game.view.jets.mouse_flight,"Release the cursor before clicking the crew controls")
 	click(action if action.begins_with("work:") or action in Pilot.Program.SLIDE or action in Flight.Rendezvous.PILOT else "guide:"+action)
 	exchange()
 	if wait>0.0: advance(wait)

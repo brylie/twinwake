@@ -29,6 +29,7 @@ func recover_to_map(id: String, p: Dictionary, expected: String) -> void:
 		await draw_frames(3)
 		check(game.view.bench.page=="","Back to mission planning")
 	check(game.view.browsing,"returned to map")
+	check(game.link.state.research==pilot.host.research and game.link.state.records==pilot.host.records,"A recovered shipment keeps the crew’s research and awards")
 	if expected!="": check(game.view.lessons.selected==expected,"return to "+expected)
 	await capture(id+"-map")
 
