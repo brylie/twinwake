@@ -14,6 +14,7 @@ func exercise() -> void:
 	game.change_page()
 	await draw_frames(6)
 	key(KEY_F2)
+	check(not game.view.mapping and game.view.clean,"Ship visible for the launch sequence")
 	await capture("pad")
 	host.command(1,{"op":"ignite"})
 	var scene = game.view.scene
@@ -39,6 +40,9 @@ func exercise() -> void:
 					check(layer.multimesh.mesh is QuadMesh and layer.multimesh.instance_count==132,
 						"Individual wisps around the nose")
 			for jet in scene.craft.side_plumes:
+				if not jet.streaks:
+					check(false,"Launch plumes have live trail emitters")
+					return
 				for path: Trail3D in jet.streaks.paths:
 					lengths = maxf(lengths,path.get_current_length())
 	print("Hot trails up to ",lengths," m")

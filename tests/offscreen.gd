@@ -7,6 +7,9 @@ extends RefCounted
 
 static func setup(tree: SceneTree) -> void:
 	if "minimized" not in OS.get_cmdline_user_args(): return
+	# Only scripted root.push_input events belong to a minimized test.
+	tree.root.set_flag(Window.FLAG_NO_FOCUS,true)
+	DisplayServer.window_set_input_event_callback(Callable())
 	tree.root.mode = Window.MODE_MINIMIZED
 	RenderingServer.render_loop_enabled = false
 	tree.process_frame.connect(func(): defer_draw.call_deferred())

@@ -6,6 +6,7 @@ uniform float time;
 uniform float load;
 uniform float height;
 uniform float radius;
+uniform int profile = 0;
 varying vec3 seed;
 varying float strength;
 
@@ -14,6 +15,8 @@ varying float strength;
 vec3 position_at(float along, float a, vec3 id) {
 	float t = clamp(along,0.0,1.0);
 	float ogive = sqrt(1.0-pow(1.0-t,1.52))*(0.66+0.34*smoothstep(0.0,1.0,t));
+	if (profile < 0) ogive = sqrt(1.0-pow(1.0-t,2.4));
+	if (profile > 0) ogive = t*(1.16-0.16*t);
 	float drift = smoothstep(0.40,2.4,along);
 	float r = radius*(ogive+0.021+0.14*id.x+drift*(0.17+id.y*0.41));
 	a += drift*0.091*sin(a*7.0+time*3.4);

@@ -6,7 +6,7 @@ const Assembly := preload("res://game/model/assembly.gd")
 const Flight := preload("res://game/model/flight.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Objectives := preload("res://game/model/objectives.gd")
-const FORMAT := 8
+const FORMAT := 9
 const DESIGN := "design.json"
 const COAST := "campaign.json"
 const RECORD := "oru.json"
@@ -14,6 +14,7 @@ const FINISH := "recovery.json"
 const SURVEY := "ardin.json"
 const PROGRAM := "program.json"
 const BUILDER := "building-lab.json"
+const WORKSHOP := "workshop.json"
 const MAX_BYTES := 1024 * 1024
 
 var root: String
@@ -64,7 +65,27 @@ func save_flight(name: String, design: Dictionary, f: Flight) -> String:
 			return "Splash down first."
 	elif f.rate != 1 or f.restriction() != "" or not f.votes.is_empty() or f.s.mode != "manual":
 		return "Save during safe coasting at 1×. Clear any time votes first."
-	return write(name, {"format": FORMAT, "design": design, "vessel": f.s, "events": f.events})
+	var data := {"format": FORMAT, "design": design, "vessel": f.s, "events": f.events}
+	if not f.climb_log.is_empty():
+		data.climb = {"samples":f.climb_log,"active":f.recording_climb}
+	return write(name,data)
+
+
+static func restore_climb(f: Flight, climb: Variant) -> bool:
+	if not climb is Dictionary or not climb.get("active") is bool: return false
+	if not Flight.TestRange.valid_samples(climb.get("samples")) or climb.samples.is_empty(): return false
+	var s := f.s
+	if s.training.id not in Flight.TestRange.TARGETS or not Assembly.number(s.get("release_at"),0,s.time): return false
+	var elapsed: float = s.time-s.release_at
+	var expected := 1+floori(2.0*minf(elapsed+1e-8,Flight.TestRange.MAX_SECONDS))
+	if climb.samples.size()>expected: return false
+	# Never fill a gap by extrapolating a coast backwards through a burn.
+	if climb.active and (climb.samples.size()!=expected or elapsed>=Flight.TestRange.MAX_SECONDS or s.body!=Orbit.HOME or Orbit.dot_rv(s)<0):
+		return false
+	# JSON decodes numbers as floats. Match the live integer metre readings.
+	for value: Variant in climb.samples: f.climb_log.append(int(value))
+	f.recording_climb = climb.active
+	return true
 
 
 func restore(name: String) -> Dictionary:
@@ -98,6 +119,8 @@ func restore(name: String) -> Dictionary:
 			s.lander.remote = false
 	if raw.format==4 and s is Dictionary and s.get("expedition") is Dictionary and not s.expedition.is_empty():
 		Flight.Expedition.upgrade(s.expedition)
+	if raw.format<9 and s is Dictionary and s.get("expedition") is Dictionary and not s.expedition.is_empty():
+		Flight.Expedition.Soil.upgrade(s.expedition)
 	if raw.format<8 and s is Dictionary and s.get("expedition") is Dictionary:
 		for key: String in ["stock","trip"]:
 			if s.expedition.get(key) is Dictionary:
@@ -123,6 +146,9 @@ func restore(name: String) -> Dictionary:
 	if not valid_vessel(s, design, f.stages, name == FINISH) or not valid_events(raw.get("events"), s):
 		return {}
 	f.s = s
+	# Older checkpoints have no measured climb. Leave recording off for
+	# those flights instead of inventing a trajectory from the current state.
+	if "climb" in raw and not restore_climb(f,raw.climb): return {}
 	f.s.stage = int(s.stage)
 	f.s.beam = int(s.beam)
 	f.s.course = int(s.course)

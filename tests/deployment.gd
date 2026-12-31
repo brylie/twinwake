@@ -148,7 +148,105 @@ func supported(hub: Station) -> void:
 			check(absf(travel)<0.361,"captive guide stroke")
 
 
+func foundation() -> void:
+	var carrier := Site.Case.new()
+	carrier.build()
+	var layout := Site.Plan.default_layout()
+	for kind: String in Site.Plan.KINDS:
+		var site := Site.Build.new()
+		site.make(kind)
+		var e := {"project":kind,"phase":"build","layout":layout,"modules":[],"regolith":{"pads":[]},
+			"build":{"stage":"pave","feed":[0.0,0.0],"anchors":[],"seams":[],"laid":[],"courses":[0,0]},"walkers":{}}
+		var b: Dictionary = e.build
+		for i in 2:
+			for j in 133:
+				var p := j/132.0
+				b.feed[i] = p
+				site.update(e,10.0)
+				carrier.show_blocks(i,p)
+				var total := 0
+				for tile in carrier.bricks:
+					if tile.visible: total += 1
+				for index in 12:
+					if (index<6)!=(i==1): continue
+					var slab := site.slabs[index]
+					if not slab.visible: continue
+					total += 1
+					check(slab.basis.get_scale().is_equal_approx(Vector3.ONE) and slab.position.y>=-0.00001,"Solid slab above the floor")
+				check(total==6,"Each block belongs to either the carrier or the track")
+				check(not site.flooring[0].visible,"Deck stays clear during placement")
+			b.feed[i] = 0.0
+			b.laid.append(i)
+		e.regolith.pads.append(kind)
+		e.build = Site.Build.Work.fresh()
+		e.build.stage = "anchor"
+		site.update(e,10.0)
+		for index in 12:
+			var slab := site.slabs[index]
+			check(slab.visible and not site.imported[index].visible,"One load-bearing block per shoe")
+			check(slab.position.length()<0.00001 and absf(angle_difference(slab.rotation.y,TAU*index/12))<0.00001,"Slab seated under its support")
+		e.build.merge({"stage":"frame","anchors":[0,1],"raised_at":10.0},true)
+		for j in 43:
+			site.update(e,10.0+j/30.0)
+			for index in 12:
+				var sector := site.flooring[index]
+				check(sector.visible and sector.basis.get_scale().is_equal_approx(Vector3.ONE),"Rigid deck")
+				if j==42:
+					check(sector.position.is_zero_approx() and absf(angle_difference(sector.rotation.y,TAU*index/12))<0.00001,"Final position of floor sector")
+				# Adjacent bank sectors need vertical clearance throughout
+				# rotation until their angular spans cease to overlap.
+				if index==0: continue
+				var previous := site.flooring[index-1]
+				var angle := absf(angle_difference(sector.rotation.y,previous.rotation.y))
+				check(angle>=TAU/12-0.002 or absf(sector.position.y-previous.position.y)>0.043,"No stacked floor intersection")
+		e.regolith.pads.clear()
+		site.update(e,12.0)
+		check(site.imported[0].visible and not site.slabs[0].visible,"Legacy pad keeps the old metal shoes")
+		site.free()
+	carrier.free()
+
+
+func clears(panel: Transform3D, leaf: AABB, rack: AABB) -> bool:
+	# Both boxes share the X axis at full extension. Test both sets of
+	# face normals. A world-space box fills the space under a tilted wing.
+	var margin := rack.grow(0.02)
+	return not margin.intersects(panel*leaf) or not leaf.intersects(panel.inverse()*margin)
+
+
+func supply_deck(site: Site) -> void:
+	# A common freight order leaves the fuel rack and one lab pallet
+	# in place while the crew fires blocks for the greenhouse.
+	site.camp = site
+	var stage := {"regolith":{"kg":180.0},"phase":"build","placed":-1.0,
+		"stock":{"parts":["bench"],"fuel":120.0},"modules":["grid","habitat","crew"]}
+	site.show_bin(stage)
+	site.field_stock(stage)
+	check(site.bin_bars.filter(func(bar): return bar.visible).size()==3,"Three charges under the press")
+	check(site.tank.get_parent()==site.energy and site.stores.get_parent()==site.energy,"Stock follows a rotated plant")
+	var fuel := site.tank.transform*AABB(Vector3(-0.763,0,-0.448),Vector3(1.526,1.738,0.896))
+	var spares := site.stores.transform*AABB(Vector3(-0.747,-0.404,-0.407),Vector3(1.494,0.76,0.814))
+	check(not fuel.intersects(spares),"Fuel and freight have separate seats")
+	for field: Dictionary in Site.Ground.SITES:
+		site.unfold(1,field.tilt)
+		for i in 2:
+			var wing: Transform3D = site.panels[i].get_parent().transform*site.panels[i].transform
+			var leaf := AABB(Vector3(-0.97 if i==0 else 0.012,-0.83,-0.1),Vector3(0.958,1.66,0.142))
+			for tray: AABB in [fuel,spares]:
+				check(clears(wing,leaf,tray) and clears(wing*site.outer[i].transform,leaf,tray),"Array clears the deck at "+field.name)
+				for k in 8:
+					var edge := tray.get_endpoint(k)
+					check(Vector2(edge.x,edge.z).length()<=Site.Plan.RADIUS.grid,"Stored load within the planned footprint")
+	stage.phase = "return"
+	stage.regolith.kg = 60.0
+	site.show_bin(stage)
+	check(site.cargo_pad.visible and site.bin_bars[0].visible and not site.bin_bars[1].visible,"One sealed charge persists without a kit")
+	stage.regolith.kg = 0.0
+	site.show_bin(stage)
+	check(not site.cargo_pad.visible,"Empty site releases the work area")
+
+
 func _initialize() -> void:
+	foundation()
 	var site := Site.new()
 	site.energy = site.utilities(site)
 	site.habitat = site.quarters(site)
@@ -157,6 +255,7 @@ func _initialize() -> void:
 	var hub := Station.new()
 	hub.construct()
 	check_arrays(hub,site)
+	supply_deck(site)
 	check_parts(site.grid,"grid")
 	check_parts(site.living,"quarters")
 	check_parts(site.botany,"greenhouse")

@@ -57,7 +57,7 @@ static func available(s: Dictionary) -> bool:
 	return s.body == Orbit.HOME and s.mode == "manual" and not s.impacted and s.recovery.phase == "stowed" and Orbit.distance(s) <= Orbit.R + RANGE and Orbit.stable(s)
 
 
-static func footprint(s: Dictionary) -> Vector3:
+static func footprint(s: Dictionary, wide: bool=false) -> Vector3:
 	# Return longitude, latitude and angular radius. The footprint grows with
 	# altitude, staying inside the horizon even on a side-looking pass.
 	var horizon := acos(clampf(Orbit.R / Orbit.distance(s), 0.0, 1.0))
@@ -68,7 +68,7 @@ static func footprint(s: Dictionary) -> Vector3:
 	var down := Vector3(s.x, s.y, s.z).normalized()
 	var left := down.cross(Vector3(s.vx, s.vy, s.vz)).normalized()
 	var center := down * cos(offset) + left * sin(offset)
-	return Vector3(atan2(center.y, center.x), atan2(center.z, Orbit.norm(center.x, center.y)), radius)
+	return Vector3(atan2(center.y, center.x), atan2(center.z, Orbit.norm(center.x, center.y)), radius*(1.5 if wide else 1.0))
 
 
 static func area(row: int) -> float:
@@ -76,11 +76,11 @@ static func area(row: int) -> float:
 	return (cos(row * CELL) - cos((row + 1) * CELL)) * 0.5 / COLS
 
 
-func scan(s: Dictionary) -> void:
+func scan(s: Dictionary, wide: bool=false) -> void:
 	if s.time - last_scan < 0.95 or not available(s):
 		return
 	last_scan = s.time
-	var spot := footprint(s)
+	var spot := footprint(s,wide)
 	var first := maxi(0, floori((PI * 0.5 - spot.y - spot.z) / CELL))
 	var last := mini(ROWS - 1, floori((PI * 0.5 - spot.y + spot.z) / CELL))
 	var changed := false

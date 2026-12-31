@@ -10,7 +10,7 @@ const Recovery := Flight.Recovery
 const Lander := Flight.Lander
 const Attitude := Flight.Attitude
 const Docking := preload("res://game/ui/docking.gd")
-const SHARED := ["gear","sample_rock","debrief","tasks","ops","atlas","log","menu","warp:1","warp:200","eva","end_watch","entry_lab"]+Payload.ACTIONS
+const SHARED := ["gear","sample_rock","debrief","tasks","ops","atlas","log","menu","science","warp:1","warp:200","eva","end_watch","entry_lab"]+Payload.ACTIONS
 
 
 static func cue(title: String, detail: String, op: String="", caption: String="") -> Dictionary:
@@ -21,6 +21,49 @@ static func separate_lark(state: Dictionary, title: String, detail: String) -> D
 	var issue := Flight.lark_issue(state)
 	if issue!="": return cue("Lark still coupled",issue)
 	return cue(title,detail,"detach","Separate Lark")
+
+
+static func climb(state: Dictionary, a: Dictionary, seat: int) -> Dictionary:
+	var s: Dictionary = state.vessel
+	var id: String = s.training.id
+	var timing: Dictionary = state.get("timing",{})
+	var elapsed: float = s.time-s.release_at
+	var predicted: float = state.get("coast_peak",0.0)
+	var target: float = Flight.TestRange.TARGETS[id]/1000.0
+	var engineer: bool = state.crew.size()==2 and state.pilot!=seat
+	var stage: Dictionary = state.stages[s.stage]
+	if s.throttle<=0.0:
+		if s.fuel[s.stage]<=0.0 and s.stage+1<state.stages.size():
+			return cue("Stage empty   ·   Still climbing","Drop dry mass, then light the next engine with Z.","stage","Stage   Space")
+		if s.stage>0 and s.fuel[s.stage]>=stage.fuel-1e-6:
+			return cue("Next engine ready   ·   "+Program.Assembly.motor(stage).name,"Ignite now to keep climbing. W / S adjusts thrust.","full","Full thrust   Z")
+		if Flight.can_queue(s):
+			return cue("Coast to the highest point","Burn east near the peak to lift the low side of the orbit.","queue","Queue burn")
+		if predicted<Flight.TestRange.goal(id) and s.fuel[s.stage]>0:
+			return cue("Short of the target   ·   %.2f km" % (predicted/1000.0),"Another burst adds height. Cut again with X.","full","Relight   Z")
+		if s.fuel[s.stage]<=0.0 and predicted<Flight.TestRange.goal(id):
+			return cue("Out of fuel   ·   %.2f km peak" % (predicted/1000.0),"Try more fuel or a more efficient motor. Esc to refit.","menu","Flight menu")
+		return {}
+	var tip: bool = id in ["arc","orbit"] and not s.training.turn
+	var at := maxi(200,int(timing.get("turn",250)))
+	if tip and a.alt<at:
+		return cue("Vertical climb   ·   %.0f m" % a.alt,"Plan to turn east at %d m. A / D trims pitch." % at)
+	var called := Flight.cutoff_called(s,state.events)
+	if tip and not called and not engineer:
+		return cue("Begin the turn   ·   %.0f m" % a.alt,"More sideways speed carries you farther. A / D trims pitch.","tip","Turn east")
+	if Program.Assembly.solid(stage):
+		return cue("Pipit   ·   %.1f s to burnout" % (s.fuel[s.stage]/stage.flow),"Fixed thrust. Drop both motors with Space when empty.")
+	var peak := "%.2f km" % (predicted/1000.0) if predicted<100000 else "over 100 km"
+	var headline := "Peak if cut now    "+peak
+	var text := "Aim for %.1f km. W / S adjusts thrust." % target
+	if not timing.is_empty() and not s.guided:
+		var left: float = timing.seconds-elapsed
+		text = ("Cue in %.1f s" % left if left>0 else "Cutoff cue reached")+"   ·   Aim for %.1f km" % target
+	if engineer:
+		if called: return cue("Cutoff called   ·   "+peak,"The pilot controls thrust. You deploy the chutes.")
+		return cue(headline,text,"call_cut","Call cutoff")
+	if called: text = "Engineer calls cutoff. X cuts the engine."
+	return cue(headline,text,"cut","Cut thrust   X")
 
 
 static func lesson(state: Dictionary, seat: int) -> Dictionary:
@@ -56,11 +99,20 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 			"arc":"Wait for 200 m. Then call the turn toward the east.",
 			"orbit":"After cutoff, queue a prograde burn at the high point."
 		}.get(id,"Reach orbit first. Open P for the flight checklist.")
+		if id in Program.SUBORBITAL+["orbit"] and not s.guided:
+			text = "Hand flight. Cut with X near a 2 km predicted peak." if id=="hop" else "Cut with X near an 8 km predicted peak."
+			if id in ["arc","orbit"]: text = "Turn east after 200 m. Cut with X near %d km." % (12 if id=="orbit" else 8)
+			if not state.get("timing",{}).is_empty(): text = "Hand cutoff cue at %.1f s after release. Press X." % state.timing.seconds
+			if state.crew.size()==2 and seat!=state.pilot: text = "Call cutoff during the climb. The pilot cuts power."
 		if "lander" in s.ops.kits: text = "Lark rides above the pod. Its cover opens at 6.5 km."
-		return cue(title,text,"ignite","Ignite engine" if state.stages.size()==1 else "Ignite boosters")
+		if Program.Assembly.solid(state.stages[0]): text = "Pipit lights at release. Full power until empty."
+		return cue(title,text,"ignite","Ignite boosters" if state.stages[0].kind=="radial" else "Ignite engine")
 	if s.mode in ["pad","spool","burn"] or not s.plan.is_empty() or not state.suits.is_empty() or not state.watch.is_empty():
 		return {}
 	var a := Orbit.metrics(s)
+	if id in Program.SUBORBITAL+["orbit"] and s.mode=="manual" and not Recovery.capsule(s) and a.vr>0 and s.recovery.phase=="stowed" and (id!="orbit" or not s.training.insert):
+		var guidance := climb(state,a,seat)
+		if not guidance.is_empty(): return guidance
 	if id in Program.SUBORBITAL and not Recovery.capsule(s):
 		if s.mode=="ascent":
 			if id=="arc" and not s.training.turn:
@@ -73,12 +125,17 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 				return cue("Climbing   ·   %+.0f m/s" % a.vr,"The high point rises as the engine adds speed.")
 			return cue("Liftoff   ·   %+.0f m/s" % a.vr,"Thrust exceeds weight. Watch the climb after cutoff.")
 		if a.vr>0.0:
+			if (state.crew.size()==1 or seat!=state.pilot) and not state.instruments.is_empty() and Flight.sample_issue(s,state.instruments,state.rate)=="":
+				if id=="arc" and a.alt>=Orbit.AIR and "gravity" in state.instruments and "coast_survey" not in Program.marks(state.events,s):
+					return cue("Above the atmosphere","Log gravity now for an extra research point on recovery.","science","Science   N")
+				if s.science.is_empty():
+					return cue("Coasting up   ·   %+.1f m/s" % a.vr,"Optional experiment. Record a reading before pod release.","science","Science   N")
 			return cue("Coasting up   ·   %+.1f m/s" % a.vr,"The engine is off. Gravity is slowing the climb.")
 		if Recovery.can_release(s):
 			return cue("Descending   ·   %.0f m" % a.alt,"Leave the engine behind so the pod can slow down.","release_pod","Release pod")
 		return cue("Missed the release height","Retry and release as soon as the climb turns negative.","menu","Flight menu")
 	if Recovery.capsule(s):
-		if id=="hop" and s.recovery.phase=="capsule":
+		if id=="hop" and s.recovery.phase=="capsule" and Recovery.can_deploy(s):
 			return cue("Falling   ·   %.1f m/s" % a.speed,"The small chute steadies you before the mains open.","deploy","Open drogue")
 		if id=="hop" and s.recovery.phase=="drogue":
 			if Recovery.can_deploy(s):

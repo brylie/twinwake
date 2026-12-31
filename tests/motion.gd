@@ -8,6 +8,7 @@ const Walk := Hiker.Walk
 const Ground := Hiker.Ground
 const Suit := preload("res://game/world/surface_suit.gd")
 const Trail := preload("res://game/world/trail.gd")
+const Tracks := preload("res://game/world/wheel_tracks.gd")
 const DT := 1.0/60
 var checks := 0
 var failures := 0
@@ -160,7 +161,49 @@ func crater(cargo: String, hz: int) -> void:
 	model.free()
 
 
+func furrows() -> void:
+	# The same rover motion can arrive once per draw or be shown several
+	# times between network snapshots. Each step is shorter than one cut.
+	var once := Tracks.new()
+	var repeated := Tracks.new()
+	var r := Rover.initial("empty")
+	r.scoop = true
+	r.depth = 1.0
+	for tick in range(11):
+		r.z += 0.08
+		r.odometer += 0.08
+		r.h = terrain.elevation(Rover.position(r))
+		r.hopper += 0.08*Rover.Soil.KG_PER_M
+		once.update(terrain,r,tick*0.1)
+		for draw in range(3): repeated.update(terrain,r,tick*0.1)
+	check(once.furrows>0 and once.furrows==repeated.furrows,"Repeated snapshots preserve short cuts")
+	check(once.loose>0 and is_equal_approx(once.loose,repeated.loose),"Preserve distance to the next furrow")
+	once.free()
+	repeated.free()
+	for reason in ["lift","air","jump","gap","rewind","tow"]:
+		var track := Tracks.new()
+		track.update(terrain,r,0.9)
+		var sample := r.duplicate()
+		sample.z += 0.08
+		sample.odometer += 0.08
+		sample.hopper += 0.08*Rover.Soil.KG_PER_M
+		track.update(terrain,sample,1.0)
+		check(track.loose>0.0,"Start a partial furrow before "+reason)
+		if reason=="lift": sample.depth = 0.0
+		if reason=="air": sample.grounded = false
+		if reason=="jump":
+			sample.z += 3.0
+			sample.odometer += 3.0
+			sample.hopper += 1.0
+		if reason=="tow": sample.odometer = 0.0
+		var time := 2.0 if reason=="gap" else (0.0 if reason=="rewind" else 1.1)
+		track.update(terrain,sample,time)
+		check(track.loose==0.0 and track.furrows==0,"Reset the partial cut on "+reason)
+		track.free()
+
+
 func exercise() -> void:
+	furrows()
 	var normal := lope(false,false,false)
 	var fast := lope(true,false,false)
 	var loaded := lope(true,true,false)

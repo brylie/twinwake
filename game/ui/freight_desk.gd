@@ -11,9 +11,9 @@ const UI := preload("res://game/ui/surface.gd")
 const Art := UI.Art
 const ITEMS := ["grid","habitat","garden","mixed","water","food","cells","fuel","shell","bench","loft","truss","pier","empty"]
 const DETAIL := {
-	"grid":"Collect water and power the site. Install this before the habitat or propellant pumps.",
-	"habitat":"Build a pressurised home. Bring researchers on First residents once the air loop works.",
-	"garden":"Grow food during four-day shifts. Light and irrigation draw on local reserves.",
+	"grid":"Ship the array, drill and controls. Use the solar press for the 120 kg of local soil.",
+	"habitat":"Bring the hull and air loop. Use 120 kg of Oru soil to make the footings.",
+	"garden":"Bring glass, pumps and lamps. The foundation needs 120 kg of Oru soil.",
 	"fuel":"A 156 kg pallet adds 120 kg of usable propellant to the 360 kg surface tank.",
 	"loft":"Close three rings of the pressure hull on EVA. Adds four berths at Waystation.",
 	"truss":"Join the bus bar and fly an 84 kg beam with two jet packs. Adds solar wings.",
@@ -324,11 +324,12 @@ func inventory(c: UI) -> void:
 	c.box(Rect2(925,351,295,12),UI.FIELD,5)
 	if d.fuel>0: c.box(Rect2(925,351,295*d.fuel/Cargo.CAPACITY,12),UI.GOLD,5)
 	c.line(1121,346,1121,369,UI.PAPER,2)
-	c.label(677,396,"Water  %.0f L     ·     Battery  %.0f kWh     ·     Food  %.0f kg     ·     O₂  %.0f kg" % [o.stock.water,o.stock.power,o.stock.food,o.stock.air],15,UI.PAPER)
+	c.label(677,391,"Water  %.0f L     ·     Battery  %.0f kWh     ·     Food  %.0f kg     ·     O₂  %.0f kg" % [o.stock.water,o.stock.power,o.stock.food,o.stock.air],15,UI.PAPER)
+	c.label(677,414,"Regolith    %.1f kg at the press     ·     %d local foundations" % [o.regolith.kg,o.regolith.pads.size()],15,UI.SEA,true)
 	var part := "Lab awaits delivery"
 	if d.parts.size()==1: part = Cargo.NAMES[d.parts[0]]+" stored. Bring "+Cargo.NAMES["shell" if d.parts[0]=="bench" else "bench"].to_lower()+"."
 	if d.parts.size()==2: part = "Lab online    ·    One case per four-day research shift"
-	c.label(677,430,part,15,UI.SKY,true)
+	c.label(677,437,part,15,UI.SKY,true)
 	c.button("ship:shift",Rect2(676,451,269,40),"Run four days",UI.FIELD,host and o.crew,15,"Use the current crop and life support settings. Prepare one case if the lab is online.")
 	c.button("research",Rect2(956,451,268,40),"Life support and crops",UI.FIELD,true,15)
 	c.button("ship:convert:cell",Rect2(676,505,269,41),"Run fuel cell",UI.FIELD,host and o.grid,15)
@@ -422,11 +423,16 @@ func stores_preview(c: UI, view: Dictionary) -> void:
 		c.line(x+339*before/cap,y+7,x+339*before/cap,y+18,UI.PAPER,1.8)
 	var line := "Lab parts  %d / 2     ·     Propellant %.0f / %.0f kg     ·     Science home %.0f kg" % [d.parts.size(),d.fuel,Cargo.CAPACITY,d.returned*Cargo.CASE_KG]
 	if d.pier: line = "Cold lockers  %d / %d     ·     Ferry runs  %d     ·     Science home %.0f kg" % [d.cold,Cargo.COLD,d.ferries,d.returned*Cargo.CASE_KG]
+	if view.soil_kg>0:
+		line = "Soil   %.0f kg    ·    At press   %.1f kg    ·    Collect   %.1f kg    ·    %d hopper load%s" % [
+			view.soil_kg,old.regolith.kg,ceilf(view.collect*10.0)/10.0,view.loads,"" if view.loads==1 else "s"]
 	c.label(55,502,line,15,UI.PAPER,true)
 	var advice := "Bring the crew to a powered habitat to begin research shifts."
 	if next.crew:
 		var supply := Outpost.endurance(next,next.crop)
 		advice = "%d more research days at this crop. %s runs out first." % [supply.days,Outpost.LABELS[supply.limit]]
+	if view.soil_kg>0:
+		advice = "Fire %.0f kg of foundation blocks on Oru. Ship the frame and electronics from Ardin. Spare soil stays at the site." % view.block_kg
 	if view.pumped>0: advice = "Assumes Lark takes up to %.0f kg before ascent. Pumping stops at a full tank." % view.pumped
 	if not view.excess.is_empty():
 		var parts := PackedStringArray()

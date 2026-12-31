@@ -8,6 +8,7 @@ const Walk := Expedition.Walk
 const Tools := Expedition.Tools
 const Ground := Expedition.Ground
 const Rover := Expedition.Rover
+const Soil := Expedition.Soil
 const CELL := 0.30
 
 
@@ -62,6 +63,7 @@ static func work(host: Session, seat: int, tool: String, index: int, seconds: fl
 		seconds = Tools.SECONDS[tool]+0.08
 		if tool=="driver": seconds = 1.48
 		if tool in Tools.TARGET: seconds = Tools.mark(tool,index)
+		if tool=="sinter": seconds *= 93.0/Ground.SITES[e.site].sun
 	for i in range(ceili(seconds*10)):
 		var reason := host.command(seat,{"op":"use_tool","tool":tool,"index":index})
 		if reason!="":
@@ -70,7 +72,8 @@ static func work(host: Session, seat: int, tool: String, index: int, seconds: fl
 		host.advance(0.1)
 		if w.tool=="": break
 	host.command(seat,{"op":"release_tool"})
-	return w.result in ["Core sealed","Station online","Pad level","Anchor set","Case lifted","Section seated","Pack fitted"]+Tools.SEALED.values() and w.fade>0
+	return w.result in ["Core sealed","Station online","Pad level","Anchor set","Case lifted","Section seated","Pack fitted",
+		"Six blocks fired","Blocks lifted","Footings set"]+Tools.SEALED.values() and w.fade>0
 
 
 static func board(host: Session, seat: int) -> bool:
@@ -92,9 +95,54 @@ static func stock(host: Session, seat: int, side: int) -> bool:
 	return go(host,seat,Tools.point(e,"mount",side,true))
 
 
+static func gather(host: Session) -> bool:
+	var e: Dictionary = host.flight.s.expedition
+	if Soil.need(e)<=0: return true
+	var seat := host.pilot
+	if str(seat) in e.walkers: seat = 3-seat
+	if str(seat) in e.walkers or seat not in host.crew: return false
+	var engineer := 3-seat if e.walkers.is_empty() and host.crew.size()==2 else seat
+	var r: Dictionary = e.rover
+	var start := Rover.position(r)
+	if host.command(engineer,{"op":"lower_drum"})!="": return false
+	var stop := {"op":"drive_rover","turn":0,"gas":0,"brake":true}
+	for tick in 230:
+		if not r.scoop: break
+		if host.command(seat,{"op":"drive_rover","turn":0,"gas":-1,"brake":false})!="": return false
+		host.advance(0.1)
+	host.command(seat,stop)
+	host.advance(1.3)
+	if r.scoop or r.hopper<Soil.need(e):
+		printerr("Mine at ",start," stopped at ",Rover.position(r)," ",r.blocked," hopper ",r.hopper)
+		return false
+	for tick in 200:
+		var distance := (start-Rover.position(r)).dot(Ground.forward(r.yaw))
+		if distance<0.24: break
+		var brake: bool = Rover.braking_distance(r)>=distance-0.09 or r.speed>3.1
+		host.command(seat,{"op":"drive_rover","turn":0,"gas":1,"brake":brake})
+		host.advance(0.1)
+	host.command(seat,stop)
+	host.advance(1.3)
+	var reason := host.command(engineer,{"op":"tip_hopper"})
+	if reason!="": printerr("Transfer failed at ",Rover.position(r)," ",reason)
+	host.advance(Soil.TIP+0.25)
+	return reason=="" and Soil.need(e)<=0 and r.hopper==0
+
+
+static func pave(host: Session, seat: int, side: int) -> bool:
+	var e: Dictionary = host.flight.s.expedition
+	for tool: String in ["sinter","lift","lay"]:
+		if not go(host,seat,Tools.point(e,tool,side,true)) or not work(host,seat,tool,side): return false
+	return true
+
+
 static func steps(e: Dictionary) -> Array:
-	var jobs := [["driver",0],["driver",1]]
-	if e.project!="annex": jobs.push_front(["level",0])
+	var jobs := []
+	if e.project!="annex":
+		jobs.append(["level",0])
+		for i in [1,0]:
+			for tool in ["sinter","lift","lay"]: jobs.append([tool,i])
+	jobs.append_array([["driver",0],["driver",1]])
 	for i in [1,0]:
 		jobs.append(["take",i])
 		for step in Tools.STOPS: jobs.append(["mount",i])
@@ -105,6 +153,7 @@ static func steps(e: Dictionary) -> Array:
 static func assemble(host: Session, seat: int=1, return_to_seat: bool=true) -> bool:
 	var e: Dictionary = host.flight.s.expedition
 	if e.phase!="build": return false
+	if not gather(host): return false
 	if str(seat) not in e.walkers and host.command(seat,{"op":"step_out"})!="": return false
 	for job: Array in steps(e):
 		var target := Tools.point(e,job[0],job[1],true)

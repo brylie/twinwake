@@ -30,6 +30,7 @@ class FieldOverlay extends Overlay:
 		var anchor := operation=="driver"
 		var arc := operation=="welder"
 		var done: Array = site.build.anchors if anchor else site.build.seams
+		if operation=="sinter": done = site.build.fired
 		var baseline := HEADER+HERO-224
 		plate(Rect2(36,baseline,1008,188),INK)
 		for i in 2:
@@ -39,7 +40,7 @@ class FieldOverlay extends Overlay:
 			var label := "A" if i==0 else "B"
 			line(Vector2(62,y+13),label,43,GOLD if i==0 else SEA,true)
 			if i in done:
-				var finish: String = "Anchor set" if anchor else Tools.SEALED[operation]
+				var finish: String = "Anchor set" if anchor else ("Six blocks" if operation=="sinter" else Tools.SEALED[operation])
 				line(Vector2(136,y+13),finish,39,SEA,true,344)
 				draw_rect(Rect2(510,y-7,497,14),SEA)
 				continue
@@ -52,7 +53,7 @@ class FieldOverlay extends Overlay:
 				continue
 			var dial := Tools.dial(operation,i,age)
 			var value := "Torque" if anchor else Tools.instrument(operation,i,age)
-			if not anchor: value += "   /   "+Tools.instrument(operation,i,Tools.mark(operation,i))
+			if not anchor and operation!="sinter": value += "   /   "+Tools.instrument(operation,i,Tools.mark(operation,i))
 			var hit := Tools.matched(operation,i,age)
 			line(Vector2(136,y+13),value,39,SEA if hit else CREAM,true,344)
 			draw_rect(Rect2(510+dial.y*497,y-11,(dial.z-dial.y)*497,22),SEA)
@@ -180,16 +181,31 @@ func crossing() -> void:
 
 func raise_frame(part: String, tag: String, label: String, angle: float) -> void:
 	if failed: return
+	if Tools.Soil.need(e)>0:
+		check(Hiker.board(pilot.host,2) and Hiker.gather(pilot.host),"Replenish loose soil for "+part)
+		do_work(2,"step_out")
 	focus = centre+Plan.offset(e.layout,part)
 	alt = 1.54
 	hike("level")
 	if part=="habitat":
 		slate.model = "FOUNDATION"
-		await fit("level","pad",67,"Set out the foundation","Level the pad before fitting either anchor.",Vector3(angle,0.62,13.07),0.25)
+		await fit("level","pad",67,"Set out the foundation","Level the site to lock in the plan.",Vector3(angle,0.62,13.07),0.25)
+		hike("sinter")
+		focus = centre+Ground.STORES
+		alt = 1.03
+		slate.model = "SOLAR PRESS   /   1 050 °C"
+		await fit("sinter","fire",118,"Fire six blocks per side","Release each press in the teal band.",Vector3(-0.25,0.23,7.81),0.43)
+		await fit("lift","blocks",68,"Collect the blocks","Trail delivered the soil for both stacks.",Vector3(0.18,0.23,7.81),0.32)
+		hike("lay")
+		focus = centre+Plan.offset(e.layout,part)
+		slate.model = "LOCAL FOOTINGS"
+		await fit("lay","lay",ceili(Tools.SECONDS.lay*30)+27,"Lay the footings side by side","Both sides support the imported frame.",Vector3(angle,0.67,13.25),0.39)
+		alt = 1.54
 		slate.model = "ANCHORS   /   A + B"
 		await fit("driver","anchor",63,"Tighten both anchors","Release each driver inside the green band.",Vector3(angle+0.25,0.31,13.72),-0.26)
 	else:
 		check(Hiker.work(pilot.host,1,"level",0),"Level "+part)
+		for i in 2: check(Hiker.pave(pilot.host,i+1,i),"Lay "+part+" "+str(i))
 		for i in 2: check(Hiker.work(pilot.host,i+1,"driver",i),"Secure "+part+" "+str(i))
 		route()
 	check(e.build.stage=="frame","Anchored "+part)
@@ -265,6 +281,7 @@ func build_base() -> void:
 	chapter("Build a home at Sunrise Shelf")
 	slate.module = "Habitat"
 	input_to(2,{"op":"plan_site","kind":"habitat","revision":0,"spec":[7.5,-3.0,-PI/4]})
+	check(Hiker.gather(pilot.host),"Supply the solar press")
 	both("step_out")
 	await raise_frame("habitat","ribs","Raise the habitat ribs",-1.02)
 	await install("habitat")

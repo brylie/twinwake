@@ -42,21 +42,43 @@ func select(id: String) -> void:
 	await press(1,"prepare")
 	check(game.link.state.assignment==id and second.state.assignment==id,"Shared assignment")
 	if id=="hop":
+		await press(engineer,"bench:tech")
+		await press(engineer,"bench:node:sensors")
+		await press(engineer,"bench:research:sensors")
+		check(game.link.state.proposal=="sensors" and second.state.research.is_empty(),"Suggestion without spending")
+		await seat(1)
+		await capture("suggest")
+		await press(1,"bench:research:sensors")
+		await press(1,"bench:research:sensors")
+		check(second.state.research==["sensors"] and second.state.proposal=="","Host approves science before the first flight")
+		await press(1,"bench:close")
+		await press(pilot,"fit_motor:swift")
 		await press(engineer,"kit:chute")
+		await press(engineer,"kit:gravity")
+		await press(engineer,"kit:light")
+		await press(engineer,"part:"+str(second.state.design.parts[2].id))
+		await press(engineer,"fuel:25")
+		await press(engineer,"bench:range")
+		await press(engineer,"bench:mark")
+		await press(engineer,"bench:close")
+		check(game.link.state.timing.seconds==13,"Engineer shares a cue from the test range")
 	elif id=="edge":
 		await press(engineer,"kit:shield")
 		await seat(pilot)
-		check("launch" not in game.view.regions,"Pilot needs the longer tank")
+		check("launch" in game.view.regions,"Crew may test an underfuelled rocket")
 		await press(engineer,"part:"+str(second.state.design.parts[2].id))
 		for _i in range(6):
 			await press(engineer,"plus:length")
 		await capture("engineer-tank")
 		await press(engineer,"release")
 	elif id=="arc":
+		await press(engineer,"kit:gravity")
+		await press(engineer,"release")
 		await press(pilot,"pass")
 		pilot = 2
 		engineer = 1
 		check(second.state.pilot==pilot,"Guest takes over in the workshop")
+	if id in ["edge","arc"]: await press(pilot,"guidance")
 	await press(pilot,"launch")
 	f = game.link.authority.flight
 	if f==null:
@@ -67,6 +89,38 @@ func select(id: String) -> void:
 	await capture(id+"-engineer-pad")
 	await press(pilot,"guide:ignite")
 	check(f.s.mode=="spool","Pilot started engine")
+	if id=="hop":
+		game.link.authority.advance(Flight.Vehicle.HOLD+12.1)
+		await seat(engineer)
+		await capture("engineer-call")
+		await press(engineer,"guide:call_cut")
+		await seat(pilot)
+		check(f.s.throttle>0 and Flight.cutoff_called(f.s,f.events),"Engineer advises without cutting power")
+		await capture("pilot-respond")
+		game.link.authority.advance(0.9)
+		key(KEY_X)
+		await seat(engineer)
+		check(second.state.vessel.throttle==0 and not second.state.vessel.guided,"Pilot cuts by keyboard")
+		game.link.authority.advance(6.0)
+		await science(id)
+
+
+func science(id: String) -> void:
+	check(game.link.authority.command(pilot,{"op":"sample"})!="","Only the engineer logs the coast")
+	await press(engineer,"guide:science")
+	await press(engineer,"sample")
+	game.link.authority.advance(3.0)
+	await seat(engineer)
+	await capture(id+"-science")
+	var sample: Dictionary = second.state.vessel.science.get(Orbit.HOME,{})
+	var source: Dictionary = f.s.science.get(Orbit.HOME,{})
+	check(sample.get("body")==Orbit.HOME and sample.get("gravity",5)<4 and sample.get("altitude",0)>=500,"Coast reading")
+	check(sample.size()==source.size(),"Same sensors on both seats")
+	for key: String in source:
+		if key!="body": check(absf(sample.get(key,-50)-source[key])<1e-8,"Shared coast reading "+key)
+	if id=="hop": check(sample.get("flux",0)>0,"Measure sunlight on a first flight")
+	if id=="arc": check("coast_survey" in Flight.Program.marks(f.events,f.s),"Above-air survey")
+	await press(engineer,"close")
 
 
 func until_release() -> void:
@@ -140,6 +194,10 @@ func exercise() -> void:
 				game.link.authority.advance(0.25)
 			await press(pilot,"guide:tip")
 			check(f.s.training.turn,"Guest commands turn")
+			for _i in range(600):
+				if f.s.throttle==0 and Orbit.metrics(f.s).alt>Orbit.AIR: break
+				game.link.authority.advance(0.25)
+			await science(id)
 		if id=="orbit": await classroom()
 		if failures: return
 		await until_release()
@@ -150,10 +208,16 @@ func exercise() -> void:
 		await seat(engineer)
 		print(id," at T+",f.s.time,"  ",f.s.recovery.phase,"  missing ",Flight.Program.remaining(f.s,f.events))
 		check(id in second.state.records and id in game.link.state.records and Flight.Program.passed(f.s,f.events),"Shared result "+id)
+		if id=="arc": check(Flight.Program.Technology.achieved("survey",second.state.records),"Extra point after recovery")
 		if failures: return
 		await press(1,"guide:debrief")
 		await capture(id+"-report")
-		await press(1,"flight_program")
+		if id=="hop":
+			await press(1,"review_tech")
+			await capture("review")
+			check(game.view.bench.page=="tech" and game.view.lessons.selected=="edge","Review the crew budget above the next briefing")
+			await press(1,"bench:close")
+		else: await press(1,"flight_program")
 	await seat(1)
 	await capture("three-branches")
 	check(second.state.records.size()==4 and game.view.browsing,"First branches unlocked")

@@ -12,9 +12,10 @@ const Cargo := Assembly.Cargo
 const Logistics := Outpost.Logistics
 const Expedition := preload("res://game/model/expedition.gd")
 const SLIDE := preload("res://game/model/rendezvous.gd").SIDE
-const SYSTEMS := ["course","queue","trial","deploy","auto_chutes","plan","deorbit","rendezvous",
+const SYSTEMS := ["course","queue","call_cut","trial","deploy","auto_chutes","plan","deorbit","rendezvous",
 	"meet_harbor","meet_kite","meet_waystation","dock","gear","sample_rock","plot_join","beam"]+Expedition.ENGINEER+Payload.ACTIONS+SLIDE
-const FORMAT := 5
+const Technology := preload("res://game/model/technology.gd")
+const FORMAT := 7
 const TRIAL_LIMIT := 60
 const SUBORBITAL := ["hop", "edge", "arc"]
 const STATION := ["station", "supply", "rescue"]
@@ -28,19 +29,19 @@ const POLAR := ["polar", "imager"]
 const PAYLOAD := {"relay":"relay", "imager":"imager", "supply":"food","platform":"platform"}
 const FLIGHTS := {
 	"hop":{
-		"name":"First splash", "needs":[], "award":"Longer tanks and heat shield",
-		"goal":"Launch straight up. Bring the capsule back under two sets of parachutes.",
-		"why":"At the highest point you stop climbing for just an instant. Gravity is still pulling you down.",
+		"name":"First splash", "needs":[], "award":"Heat shield and larger tanks",
+		"goal":"Fit parachutes. Choose an engine and fuel load. Fly above 1.5 km and bring the pod home.",
+		"why":"Test a cutoff in the workshop. Momentum carries you higher after you cut thrust. Aim for 2 km.",
 		"crew":"Pilot releases the pod on descent. Engineer opens the drogue and then the main chutes.",
 		"parts":["chute"], "steps":["liftoff","hop_alt","capsule","drogue","mains","safe"]},
 	"edge":{
-		"name":"Edge of space", "needs":["hop"], "award":"Wide tanks and downrange guidance",
-		"goal":"Increase the fuel budget. Cross the top of the atmosphere and return.",
+		"name":"Edge of space", "needs":["hop"], "award":"Stage rings, long tanks and guidance",
+		"goal":"Fit a shield. Carry enough fuel to pass 6.5 km, then return. Try a second tank for a research bonus.",
 		"why":"Delta-v measures how much speed the engines can add. Gravity and drag use part of that budget on the way up.",
-		"crew":"Engineer lengthens the tank and deploys chutes. Pilot times pod separation after the climb.",
+		"crew":"Engineer sets the fuel load and deploys chutes. Pilot controls thrust and pod separation.",
 		"parts":["chute","shield"], "steps":["liftoff","clear_air","entry","capsule","safe"]},
 	"arc":{
-		"name":"Across the bay", "needs":["edge"], "award":"Inline staging and orbit guidance",
+		"name":"Across the bay", "needs":["edge"], "award":"Heron, wide tanks and orbital guidance",
 		"goal":"Call the turn during ascent and recover at least 10 km away from the pad.",
 		"why":"Sideways speed keeps carrying you east while gravity bends the flight path down. With enough speed you would miss the ground.",
 		"crew":"Pilot times the turn to clear 10 km. Engineer handles both stages of the parachutes.",
@@ -125,9 +126,9 @@ const FLIGHTS := {
 		"parts":["chute","shield","radio","solar","bay"], "steps":["lunar_orbit","link","bay_open","platform","signal","return_burn","safe"]},
 	"grid":{
 		"name":"Power and ice", "needs":["scout","platform"], "award":"Water and power",
-		"goal":"Use Waystation to find the beacon, then drive a folded array and drill to the site.",
-		"why":"Traction is limited in low gravity. A heavy load takes more time to stop under the same brake force.",
-		"crew":"Unpack the drive and drill. Crimp each connector to size. The pilot sets the array tilt and the engineer lowers the drill.",
+		"goal":"Deliver the array and drill. Turn local regolith into a foundation for the first power plant.",
+		"why":"Sunlight fuses grains of soil into blocks. Making heavy footings on Oru leaves launch mass for electronics and tools.",
+		"crew":"One drives the collector while the other surveys. Fire six blocks each, lay both halves, then fit the drill and array.",
 		"parts":FIELD_KIT, "steps":HAUL},
 	"habitat":{
 		"name":"Room to breathe", "needs":["grid"], "award":"Pressure habitat",
@@ -143,7 +144,7 @@ const FLIGHTS := {
 		"parts":FIELD_KIT, "steps":HAUL},
 	"garden":{
 		"name":"Under glass", "needs":["crew"], "award":"Crop experiments",
-		"goal":"Assemble a hydroponic greenhouse and bring the flight crew home. Try a crop in Research.",
+		"goal":"Assemble a hydroponic greenhouse and bring the flight crew home. Try a crop in Life support.",
 		"why":"Growing food offsets shipments but draws water and power. Compare harvests for the same four days.",
 		"crew":"Glaze the dome and check the seals. The pilot sets the water feed while the engineer tunes the lamps.",
 		"parts":FIELD_KIT, "steps":HAUL},
@@ -211,7 +212,7 @@ const FLIGHTS := {
 # Each item pairs an observable success condition with the physical reason.
 const STEPS := {
 	"liftoff":["Clear the launch pad","Thrust must exceed weight. The clamps release after engine pressure builds."],
-	"hop_alt":["Climb above 1.5 km","The engine cuts early. Momentum carries you to the top of the arc."],
+	"hop_alt":["Climb above 1.5 km","Cut thrust with X. Momentum carries you to the top of the arc."],
 	"capsule":["Separate the capsule","Wait for descent. Leave the engine behind so the shield faces the airflow."],
 	"drogue":["Open the drogue","The small canopy steadies the capsule before the big ones take the load."],
 	"mains":["Inflate the main chutes","Below 1,300 m and 155 m/s, more area gives more drag and a gentler landing."],
@@ -327,26 +328,20 @@ static func next_flight(records: Dictionary, branch: String="") -> String:
 	return "sustain"
 
 
-static func allowed(kind: String, records: Dictionary) -> bool:
-	match kind:
-		"shield": return "hop" in records
-		"decoupler": return "arc" in records
-		"chute": return true
-		"arm", "port": return "relay" in records
-		"cabin": return "station" in records
-		"lander": return "oru" in records
-	return kind in Assembly.KINDS or "orbit" in records
+const BULLSEYE := Technology.BULLSEYE
+const TOLERANCE := Technology.TOLERANCE
 
 
-static func limits(records: Dictionary) -> Vector2:
-	if "platform" in records:
-		return Vector2(Assembly.MAX_LENGTH,Assembly.MAX_DIAMETER)
-	if "orbit" in records: return Vector2(5.0,2.6)
-	if "arc" in records:
-		return Vector2(4,2)
-	if "edge" in records:
-		return Vector2(3,1.8)
-	return Vector2(2 if "hop" in records else 1,1.2)
+static func training_part(p: Dictionary, id: String) -> void:
+	# All parts are usable as soon as they snap in, including on an
+	# empty frame. The first three kits are also editable examples.
+	if id not in SUBORBITAL: return
+	if p.kind in ["tank","radial"]:
+		p.length = 2.0 if id=="arc" and p.kind=="tank" else 1.0
+		p.diameter = 1.6 if id=="arc" and p.kind=="tank" else 1.2
+		p.fill = 50 if id=="arc" and p.kind=="tank" else 30
+	if p.kind in ["engine","radial"]:
+		p.motor = "kestrel" if id=="arc" and p.kind=="engine" else "swift"
 
 
 static func blueprint(id: String, first_id: int, base: Dictionary={}) -> Dictionary:
@@ -354,15 +349,13 @@ static func blueprint(id: String, first_id: int, base: Dictionary={}) -> Diction
 		return Assembly.starter(true,first_id)
 	var d := Assembly.empty(first_id)
 	var stack := ["nose","command","tank","engine"]
+	if id=="hop": stack.pop_back()
 	if id not in SUBORBITAL:
 		stack.append_array(["decoupler","tank","engine"])
 	for kind: String in stack:
 		Assembly.insert(d,d.parts.size(),kind)
-	if id in ["hop","edge"]:
-		d.parts[2].length = 1.0
-		d.parts[2].diameter = 1.2
-	elif id == "arc":
-		d.parts[2].length = 2.0
+	if id in SUBORBITAL:
+		for p: Dictionary in d.parts: training_part(p,id)
 	else:
 		d.parts[5].length = 3.8
 		d.parts[5].diameter = 2.0
@@ -405,7 +398,21 @@ static func fit_heavy(d: Dictionary) -> void:
 	pair.diameter = 1.5
 
 
-static func preflight(id: String, design: Dictionary, records: Dictionary, base: Dictionary={}) -> String:
+static func hardware_issue(design: Dictionary, records: Dictionary, research: Array=[]) -> String:
+	var size := Technology.limits(records,research)
+	for part: Dictionary in design.parts+Assembly.fittings(design):
+		if "option" in part and not Technology.available(part.option,records,research):
+			return "Research "+Technology.NODES[part.option].name+" or remove this upgrade."
+		if not Technology.allowed("pipit" if Assembly.solid(part) else part.kind,records,research):
+			return Assembly.NAMES[part.kind]+" is locked in this program."
+		if part.kind in ["engine","radial"] and not Technology.allowed(part.get("motor","heron"),records,research):
+			return "Swap the locked "+Assembly.motor(part).name+" engine in the workshop."
+		if part.kind in ["radial","tank"] and not Technology.fits(part.length,part.diameter,size):
+			return "Use tanks up to %.1f × %.1f m in this program." % [size.x,size.y]
+	return ""
+
+
+static func preflight(id: String, design: Dictionary, records: Dictionary, base: Dictionary={}, research: Array=[]) -> String:
 	var manifest: Dictionary = Assembly.kit(design,"lander").get("manifest",{})
 	if id == "":
 		if not manifest.is_empty():
@@ -415,12 +422,8 @@ static func preflight(id: String, design: Dictionary, records: Dictionary, base:
 		return ""
 	if not available(id,records):
 		return unlock_hint(id,records)
-	var size := limits(records)
-	for part: Dictionary in design.parts+Assembly.fittings(design):
-		if not allowed(part.kind,records):
-			return Assembly.NAMES[part.kind]+" is locked in this program."
-		if part.kind in ["radial","tank"] and (part.length>size.x or part.diameter>size.y):
-			return "Use tanks up to %.1f × %.1f m in this program." % [size.x,size.y]
+	var problem := hardware_issue(design,records,research)
+	if problem!="": return problem
 	for kind: String in FLIGHTS[id].parts:
 		if Assembly.kit(design,kind).is_empty():
 			return "Fit " + Assembly.NAMES[kind] + (" in Modules." if kind in Assembly.MODULES else " in Equipment.")
@@ -448,10 +451,6 @@ static func preflight(id: String, design: Dictionary, records: Dictionary, base:
 			return "Select Cargo bay and load food or medical kits."
 	elif id in PAYLOAD and cargo != PAYLOAD[id]:
 		return "Select Cargo bay and load " + Assembly.LOAD_NAMES[PAYLOAD[id]] + "."
-	if id == "edge" and Assembly.ideal_delta_v(design) < 1000:
-		return "Lengthen the fuel tank to reach 1,000 m/s of delta-v."
-	if id in SUBORBITAL and Assembly.stages(design).size() != 1:
-		return "Use one engine and no staging for this practice flight."
 	return ""
 
 
@@ -494,8 +493,13 @@ static func cue(key: String, e: Dictionary) -> Array:
 			return ["Mount the lab   %d / 2" % e.build.anchors.size(),"Leave Trail with V. Use F at the two habitat sockets. Release in the teal band."]
 	if key!="delivery" or e.get("project","")=="": return STEPS[key]
 	if e.phase=="build":
+		if Expedition.Soil.need(e)>0:
+			if e.rover.hopper>=Expedition.Soil.need(e):
+				return ["Deliver regolith","Park within 3.65 m of the beacon. Press F to tip the load into the site bin."]
+			return ["Collect regolith","R lowers the drums. Follow the south lane with W or S. A partner can survey the pad at A or B."]
 		match e.build.stage:
-			"plan": return ["Place a foundation","B moves the footprint. Step out with V. Level the pad at A or B with F."]
+			"plan": return ["Survey the footprint","B moves the footprint. Step out with V. Level the pad at A or B with F."]
+			"pave": return ["Lay both halves","Fire six blocks per press at Cargo. Release F in the teal band. Carry each stack to its mark."]
 			"anchor": return ["Tighten anchors   %d / 2" % e.build.anchors.size(),"Release F in the teal band. Too little torque lets the joint slip."]
 			"frame":
 				var finish: String = Expedition.Tools.FINISH[e.project]
@@ -561,6 +565,24 @@ static func result(s: Dictionary) -> Dictionary:
 		"peak":s.training.peak,"range":s.training.range}
 
 
+static func record_flight(s: Dictionary, design: Dictionary, events: Array, records: Dictionary) -> Dictionary:
+	var r := result(s)
+	var old: Dictionary = records.get(s.training.id,{})
+	if s.training.id=="hop":
+		r.leanest = minf(old.get("leanest",INF),Assembly.geometry(design).fuel)
+		if "closest" in old: r.closest = old.closest
+		if not s.guided and "cutoff" in marks(events,s):
+			r.closest = minf(r.get("closest",INF),absf(r.peak-BULLSEYE))
+	elif s.training.id=="edge":
+		var count := 0
+		for p: Dictionary in design.parts:
+			if p.kind=="tank": count += 1
+		r.tanks = maxi(old.get("tanks",0),count)
+	elif s.training.id=="arc":
+		r.survey = old.get("survey",false) or "coast_survey" in marks(events,s)
+	return r
+
+
 static func valid_records(records: Variant) -> bool:
 	if not records is Dictionary or records.size()>FLIGHTS.size():
 		return false
@@ -575,6 +597,10 @@ static func valid_records(records: Variant) -> bool:
 				return false
 		if r.speed>12.0 or r.range>PI*Orbit.R+0.001:
 			return false
+		if "leanest" in r and (id!="hop" or not Assembly.number(r.leanest,1,1e6)): return false
+		if "closest" in r and (id!="hop" or not Assembly.number(r.closest,0,1e12)): return false
+		if "tanks" in r and (id!="edge" or not Assembly.whole(r.tanks,1,Assembly.MAX_PARTS-3)): return false
+		if "survey" in r and (id!="arc" or not r.survey is bool): return false
 	return true
 
 

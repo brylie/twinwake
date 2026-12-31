@@ -9,10 +9,10 @@ the pilot seat between flights so both players practise each job.
 
 | Milestone | First recover | What you earn or practice |
 | --- | --- | --- |
-| First splash | Start here | Longer tanks and a heat shield |
-| Edge of space | First splash | Wider tanks and downrange guidance |
-| Across the bay | Edge of space | Staging and orbit guidance |
-| Close the orbit | Across the bay | 5.0 × 2.6 m tanks, side boosters, sensors and payload equipment |
+| First splash | Start here | 2.4 × 1.6 m tanks and heat shield |
+| Edge of space | First splash | 3.0 × 1.8 m tanks, inline staging and downrange guidance |
+| Across the bay | Edge of space | 4.0 × 2.0 m tanks, Heron and orbit guidance |
+| Close the orbit | Across the bay | 5.0 × 2.6 m tanks, liquid side boosters, sensors and payload equipment |
 | Pole to pole | Close the orbit | Polar surveying |
 | First signal | Close the orbit | Docking collar and cargo arm |
 | Outside the hatch | Close the orbit | Orbital repairs and the route to Oru |
@@ -53,38 +53,152 @@ on two maps where the branches meet. Recovering it once counts on both.
 
 Press **P** in the hangar to inspect any mission, including those still
 locked. Select an earlier requirement to see its briefing. The host chooses
-**Prepare flight**. A starter design comes with each assignment. Fit the
-highlighted equipment and choose the right load in the cargo bay.
+**Prepare flight** for an editable starter design. On the first four
+flights, **Use rocket** keeps the current design if the program allows
+its hardware. Fit any missing equipment before going to the pad.
 
 In flight each player can open **P** independently, read the reason for
 a step or make a prediction. Try again with tips off once you can explain
 the result. You can experiment with the hardware in **Free flight** at any
 time. Program credit comes from flying the assigned mission.
 
+## Research and equipment
+
+**P** opens the mission map. **T** opens the technology tree. You can earn
+the same flight qualifications as another crew and build different
+rockets. Work along any branch, or switch between branches. The host
+confirms purchases for both seats. The other player can suggest a part,
+change that suggestion or withdraw it.
+
+Each program starts with 1 RP. A new milestone adds 2 RP, even if several
+milestones finish on one flight. Each optional challenge adds 1 RP once
+you bring the crew home. You can earn the bonuses on different attempts.
+A heavier launch later leaves your lightest successful record intact.
+
+| Bonus | Assignment | What to try |
+| --- | --- | --- |
+| Light launch | First splash | Launch with at most 150 kg of propellant in total. |
+| Precision cutoff | First splash | Cut by hand and peak at 1,650–2,350 m. |
+| Tank train | Edge of space | Use at least two inline tanks. |
+| High science | Across the bay | Fit a gravimeter. Record gravity above 6.5 km while coasting at 1×. |
+
+The costs below are per purchase. Read each row from left to right.
+A part marked **Standard** is already available. If you bought it early,
+its cost has returned to your balance. Every required flight can be
+completed without spending a point. Use **Free flight** to try any build.
+
+| Branch | First choice | Next | Next | Specialist equipment |
+| --- | --- | --- | --- | --- |
+| Propulsion | Ibis · 1 RP | Osprey · 2 RP | Heron · 3 RP | Petrel · 6 RP |
+| Staging | Stage ring · 1 RP | Pipit · 1 RP | Liquid pair · 2 RP | Crossfeed · 5 RP |
+| Tank tooling | Long tanks · 1 RP | Wide tanks · 2 RP | Heavy tanks · 3 RP | Composite · 5 RP |
+| Instruments | Science kit · 1 RP | Power & radio · 1 RP | Surface radar · 2 RP | Wide radar · 4 RP |
+
+<details>
+<summary>Four ways to fly First splash with one research point</summary>
+
+Choose one row. Start with the ogive nose, the original 1.0 m × 1.2 m
+tank at 30% and parachutes. Keep the Swift engine unless the row calls
+for a different one. Try to find the 2 km peak in **R** before using
+the example time. The clock starts when the clamps release.
+
+| First purchase | What to change | Cut thrust after | Example peak |
+| --- | --- | ---: | ---: |
+| Ibis | Fit Ibis. Its lighter, more efficient engine takes longer to build speed. | 19.5 s | 2.02 km |
+| Stage ring | Add a lower stage in **R**. Fill its Kestrel tank to 20%. At burnout press **Space**, then **Z** to light Swift. Keep counting from liftoff. | 10.5 s | 1.98 km |
+| Long tanks | Set length to 3.0 m, diameter to 1.8 m and fuel to 10%. How much fuel does that add compared with 30% of the small tank? | 20.5 s | 1.99 km |
+| Science kit | Fit both sensors. Leave the tank attached while the engineer takes a coast reading. | 13.5 s | 2.09 km |
+
+These are hand flights at full thrust. Timing the stage separation
+and engine cutoff changes the result. Recover the pod safely in the
+precision band and all four routes open **Edge of space** with 3 RP.
+
+</details>
+
+**Science on your first launch.** Research the science kit and fit a
+gravimeter, a light sensor or both. Press **N** to watch the readings.
+Cut power and record a sample while coasting above 500 m at 1×. The
+engineer logs it when both seats are occupied. Compare the recorded and
+live values as you climb. How much does gravity change from 4 m/s² on
+the pad? Take your reading before the pilot drops the tank. On orbital
+missions the external sensors need the EVA power test instead.
+
+**An experiment for each branch.** Save a baseline in **Y** and change
+one thing at a time. Research makes equipment available. You still
+choose where to fit it.
+
+- Try Petrel on the upper stage. Its high exhaust speed can leave more
+  Δv for a transfer, but the heavy engine costs lift on the pad.
+- Select a liquid side pair and turn on **Crossfeed**. The side tanks
+  now feed all three engines. Watch burn time fall and lift increase.
+  Stage the pair and relight the core with a full tank.
+- Select a tank and choose **Composite**. Compare the mass saving with
+  the 10% loss of fuel capacity. Try it on the upper tank first.
+- Select the fitted radar and switch on **Wide radar**. Compare the
+  ground track in **G**. A 50% wider strip costs another 24 kg.
+
 ## Learn to leave and return
 
-**First splash.** Fit parachutes. Ignite, climb above 1.5 km, then
-watch vertical speed in **I**. Does the rocket fall the moment the engine
-stops? The pilot waits for descent and separates the pod above 1.2 km.
-The engineer opens the small drogue, waits at least 2.5 seconds and
-deploys the mains below 1.3 km and 155 m/s. Recover at 12 m/s or less.
+**First splash.** Pick an engine and fit parachutes. Hand flight is on
+by default for this and the next two assignments. In the hangar try **R**
+before launch. The line at 1.5 km is the minimum height. The shaded band
+is a precision challenge. Click a time on the graph, then try ← or →
+to fine-tune cutoff. Make a prediction before looking at the result.
 
-**Edge of space.** Add a shield. Compare wet mass and ideal Δv while
-lengthening the tank. Aim for at least 1,000 m/s. Try 1.6 m of length at
-1.2 m diameter. Fly above 6.5 km, cross the atmosphere again and return.
-The simulation applies drag only below that boundary. In a pair, the
-engineer handles both chute deployments on each suborbital flight.
+- **Can less thrust help?** On the 1 m × 1.2 m starter tank, load 20%
+  and choose Kestrel. Test a burn to fuel exhaustion. It peaks just
+  short of the goal. Save it as A in **Y**, swap to Swift and compare A
+  with the new design. The lighter engine sends gas out faster, so a
+  kilogram of fuel gives the rocket more impulse.
+- **Which nose flies higher?** With the same tank and Kestrel, compare
+  the light dome with the pointed nose. Repeat at 50% fuel. Less mass
+  helps the rocket accelerate. Drag grows with speed squared, so a
+  streamlined nose can pay for its extra mass on a faster flight.
+- **Can you hit the band?** For one solution, try Swift and a 25% load
+  with the original ogive. Set a cue 13 s after clamp release. Light the
+  engine on the pad and watch the live peak estimate. The engineer can
+  call cutoff. The pilot cuts with **X**. Expect about 2.14 km if you
+  leave the throttle alone until then. Your own timing matters.
 
-**Across the bay.** As you climb through 200 m, the pilot can begin
-the eastward turn. Keep some thrust directed upward to clear the air and
-some sideways to travel. Separate on descent. Recover at least 10 km from
-the pad. Compare the distance with your vertical hop in the debrief.
+The rocket continues up while gravity and drag slow it. Watch vertical
+speed in **I**. As soon as it turns negative, release the pod above
+1.2 km. The engineer opens the drogue below 4 km, waits at least 2.5 s
+and deploys the mains below 1.3 km and 155 m/s. Recover at 12 m/s or
+less. Solo, handle both jobs. **Refit & retry** keeps the stack and
+shows your recorded climb in blue the next time you open **R**.
 
-**Close the orbit.** The engineer queues circularization during the
-coast. Burning prograde at the high point increases sideways speed and
-raises the opposite low point. Check that the engine is off and the low
-point clears 8 km. Drop the spent core. Then trade jobs within the same
-maneuver.
+**Edge of space.** Add a shield and clear 6.5 km. The starter can
+launch even when the predicted peak falls short. Try lengthening the
+tank or copying it. The two stock tanks at 30% with Swift can make the
+trip with a 31 s burn. Watch your peak and cut by hand. Compare the dry
+mass with a single tank of the same total length. Alternatively, research the stage ring and
+Pipit solids. A metre of propellant gives 7.2 s of thrust. They light
+at clamp release and burn until empty. Stage with **Space** and press
+**Z** to light the core. The test range assumes you do both immediately.
+In a pair, the engineer handles both chutes on each suborbital flight.
+
+**Across the bay.** Reach space and recover at least 10 km away. Try
+the starter, turn east near 250 m and test a 26 s cutoff. Compare this
+with turning at 750 m. An earlier turn builds sideways speed sooner
+but leaves less thrust for climbing. The pilot can use **Turn east**
+from 200 m or steer with **A/D**. The test chart shows distance at the
+top of the climb. You keep travelling while falling. Check the final
+distance in the debrief.
+
+Try putting the heavy engine below the light one, then use **Swap
+stages** in **R**. A stage must accelerate everything above it, including
+the other engine and its fuel. Which order gives more Δv? Which can
+actually lift the stack? Use **Y** to compare without replacing the
+working rocket.
+
+**Close the orbit.** Ascent assist starts on for this flight. For a
+manual ascent with the supplied kit, switch it off, turn east near
+250 m, then try cutting at 22 s. Check the predicted high point and
+leave fuel for insertion. On the rising coast, with a bound trajectory
+that reaches above 8 km, the engineer queues circularization. The engine
+relights near the high point. Burning prograde here increases sideways
+speed and raises the opposite low point. Check that the engine is off
+and the low point clears 8 km. Drop the core, then plan the return.
 
 1. The pilot turns **retrograde** with the attitude jets. Watch the ship
    rotate while the orbit stays put.
@@ -305,10 +419,46 @@ to plan the site together. You can also do this on campus between flights.
 Choose one footprint, drag or use the arrows, turn it with **Q/E** and
 apply with **Enter**. Keep the southern approach and the stairs clear.
 
-Step out with **V**. Approach A or B and stand outside the footprint.
-Hold **F** to lay the foundation and lock its position. Divide the
-two anchors between the crew. Hold **F**, then release in the teal band
-to set the torque. The second anchor releases the hinged frame.
+### Make the footings from Oru soil
+
+The power plant, habitat and greenhouse each need 120 kg of regolith.
+The flight carries the machinery and electronics. The ledger in **B**
+shows soil at the press, material still in Trail and both rows of blocks.
+The field laboratory fits to the habitat and shares its support.
+
+One player can step out with **V**, approach A or B, stand clear of
+the footprint and hold **F** to survey and lock the plan. Meanwhile
+the other rider can drive and operate the collector. When both sit
+aboard, the engineer controls collection. Solo, do the two jobs in
+either order.
+
+* **Cut.** With the kit unloaded, slow down and press **R** to lower
+  the drums. Use the south lane. **S** reverses out when facing north.
+  Follow the steering cue if you arrived from another direction.
+  Compare how far Trail takes to stop as the hopper fills. The white
+  mark is what this foundation needs. A full hopper carries 180 kg.
+* **Transfer.** Raise the drums with **R** or wait for the full-load
+  stop. Aim for the teal circle with inward arrows. Follow the
+  **Space** cue to brake, then press **F** to unload. A short load
+  is fine. You can make another trip.
+* **Fire.** Walk to the two dies at Cargo. Hold **F** and release
+  in the teal band near 1050 °C. **Shift** with **F** cools the die.
+  Compare the heating time at Frost Hollow with Sunrise Shelf. Each
+  die screens out 12 kg of coarse rock and fuses the rest into six
+  8 kg blocks. A failed temperature check leaves the charge available.
+* **Lay.** Hold **F** to lift the stack. **5** points to its socket.
+  Hold **F** again to place the blocks. Release to pause. **G** sets
+  a stack down for someone else to pick up. Finish both rows.
+
+Two full loads cover three foundations. Return to Ardin safely after
+each flight to keep any spare soil for the next launch. Check Surface
+stores before choosing how much to mine on the next visit.
+
+### Fit the equipment from Ardin
+
+Divide the two anchors between the crew. Hold **F**, then release in
+the teal band to set the torque. The second anchor releases the deck
+sectors and hinged frame.
 
 Visit **Cargo**. The kit you delivered includes the frame, two cases of
 fittings and the parts stowed in the frame. Hold **F** to pick up A or B.
@@ -363,7 +513,7 @@ the residents nothing.
 
 **Under glass.** Install the greenhouse. The pilot sets irrigation
 and the engineer sets lamp energy for the first leaf crop. After recovery,
-open **Research** on campus. Compare the same four days with resting
+open **Life support** on campus. Compare the same four days with resting
 beds, leaf greens and dwarf beans. The two residents need 6.4 kg of
 food on hand before harvest. Greens yield 3.28 kg per shift and beans
 yield 5.36 kg. Which leaves more days in reserve at your site?

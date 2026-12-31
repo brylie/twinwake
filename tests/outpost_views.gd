@@ -79,6 +79,11 @@ func exercise() -> void:
 	await capture("platform-view",5)
 	click("site_feed")
 	await capture("site-view",5)
+	var feed = game.view.desk.scope
+	check(feed.stage.regolith==pilot.host.outpost.regolith and feed.stage.regolith.pads.size()==3,"Tracking reads the recovered local foundations")
+	for id: String in feed.stage.regolith.pads:
+		var pad = feed.base.construction[id]
+		check(pad.local_base and pad.slabs.all(func(s): return s.is_visible_in_tree()),"Twelve fired blocks at "+id)
 	click("research")
 	await capture("resident-shift")
 	click("crop:greens")

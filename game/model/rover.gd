@@ -5,6 +5,7 @@ extends RefCounted
 const Ground := preload("res://game/model/lunar_ground.gd")
 const Size := preload("res://game/model/dimensions.gd")
 const Assembly := preload("res://game/model/assembly.gd")
+const Soil := preload("res://game/model/regolith.gd")
 const MAX_SPEED := 7.6
 const BRAKE := 1280.0
 const TORQUE := 75.0
@@ -20,7 +21,8 @@ static func initial(load: String) -> Dictionary:
 	return {"x":Ground.HOME.x,"z":Ground.HOME.y,"h":0.0,"vertical":0.0,"yaw":0.0,"roll":0.0,"pitch":0.0,
 		"speed":0.0,"steer":0.0,"odometer":0.0,"spin":0.0,"spring":0.0,"force":0.0,"grade":0.0,
 		"charge":1.0,"grounded":true,"remote":false,"cargo":load,"gas":0.0,"turn":0.0,"brake":true,"drive_ttl":0.0,
-		"pan":0.0,"angle":0.0,"pan_ttl":0.0,"blocked":"","away":0}
+		"pan":0.0,"angle":0.0,"pan_ttl":0.0,"blocked":"","away":0,
+		"hopper":0.0,"scoop":false,"depth":0.0,"unload":0.0,"stopped_cut":0}
 
 
 static func position(r: Dictionary) -> Vector2:
@@ -33,7 +35,7 @@ static func aboard(r: Dictionary, seat: int) -> bool:
 
 static func mass(r: Dictionary) -> float:
 	var people := int(aboard(r,1))+int(aboard(r,2))
-	return Size.ROVER_KG+SEATED*0.5*people+Assembly.CARGO_KG[r.cargo]
+	return Size.ROVER_KG+SEATED*0.5*people+Assembly.CARGO_KG[r.cargo]+r.hopper
 
 
 static func sag(r: Dictionary) -> float:
@@ -57,12 +59,17 @@ static func interrupt(r: Dictionary) -> void:
 	r.pan = 0.0
 	r.drive_ttl = 0.0
 	r.pan_ttl = 0.0
+	r.scoop = false
+	r.stopped_cut = 0
 
 
 static func command(r: Dictionary, cmd: Dictionary) -> String:
 	if cmd.op=="drive_rover":
 		if not Assembly.number(cmd.get("gas"),-1,1) or not Assembly.number(cmd.get("turn"),-1,1) or not cmd.get("brake") is bool:
 			return "Check throttle, steering and brake."
+		if r.unload>0: return ""
+		if r.stopped_cut!=0 and r.stopped_cut*cmd.gas>0: return ""
+		r.stopped_cut = 0
 		r.gas = float(cmd.gas)
 		r.turn = float(cmd.turn)
 		r.brake = cmd.brake
@@ -128,6 +135,7 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, peo
 		r.turn = 0.0
 		r.brake = true
 	if r.pan_ttl<=0: r.pan = 0.0
+	r.depth = move_toward(r.depth,1.0 if r.scoop else 0.0,dt/Soil.SLEW)
 	# World-stabilised scanner can stay on target through a turn.
 	r.angle = wrapf(r.angle+r.pan*dt*1.63,-PI,PI)
 	r.steer = move_toward(r.steer,r.turn*LOCK,1.56*dt)
@@ -142,6 +150,7 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, peo
 	if r.grounded:
 		var drive: float = 4.0*TORQUE*r.gas/Size.TYRE
 		var max_v := (MAX_SPEED if r.gas>=0.0 else 4.2)*lerpf(0.35,1.0,smoothstep(0,0.12,r.charge))
+		if r.scoop: max_v = minf(max_v,Soil.CRAWL)
 		if r.speed*r.gas>0: drive *= 1.0-smoothstep(0.77*max_v,max_v,absf(r.speed))
 		if r.brake: drive = 0.0
 		var accel := clampf(drive/kg,-0.79*normal,0.79*normal)-g*sin(here.y)
@@ -159,6 +168,7 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, peo
 		r.yaw = wrapf(r.yaw+r.speed*clampf(curvature,-bound,bound)*dt,-PI,PI)
 		# Motor work in joules. A reserve circuit provides a crawl home.
 		var work := absf(drive*r.speed)+absf(drive)*0.11
+		if r.scoop: work += 115.0+absf(r.speed)*380.0
 		r.charge = clampf(r.charge+(75.0-work)*dt/2400000.0,0.0,1.0)
 	r.force = lerpf(r.force,(r.speed-prev_speed)/dt,1.0-exp(-8.0*dt))
 	# Integrate the speed across the step so a constant brake agrees with

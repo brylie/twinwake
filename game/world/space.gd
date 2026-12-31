@@ -36,6 +36,7 @@ var work_view := 0.0
 var work_frame := Basis.IDENTITY
 var work_eye := Vector3.ZERO
 var reversing := false
+var collector_view := 0.0
 var plant_view := 0.0
 var plant_target := Vector3.ZERO
 var plant_angle := 0.0
@@ -134,6 +135,7 @@ func center_camera() -> void:
 	work_view = 0.0
 	zoom = 1.0
 	reversing = false
+	collector_view = 0.0
 	plant_view = 0.0
 	view_mode = "horizon"
 	rotation_frame = Basis(Vector3.UP, -0.22) * Basis(Vector3.RIGHT, -0.13)
@@ -445,7 +447,9 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 	if view_mode=="horizon":
 		# Keep the selected end in view through a stop. A correction at a
 		# few centimetres per second should not flip the chase camera.
-		if absf(r.speed)>0.62: reversing = r.speed<0.0
+		var collecting: bool = r.scoop or r.depth>0 or r.hopper>0 or r.unload>0
+		if collecting: reversing = false
+		elif absf(r.speed)>0.62: reversing = r.speed<0.0
 		var direction: float = r.yaw+(PI if reversing else 0.0)
 		var heading := Basis(Vector3.UP,-direction)
 		offset = 8.86
@@ -454,6 +458,16 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 		var shoulder := (1.0-smoothstep(8.7,15.5,pad_direction.length()))*smoothstep(0.26,0.88,heading.z.dot(pad_direction.normalized()))
 		var goal := heading*Basis(Vector3.UP,0.86*shoulder)*Basis(Vector3.RIGHT,-pitch)
 		eye -= heading.z*0.65
+		# Watch the working end through the cut, the change of direction and
+		# the tip. Looking down a little further keeps the near drum in view.
+		collector_view = move_toward(collector_view,1.0 if collecting else 0.0,dt*1.52)
+		if collector_view>0.0:
+			var blend := smoothstep(0.0,1.0,collector_view)
+			var aft := Basis(Vector3.UP,-r.yaw)
+			var drum_frame := aft*Basis(Vector3.UP,0.91)*Basis(Vector3.RIGHT,-0.36)
+			goal = goal.slerp(drum_frame,blend)
+			eye = eye.lerp(pos+Vector3.UP*0.94+aft.z*0.54,blend)
+			offset = lerpf(offset,5.92,blend)
 		var setting: bool = e.phase=="commission"
 		if setting:
 			var site := Operations.Expedition.Ground.site_at(e.site)

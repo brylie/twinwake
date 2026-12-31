@@ -43,6 +43,7 @@ var press_point := Vector2.ZERO
 var panning := false
 var subpoint := Vector2.ZERO
 var active := false
+var wide_radar := false
 
 
 func _ready() -> void:
@@ -150,11 +151,12 @@ func update_chart(view: Surface, state: Dictionary) -> void:
 	position = Vector2((view.size.x - size.x) * 0.5, 86)
 	scale_px = world_width * zoom / TAU
 	active = state.radar and Survey.available(s)
+	wide_radar = Survey.Assembly.kit(state.design,"mapper").get("option")=="swath"
 	subpoint = Survey.position(s) if s.body == Orbit.HOME else Vector2.ZERO
 	if follow:
 		center = subpoint
 		if active:
-			var spot := Survey.footprint(s)
+			var spot := Survey.footprint(s,wide_radar)
 			center.x += angle_difference(center.x, spot.x) * 0.46
 			center.y = lerpf(center.y, spot.y, 0.46)
 	constrain()
@@ -171,7 +173,7 @@ func update_chart(view: Surface, state: Dictionary) -> void:
 	display.set_shader_parameter("pixel_span", size / Vector2(TAU, PI) / scale_px)
 	display.set_shader_parameter("origin", Vector2(0.5 + center.x / TAU, 0.5 - center.y / PI))
 	display.set_shader_parameter("interval", deg_to_rad(step))
-	display.set_shader_parameter("footprint", Survey.footprint(s) if active else Vector3.ZERO)
+	display.set_shader_parameter("footprint", Survey.footprint(s,wide_radar) if active else Vector3.ZERO)
 	display.set_shader_parameter("sweep", fmod(view.clock * 0.52,1.0))
 
 
@@ -289,7 +291,7 @@ func draw_controls(v: Surface, state: Dictionary) -> void:
 	elif state.survey_error != "":
 		status = state.survey_error
 	else:
-		status = "Scanning   ·   %.1f km swath" % (Survey.footprint(s).z * 200)
+		status = "Scanning   ·   %.1f km swath" % (Survey.footprint(s,wide_radar).z * 200)
 	v.label(335,26,status,14,SEA if active else MUTED,true)
 	var labels := ["Left","Down","Right"] if Orbit.metrics(s).inclination > 0.04 else ["North","Down","South"]
 	var controls: bool = state.assignment=="" or state.crew.size()==1 or v.link.seat!=state.pilot
@@ -337,7 +339,7 @@ func draw_track(v: Surface, s: Dictionary) -> void:
 				v.draw_line(prev,point,GOLD if pad else Color("ffdf9ccb"),2.0,true)
 			prev = point
 	if active:
-		var beam := Survey.footprint(s)
+		var beam := Survey.footprint(s,wide_radar)
 		var mark := project(Vector2(beam.x,beam.y))
 		if inside.has_point(mark) and inside.has_point(ship) and ship.distance_to(mark) < size.x/2:
 			v.draw_line(ship,mark,SEA,1.6,true)

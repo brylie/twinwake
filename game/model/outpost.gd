@@ -7,6 +7,7 @@ const Ground := preload("res://game/model/lunar_ground.gd")
 const Assembly := preload("res://game/model/assembly.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Fieldwork := preload("res://game/model/fieldwork.gd")
+const Soil := Fieldwork.Soil
 const Plan := Fieldwork.Plan
 const Logistics := preload("res://game/model/logistics.gd")
 const Cargo := Assembly.Cargo
@@ -37,7 +38,7 @@ const CROPS := {
 static func initial() -> Dictionary:
 	return {"revision":0,"site":-1,"samples":[],"platform":{},"grid":false,"habitat":false,"crew":false,
 		"garden":false,"crop":"idle","days":0,"runs":0,"metres":0.0,"harvest":0.0,
-		"layout":Plan.default_layout(),"cores":[],"sensors":[],"freight":Logistics.initial(),
+		"layout":Plan.default_layout(),"cores":[],"sensors":[],"freight":Logistics.initial(),"regolith":Soil.initial(),
 		"stock":{"food":0.0,"water":0.0,"air":0.0,"power":0.0},"last":""}
 
 
@@ -83,6 +84,7 @@ static func valid(o: Variant, records: Dictionary) -> bool:
 	if not o.platform.is_empty() and not platform_valid(o.platform): return false
 	for part: String in ["grid","habitat","crew","garden"]:
 		if not o.get(part) is bool or o[part]!=(part in records): return false
+	if not Soil.valid_stock(o.get("regolith"),Plan.installed(o)) or (o.site<0 and o.regolith.kg>0): return false
 	for field: String in ["revision","days","runs"]:
 		if not Assembly.whole(o.get(field),0,2147483647): return false
 	if int(o.days)%DAYS!=0 or (o.runs>0)!=("sustain" in records): return false
@@ -209,6 +211,7 @@ static func complete(o: Dictionary, s: Dictionary) -> bool:
 		o.layout = e.layout.duplicate(true)
 		o.cores = e.cores.duplicate()
 		o.sensors = e.sensors.duplicate()
+		if "regolith" in e: o.regolith = e.regolith.duplicate(true)
 		match e.job:
 			"scout":
 				if o.site<0:
@@ -269,6 +272,7 @@ static func recover(o: Dictionary, s: Dictionary) -> bool:
 		o.layout = e.layout.duplicate(true)
 		o.cores = e.cores.duplicate()
 		o.sensors = e.sensors.duplicate()
+		if "regolith" in e: o.regolith = e.regolith.duplicate(true)
 	settle(o,p,t.taken,s.time)
 	# Compare the proposed receipt with hardware actually moved in flight.
 	# Session discards this whole candidate on any disagreement.
@@ -285,6 +289,18 @@ static func preview(o: Dictionary, p: Dictionary) -> Dictionary:
 	var available: float = o.freight.fuel+Cargo.ground(p).count("fuel")*Cargo.CAN_KG
 	var draw := minf(available,Cargo.CAN_KG) if p.top_up else 0.0
 	var report := settle(next,p,draw,0.0)
+	# Plan for the minimum new cut. The real receipt uses the measured
+	# surplus the crew chose to bring back, including partial loads.
+	var pads := 0
+	for kit: String in Cargo.ground(p):
+		if kit in Cargo.BASE:
+			pads += 1
+			next.regolith.pads.append(kit)
+	report.soil_kg = pads*Soil.PAD
+	report.block_kg = pads*2*Soil.BLOCKS*Soil.BLOCK_KG
+	report.collect = maxf(0.0,report.soil_kg-o.regolith.kg)
+	report.loads = ceili(report.collect/Soil.HOPPER)
+	next.regolith.kg = maxf(0.0,o.regolith.kg-report.soil_kg)
 	var previous := milestones(o)
 	report.awards = milestones(next).filter(func(id: String) -> bool: return id not in previous)
 	report.after = next

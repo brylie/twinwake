@@ -11,6 +11,8 @@ const Assembly := Rover.Assembly
 const Commission := Expedition.Commission
 const MoonHUD := preload("res://game/ui/moonwalk_hud.gd")
 const SiteBoard := preload("res://game/ui/site_board.gd")
+const Materials := preload("res://game/ui/regolith_hud.gd")
+const Soil := Expedition.Soil
 var board := SiteBoard.new()
 var boots := MoonHUD.new()
 var on_foot := false
@@ -135,7 +137,7 @@ func press(v, op: String) -> void:
 			v.link.send({"op":"hangar" if op=="exit" else "restart_lab","fresh":fresh})
 			v.toggle_drawer("")
 			v.scene.center_camera()
-		"park_rover","field_work","claim_site","tow":
+		"park_rover","field_work","claim_site","tow","lower_drum","raise_drum","tip_hopper":
 			v.link.send({"op":op})
 			if op=="tow": v.toggle_drawer("")
 		_:
@@ -161,6 +163,13 @@ func key(v, code: Key) -> void:
 		if code==KEY_V:
 			press(v,"step_in" if MoonHUD.walking(v) else "step_out")
 			return
+		if not MoonHUD.walking(v) and Soil.equipped(e):
+			if code==KEY_R:
+				press(v,"raise_drum" if e.rover.scoop else "lower_drum")
+				return
+			if code==KEY_F and e.rover.hopper>0:
+				press(v,"tip_hopper")
+				return
 		if code==KEY_F and e.phase=="build" and e.build.stage=="ready":
 			# A geologist can keep working elsewhere until the crew is ready.
 			if not MoonHUD.walking(v) or Expedition.Tools.nearest(e,str(v.link.seat)).get("tool")=="check":
@@ -242,7 +251,9 @@ func draw(v) -> void:
 		commission_panel(v,e,pilot,engineer)
 		return
 	if not r.remote:
-		v.button("field:step_out",Rect2(153,137,123,31),"Step out   V",UI.SEA,Expedition.stopped(r) and e.working<0,13,"Bring Trail to a stop first.")
+		v.button("field:step_out",Rect2(153,137,123,31),"Step out   V",UI.SEA,Expedition.stopped(r) and e.working<0 and r.unload<=0,13,"Stop and finish the transfer first.")
+	if Soil.equipped(e) and not Materials.active(e) and Soil.capacity(e)>0:
+		v.button("field:lower_drum",Rect2(283,137,118,31),"Collect   R",UI.FIELD,engineer and Soil.issue(e,"lower_drum")=="",13,"Collect spare soil for the next pad.")
 	if maxi(e.site,e.chosen)>=0 and e.phase!="build":
 		v.button("field:layout",Rect2(283,137,121,31),"Site plan   B",UI.FIELD,true,13)
 	if e.phase=="build" or e.job=="builder":
@@ -364,16 +375,20 @@ func partner(v, e: Dictionary) -> void:
 
 
 func build_panel(v, e: Dictionary) -> void:
+	if Materials.active(e):
+		Materials.panel(v,e,driver(v),systems(v))
+		return
 	var y: float = v.size.y-105
 	var ready: bool = e.build.stage=="ready"
 	var issue := Expedition.check_kit(e,str(v.link.seat)) if ready else ""
 	var text := "Choose a footprint with B, then step out with V."
 	if e.build.stage!="plan": text = "Step out to work on the two marked joints."
+	if e.build.stage=="pave": text = "Step out with V. Fire the blocks at the solar press."
 	if e.build.stage=="frame":
 		text = "Take a case to each side. Fit the three sets in order."
 		if e.build.courses.min()==Tools.STOPS: text = MoonHUD.task_text(Tools.FINISH[e.project])
 	if ready: text = issue if issue!="" else "F starts both checks. Hold both readings in the bands."
-	if e.job=="builder" and e.build.stage=="plan": text = "B selects a building. Step out and approach A or B."
+	if e.build.stage=="plan": text = "Soil ready. V   Step out, then survey at A or B with F."
 	v.plate(Rect2(16,y,655,89))
 	v.label(32,y+33,MoonHUD.phase_text(e),17,UI.GOLD,true,458)
 	v.label(32,y+62,text,14,UI.PAPER,false,452)
@@ -387,6 +402,11 @@ func site_controls(v, e: Dictionary) -> void:
 	if chart:
 		report(v,e,v.size.x-402,68,systems(v))
 		boots.monitor(v,e,v.size.x-344,435)
+	elif Materials.active(e):
+		Materials.inset(v,e,Vector2(v.size.x-125,v.size.y-125))
+		if e.rover.hopper>0 and not e.rover.scoop and not Soil.near(e):
+			var gate := Ground.site_at(e.site)
+			MoonHUD.tag(v,gate,0.36,"Unload    %.1f m" % Rover.position(e.rover).distance_to(gate),UI.SEA)
 	else:
 		if e.phase=="build": MoonHUD.sites(v,e,str(v.link.seat))
 		inset(v,e,e.site,Vector2(v.size.x-125,v.size.y-125))
@@ -528,6 +548,7 @@ func route(v, e: Dictionary, x: float, y: float) -> void:
 	v.line(x+17,y+217,x+369,y+217)
 	var mass := Rover.mass(r)
 	var load_name: String = Assembly.MANIFEST[r.cargo] if r.cargo!="empty" else "Empty rack"
+	if r.hopper>0: load_name = "%.1f kg of regolith" % r.hopper
 	v.label(x+17,y+244,load_name,15,UI.PAPER,true)
 	v.label(x+191,y+244,"%.0f kg   ·   %.0f N" % [mass,mass*Ground.G],14,UI.GOLD,true,178,HORIZONTAL_ALIGNMENT_RIGHT)
 	var stop := "%.1f m" % Rover.braking_distance(r) if r.grounded else "Airborne"
@@ -547,10 +568,11 @@ func manual(v, pilot: bool, engineer: bool) -> void:
 		var label: String = ["W","S","A","D","Brake"][i]
 		v.button("field:"+name,Rect2(25+i*54,y+45,51,36),label,UI.FIELD,pilot,13)
 	v.label(30,y+105,"Drive, reverse, steer and brake",14,UI.MUTED)
-	v.label(30,y+131,"Q / E   aim mast     ·     F   use tool",14,UI.PAPER)
+	var tip := "R   drums     ·     F   unload soil" if Soil.equipped(v.s.expedition) else "Q / E   aim mast     ·     F   use tool"
+	v.label(30,y+131,tip,14,UI.PAPER)
 	v.label(30,y+156,"Drag   orbit     ·     Scroll   zoom",14,UI.PAPER)
 	v.label(30,y+181,"C   chase camera     ·     M   details",14,UI.PAPER)
-	if not engineer: v.label(30,y+201,"Your partner controls the scanner.",12,UI.SEA)
+	if not engineer: v.label(30,y+201,"Your partner runs the equipment.",12,UI.SEA)
 
 
 func inset(v, e: Dictionary, target: int, center: Vector2) -> void:

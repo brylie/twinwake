@@ -6,6 +6,7 @@ const UI := preload("res://game/ui/surface.gd")
 const Tools := preload("res://game/model/fieldwork.gd")
 const Plan := Tools.Plan
 const Ground := Tools.Ground
+const Soil := Tools.Soil
 const COLOR := {"grid":UI.GOLD,"habitat":UI.SEA,"garden":UI.SKY}
 const SIDE := 580.0
 const SCALE := 20.0
@@ -54,7 +55,7 @@ func open(v, field: bool) -> void:
 	chart = Rect2(centre-Vector2.ONE*SIDE*0.5,Vector2.ONE*SIDE)
 	reload_plan(v)
 	showing = true
-	listing = has_parts(v) and state.build.stage in ["frame","ready"]
+	listing = has_parts(v) and state.build.stage in ["pave","frame","ready"]
 	kind = state.get("project","")
 	if kind not in Plan.KINDS or kind in locked:
 		kind = "habitat"
@@ -217,7 +218,7 @@ func map(v) -> void:
 		v.line(x,centre.y-280,x,centre.y+280,stripe)
 		v.line(centre.x-280,y,centre.x+280,y,stripe)
 	v.draw_arc(origin,Plan.ZONE*SCALE,0,TAU,180,Color("81a3b8"),1.8,true)
-	v.draw_arc(origin,5*SCALE,0,TAU,96,Color("376079"),1,true)
+	v.draw_arc(origin,Soil.CLEAR*SCALE,0,TAU,96,Color("376079"),1,true)
 	var r := Plan.ACCESS*SCALE
 	v.draw_circle(origin,r,Color("26465c7d"))
 	v.draw_rect(Rect2(origin-Vector2(r,0),Vector2(r*2,276)),Color("28465a82"))
@@ -236,6 +237,11 @@ func map(v) -> void:
 	module(v,kind)
 	if in_flight:
 		var s := data(v)
+		if Soil.equipped(s) and s.build.stage in ["plan","pave"]:
+			v.draw_arc(origin,Soil.DROP*SCALE,0,TAU,96,UI.SEA,1.5,true)
+			v.draw_dashed_line(origin+Vector2(0,83),origin+Vector2(0,192),UI.GOLD,1.8,7,true)
+			for d: float in [-1,1]:
+				v.draw_line(origin+Vector2(0,192),origin+Vector2(d*8,180),UI.GOLD,2,true)
 		if listing: work_points(v,s)
 		var p := point(Tools.Rover.position(s.rover)-Ground.site_at(site))
 		if p.distance_to(centre)<267:
@@ -267,24 +273,79 @@ func work_points(v, e: Dictionary) -> void:
 		var tint := UI.GOLD if i==0 else UI.SEA
 		var letter := "A" if i==0 else "B"
 		var feeding: bool = e.build.stage=="frame" and e.build.courses[i]<Tools.STOPS
+		var paving: bool = e.build.stage=="pave" and i not in e.build.laid
 		var socket := point(Tools.point(e,"mount" if feeding else "driver",i)-local)
-		if feeding:
+		if feeding or paving:
 			var owner := Tools.carried(e,i)
-			var p := Tools.point(e,"take",i) if owner=="" else Tools.Walk.position(e.walkers[owner])
+			var p := Tools.point(e,"lift" if paving else "take",i) if owner=="" else Tools.Walk.position(e.walkers[owner])
 			var pack := point(p-local)
 			if centre.distance_to(pack)<276:
 				v.draw_dashed_line(pack,socket,Color(tint,0.64),1.6,6,true)
 				if owner=="":
 					v.box(Rect2(pack-Vector2(8,9),Vector2(16,18)),tint,3)
 					v.centered(Rect2(pack-Vector2(8,9),Vector2(16,18)),letter,12,UI.BG)
-		var set: bool = e.build.stage=="anchor" and i in e.build.anchors
+		var set: bool = (e.build.stage=="anchor" and i in e.build.anchors) or (e.build.stage=="pave" and i in e.build.laid)
 		v.draw_circle(socket,12,UI.BG)
 		v.draw_arc(socket,10,0,TAU,32,tint,2.0,true)
 		v.centered(Rect2(socket-Vector2(10,10),Vector2(20,20)),"✓" if set else letter,13,tint)
 
 
+func materials(v, e: Dictionary, x: float, y: float) -> void:
+	var b: Dictionary = e.build
+	var fired: Array = b.get("fired",[])
+	var laid: Array = b.get("laid",[])
+	var need := Soil.need(e)
+	var more := maxf(0.0,need-e.rover.hopper)
+	v.label(x,y+116,Plan.NAMES[e.project].to_upper(),15,UI.PAPER,true,208)
+	v.label(x+210,y+116,"Local footings    ·    %d / 2" % laid.size(),15,UI.SEA,true,194,HORIZONTAL_ALIGNMENT_RIGHT)
+	v.box(Rect2(x,y+133,404,103),UI.FIELD,11,UI.EDGE)
+	v.label(x+15,y+161,"At press    %.1f kg" % e.regolith.kg,16,UI.PAPER,true)
+	v.label(x+201,y+161,"In Trail    %.1f kg" % e.rover.hopper,16,UI.GOLD,true,186,HORIZONTAL_ALIGNMENT_RIGHT)
+	var stocked := minf(Soil.PAD,e.regolith.kg+fired.size()*Soil.BATCH)
+	v.box(Rect2(x+16,y+177,370,9),UI.EDGE,4)
+	if more<Soil.PAD: v.box(Rect2(x+16,y+177,maxf(3.0,370*(1.0-more/Soil.PAD)),9),UI.GOLD,4)
+	if stocked>0: v.box(Rect2(x+16,y+177,maxf(3.0,370*stocked/Soil.PAD),9),UI.SEA,4)
+	v.line(x+201,y+174,x+201,y+189,UI.PAPER,2)
+	var note := "Both charges supplied" if need==0 else "Unload at the beacon"
+	if more>0: note = "Collect %.1f kg more" % (ceilf(more*10.0)/10.0)
+	v.label(x+16,y+216,note,15,UI.SEA if need==0 else UI.GOLD,true)
+	v.label(x+238,y+216,"120 kg per pad",14,UI.MUTED,true,148,HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in 2:
+		var top := y+249+i*94
+		var tint := UI.GOLD if i==0 else UI.SEA
+		var owner := Tools.carried(e,i)
+		var missing := Soil.BATCH-Tools.available_soil(e,i)
+		var status := "Needs %.1f kg" % (ceilf(missing*10.0)/10.0) if missing>0 else "Ready to fire"
+		if b.stage=="plan": status = "Level site first"
+		elif i in laid: status = "Laid"
+		elif owner!="": status = "Suit 0"+owner
+		elif not b.dropped[i].is_empty(): status = "Set down"
+		elif i in fired: status = "At press"
+		elif Tools.reserved(e,"","sinter",i): status = "Heating"
+		v.box(Rect2(x,top,404,82),UI.FIELD,11,UI.EDGE)
+		v.label(x+16,top+29,"Side "+("A" if i==0 else "B"),16,tint,true)
+		v.label(x+180,top+29,status,15,UI.PAPER,true,207,HORIZONTAL_ALIGNMENT_RIGHT)
+		var count := Soil.BLOCKS if i in laid else Tools.laid_count(b.feed[i])
+		for j in Soil.BLOCKS:
+			var color := tint if j<count else (Color(tint,0.42) if i in fired else UI.EDGE)
+			v.box(Rect2(x+16+39*j,top+44,34,19),color,3)
+		v.label(x+260,top+60,"%d / 6 laid" % count,14,tint,true,127,HORIZONTAL_ALIGNMENT_RIGHT)
+	v.label(x,y+467,"Solar press     ·     %d%% sun" % Ground.SITES[e.site].sun,17,UI.SEA,true)
+	v.paragraph(x,y+494,402,"Each 60 kg charge yields six 8 kg blocks. The sieve leaves 12 kg of coarse rock behind.",15,UI.PAPER,21)
+	var hint := "Heat with F. Release near 1050 °C in the teal band. Hold Shift to cool. Lift with F, press 5 to find the socket and hold F to lay the blocks."
+	if b.stage=="plan": hint = "One suit can level the site with F while Trail collects regolith. Surveying locks this footprint."
+	elif more>0: hint = "Lower the drums with R. Follow the arrow south with W or S. Return to the teal circle, brake with Space and tip with F."
+	elif need>0: hint = "Return to the beacon. Brake with Space and use F to tip the hopper. Press V to step out and 5 to find the press."
+	v.paragraph(x,y+554,402,hint,15,UI.PAPER,21)
+	v.line(x,y+625,x+404,y+625,UI.EDGE)
+	v.paragraph(x,y+650,402,"From Ardin    ·    Frame, electronics and both equipment cases arrive on the pallet.",14,UI.MUTED,20)
+
+
 func parts(v, e: Dictionary, x: float, y: float) -> void:
 	var b: Dictionary = e.build
+	if Soil.equipped(e) and b.stage in ["plan","pave"]:
+		materials(v,e,x,y)
+		return
 	var tool: String = Tools.FINISH[e.project]
 	v.label(x,y+116,Plan.NAMES[e.project].to_upper(),15,UI.PAPER,true,228)
 	v.label(x+222,y+116,"%d / %d sets fitted" % [b.courses[0]+b.courses[1],Tools.STOPS*2],15,UI.SEA,true,182,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -353,6 +414,7 @@ func draw(v) -> void:
 		parts(v,data(v),x,y)
 		return
 	v.label(x,y+116,"FOUNDATIONS",14,UI.SEA,true)
+	v.label(x+165,y+116,"Regolith    %.1f kg" % data(v).regolith.kg,14,UI.MUTED,true,239,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in range(3):
 		var id: String = Plan.KINDS[i]
 		var top := y+133+i*59
@@ -373,6 +435,9 @@ func draw(v) -> void:
 	v.button("plan:right",Rect2(x+206,y+394,198,41),"15° right     E   ↷",UI.FIELD,not fixed,15)
 	v.paragraph(x,y+471,398,"Drag a footprint, click a new centre or use the arrow keys to move 0.5 m. Gold dots mark tool stations.",15,UI.PAPER,23)
 	var text := "You and your partner will see this plan." if not fixed else "The foundation has been laid here."
+	if fixed and kind in data(v).regolith.pads: text = "Twelve blocks made from Oru regolith support this foundation."
+	if in_flight and kind==data(v).project and data(v).build.get("stage")=="pave":
+		text = "Survey complete. Press I to check the regolith supply and both sides of the pad."
 	if in_flight and data(v).job=="builder" and not fixed and data(v).build.get("stage")=="plan":
 		text = "Applying selects this kit for the next build."
 	if warning!="": text = warning

@@ -7,6 +7,7 @@ const Planner := preload("res://game/model/planner.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Assembly := preload("res://game/model/assembly.gd")
 const Vehicle := preload("res://game/model/vehicle.gd")
+const TestRange := preload("res://game/model/test_range.gd")
 const Objectives := preload("res://game/model/objectives.gd")
 const Attitude := preload("res://game/model/attitude.gd")
 const Recovery := preload("res://game/model/recovery.gd")
@@ -19,7 +20,7 @@ const Yard := Payload.Yard
 const Rendezvous := preload("res://game/model/rendezvous.gd")
 const Lander := preload("res://game/model/lander.gd")
 const Expedition := preload("res://game/model/expedition.gd")
-const STEP := 1.0 / 60.0
+const STEP := Vehicle.STEP
 const GUARD := 5.0
 const RATES := [1, 10, 50, 200]
 const APPROACH := {
@@ -45,8 +46,13 @@ var votes := {}
 var last_stop := ""
 var watch := {}
 var radar := false
+var wide_radar := false
 var survey := Survey.new()
 var field := Expedition.new()
+var estimate_at := -1.0
+var estimate := 0.0
+var climb_log := []
+var recording_climb := false
 
 
 func _init(design: Dictionary, guided: bool = true, assignment: String = "", outpost: Dictionary = {}) -> void:
@@ -55,6 +61,7 @@ func _init(design: Dictionary, guided: bool = true, assignment: String = "", out
 	ports = Assembly.geometry(design).ports
 	s = Vehicle.on_pad(stages, design, guided)
 	s.training = Program.initial(assignment)
+	recording_climb = assignment in TestRange.TARGETS
 	if "manifest" in s.ops:
 		var manifest: Dictionary = s.ops.manifest
 		var base := Program.Outpost.rehearsal(manifest) if assignment=="" or outpost.is_empty() else outpost
@@ -69,6 +76,7 @@ func _init(design: Dictionary, guided: bool = true, assignment: String = "", out
 	if assignment == "hop":
 		s.recovery.auto = false
 	radar = not Assembly.kit(design, "mapper").is_empty()
+	wide_radar = Assembly.kit(design,"mapper").get("option")=="swath"
 	for kind: String in ["gravity", "light"]:
 		if not Assembly.kit(design, kind).is_empty():
 			instruments.append(kind)
@@ -80,6 +88,16 @@ func normal(reason: String = "") -> void:
 	last_stop = reason
 
 
+func prediction() -> float:
+	if Assembly.solid(stages[s.stage]) and s.fuel[s.stage]>0.0: return 0.0
+	if s.training.id not in TestRange.TARGETS or s.mode!="manual" or s.body!=Orbit.HOME or s.impacted or Recovery.capsule(s) or Orbit.dot_rv(s)<=0.0:
+		return 0.0
+	if s.time-estimate_at>=0.1:
+		estimate = minf(1e9,TestRange.coast_peak(s,stages))
+		estimate_at = s.time
+	return estimate
+
+
 func mark(id: String) -> void:
 	if s.training.id == "" or id not in Program.steps(s):
 		return
@@ -89,17 +107,42 @@ func mark(id: String) -> void:
 	Objectives.record(events,s,id,Program.STEPS[id][0])
 
 
+func sample_climb(height: float) -> void:
+	# Both pilots see one clock. Fast coasts can pass several half-second
+	# marks in one tick. Recover each from the same vacuum trajectory.
+	var elapsed: float = s.time-s.release_at
+	var at := climb_log.size()*0.5
+	while at<=minf(elapsed,TestRange.MAX_SECONDS)+1e-8:
+		var lag := elapsed-at
+		var point := Orbit.coast(s,-lag) if lag>STEP and height>=Orbit.AIR else s
+		var altitude := Orbit.distance(point)-Orbit.R
+		if altitude>=TestRange.CEILING or Orbit.dot_rv(point)<0:
+			recording_climb = false
+			return
+		if lag<=STEP:
+			altitude -= lag*Orbit.dot_rv(s)/(height+Orbit.R)
+		climb_log.append(maxi(0,roundi(altitude)))
+		at += 0.5
+	if elapsed>=TestRange.MAX_SECONDS or height>=TestRange.CEILING or Orbit.dot_rv(s)<0:
+		recording_climb = false
+
+
 func measure() -> void:
 	var t: Dictionary = s.training
 	if t.id == "" or s.body != Orbit.HOME:
 		return
 	var r := Orbit.distance(s)
 	var h := r-Orbit.R
+	if recording_climb and s.mode not in ["pad","spool"]:
+		sample_climb(h)
 	if t.peak < 1500 and h >= 1500:
 		mark("hop_alt")
 	if t.peak < Orbit.AIR and h >= Orbit.AIR:
 		mark("clear_air")
 	t.peak = maxf(t.peak,h)
+	if t.id in ["arc","orbit"] and not t.turn and h>200 and s.mode=="manual" and s.throttle>0 and s.vy>5.0 and Orbit.dot_rv(s)>0:
+		t.turn = true
+		mark("tip")
 	t.range = Orbit.R*acos(clampf(s.x/r,-1.0,1.0))
 	if t.id in Program.POLAR and radar and Survey.available(s) and absf(Orbit.metrics(s).inclination-PI/2.0)<0.02:
 		mark("polar_orbit")
@@ -119,7 +162,7 @@ func steer_beam(value: Variant) -> String:
 	if s.beam != 0:
 		mark("beam")
 	survey.last_scan = -INF
-	survey.scan(s)
+	survey.scan(s,wide_radar)
 	return ""
 
 
@@ -243,23 +286,35 @@ func payload(op: String) -> String:
 	return issue
 
 
-func sample() -> String:
-	if not s.lander.is_empty():
-		return "Use the lander’s surface sample case."
-	if s.panel != "fixed":
-		return "Complete the EVA power test to activate the sensors."
-	if instruments.is_empty():
-		return "No science instruments installed."
-	if rate != 1 or not Orbit.stable(s) or Recovery.capsule(s) or s.impacted:
+static func reading_at(vessel: Dictionary, sensors: Array) -> Dictionary:
+	var a := Orbit.metrics(vessel)
+	var reading := {"time":vessel.time, "altitude":a.alt, "body":vessel.body}
+	if "gravity" in sensors: reading.gravity = Orbit.mu(vessel.body)/(a.r*a.r)
+	if "light" in sensors: reading.flux = Solar.star(vessel).flux
+	return reading
+
+
+static func sample_issue(vessel: Dictionary, sensors: Array, speed: int) -> String:
+	if not vessel.lander.is_empty(): return "Use the lander’s surface sample case."
+	if sensors.is_empty(): return "Fit a sensor to the upper tank in the hangar."
+	if vessel.training.id in Program.SUBORBITAL:
+		if Recovery.capsule(vessel) or vessel.impacted: return "The sensors stayed with the tank."
+		if speed!=1 or vessel.throttle>0 or Orbit.metrics(vessel).alt<500.0: return "Coast above 500 m at 1× to record."
+		return ""
+	if vessel.panel!="fixed": return "Complete the EVA power test to activate the sensors."
+	if speed!=1 or not Orbit.stable(vessel) or Recovery.capsule(vessel) or vessel.impacted:
 		return "Collect readings in a stable orbit at 1×."
-	var a := Orbit.metrics(s)
-	var reading := {"time": s.time, "altitude": a.alt, "body": s.body}
-	if "gravity" in instruments:
-		reading.gravity = Orbit.mu(s.body) / (a.r * a.r)
-	if "light" in instruments:
-		reading.flux = Solar.star(s).flux
+	return ""
+
+
+func sample() -> String:
+	var problem := sample_issue(s,instruments,rate)
+	if problem!="": return problem
+	var reading := reading_at(s,instruments)
+	if s.training.id=="arc" and "gravity" in reading and reading.altitude>=Orbit.AIR and "coast_survey" not in Program.marks(events,s):
+		Objectives.record(events,s,"coast_survey","Gravity recorded above the atmosphere")
 	if s.body not in s.science:
-		Objectives.record(events, s, "science", "Surveyed " + s.body)
+		Objectives.record(events,s,"science","Surveyed "+s.body)
 	s.science[s.body] = reading
 	return ""
 
@@ -388,6 +443,8 @@ func control(cmd: Dictionary) -> String:
 		return "Wait for everyone to board before flight operations."
 	if s.impacted:
 		return "Flight ended. Return to the hangar."
+	if Assembly.solid(stages[s.stage]) and s.fuel[s.stage]>0 and cmd.op in ["cut","stage","throttle","call_cut"]:
+		return "Pipit burns at full power. Drop the boosters after burnout."
 	if Payload.busy(s):
 		return "Wait for the equipment to finish moving."
 	if s.ops.state!="":
@@ -451,13 +508,27 @@ func control(cmd: Dictionary) -> String:
 			watch = {}
 			s.ops.target = cmd.target
 			s.plan = proposed
+		"call_cut":
+			if s.training.id not in TestRange.TARGETS or s.training.insert or s.mode!="manual" or s.throttle<=0.0 or Orbit.dot_rv(s)<=0.0:
+				return "Call cutoff while the pilot is climbing under power."
+			if cutoff_called(s,events): return "Cutoff already called."
+			log_climb("call_cut","Engineer called cutoff")
 		"tip":
-			if s.training.id != "arc" or s.mode != "ascent" or s.training.turn or Orbit.distance(s) < Orbit.R+200.0:
-				return "Call the turn above 200 m during the downrange climb."
+			var hand: bool = s.mode=="manual" and s.training.id in ["arc","orbit"] and s.throttle>0.0
+			if (not hand and (s.training.id!="arc" or s.mode!="ascent")) or s.training.turn or Orbit.distance(s)<Orbit.R+200.0 or Orbit.dot_rv(s)<=0.0:
+				return "Call the turn while climbing under power above 200 m."
 			s.training.turn = true
+			if hand:
+				Attitude.target(s,TestRange.turn_pitch(s.training.id),0.0)
 			mark("tip")
 		"queue":
-			if s.training.id != "orbit" or s.mode != "ascent" or s.ascent != "coast" or s.training.insert:
+			if can_queue(s):
+				# Hand-flown climbs join the same insertion controller at
+				# their actual cutoff. The pilot still has to get there.
+				s.mode = "ascent"
+				s.ascent = "coast"
+				s.insert_at = -1.0
+			elif s.training.id != "orbit" or s.mode != "ascent" or s.ascent != "coast" or s.training.insert:
 				return "Queue the orbit burn during the coast to the high point."
 			s.training.insert = true
 			mark("queue")
@@ -492,15 +563,13 @@ func control(cmd: Dictionary) -> String:
 				return "Cut thrust to interrupt a burn."
 			manual()
 		"cut":
-			manual()
-			s.throttle = 0.0
+			set_power(0.0)
 		"throttle":
 			if not Assembly.number(cmd.get("value"), 0.0, 1.0):
 				return "Throttle must be between zero and full."
 			if s.fuel[s.stage] <= 0.0:
 				return "Empty stage. Separate it first."
-			manual()
-			s.throttle = float(cmd.value)
+			set_power(float(cmd.value))
 		"aim":
 			if not Assembly.number(cmd.get("pitch"), -PI, PI) or not Assembly.number(cmd.get("heading"), -PI, PI):
 				return "Invalid attitude."
@@ -519,6 +588,38 @@ func control(cmd: Dictionary) -> String:
 		_:
 			return "Unknown flight command."
 	return ""
+
+
+static func cutoff_called(vessel: Dictionary, logbook: Array) -> bool:
+	for i in range(logbook.size()-1,-1,-1):
+		var event: Dictionary = logbook[i]
+		if event.id in ["cutoff","stage"] or vessel.time-event.time>5.0: return false
+		if event.id=="call_cut": return true
+	return false
+
+
+func log_climb(key: String, title: String) -> void:
+	# Keep the latest call and actual cutoff, in time order. Repeated
+	# corrections cannot grow the shared log on every throttle tap.
+	for i in range(events.size()-1,-1,-1):
+		if events[i].id==key:
+			events.remove_at(i)
+			break
+	Objectives.record(events,s,key,title)
+
+
+func set_power(power: float) -> void:
+	if power==0 and s.throttle>0 and s.training.id in TestRange.TARGETS and not s.training.insert and Orbit.dot_rv(s)>0:
+		log_climb("cutoff","Pilot cutoff at %.0f m" % (Orbit.distance(s)-Orbit.R))
+	manual()
+	s.throttle = power
+
+
+static func can_queue(vessel: Dictionary) -> bool:
+	if vessel.training.id!="orbit" or vessel.training.insert or vessel.mode!="manual" or vessel.throttle>0 or not vessel.plan.is_empty():
+		return false
+	var a := Orbit.metrics(vessel)
+	return vessel.body==Orbit.HOME and vessel.recovery.phase=="stowed" and a.bound and a.vr>0 and a.ap>Orbit.HOME_CLEAR and vessel.fuel[vessel.stage]>0
 
 
 func manual() -> void:
@@ -640,7 +741,7 @@ func tick(dt: float) -> void:
 		watch = {}
 	if not eva.suits.is_empty():
 		update_eva(dt)
-	if s.panel == "intact" and s.body == Orbit.HOME and Orbit.distance(s) >= Orbit.R + Orbit.AIR:
+	if s.panel == "intact" and s.training.id not in Program.SUBORBITAL and s.body == Orbit.HOME and Orbit.distance(s) >= Orbit.R + Orbit.AIR:
 		s.panel = "loose"
 		Objectives.record(events, s, "panel", "Panel rattled loose during ascent")
 	if s.ops.get("fairing_at",0.0)<0.0 and (s.body==Orbit.MOON or Orbit.distance(s)>=Orbit.R+Orbit.AIR):
@@ -684,7 +785,7 @@ func tick(dt: float) -> void:
 		drift(dt)
 	Objectives.evaluate(events, s)
 	if radar:
-		survey.scan(s)
+		survey.scan(s,wide_radar)
 	# Record the reading before Session can archive the newly stable orbit.
 	if s.panel == "fixed" and not instruments.is_empty() and s.body not in s.science and not Recovery.capsule(s):
 		sample()

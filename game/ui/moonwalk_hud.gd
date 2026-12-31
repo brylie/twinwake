@@ -9,7 +9,8 @@ const Ground := Expedition.Ground
 const Plan := Expedition.Plan
 const Rover := Expedition.Rover
 const PANEL := Color("061225ed")
-const STATE := {"plan":"Lay the foundation","anchor":"Secure both anchors","frame":"Finish both sides","ready":"Run the equipment test"}
+const Soil := Expedition.Soil
+const STATE := {"plan":"Survey the pad","pave":"Lay the footings","anchor":"Secure both anchors","frame":"Finish both sides","ready":"Run the equipment test"}
 var previous := {}
 var last := 0.0
 var next_move := 0.0
@@ -214,8 +215,9 @@ static func relative_line(v, e: Dictionary, who: String, p: Vector2) -> void:
 		if peer:
 			var partner: Dictionary = e.walkers[other]
 			info = {"core":"Drilling","sensor":"Setting sensor","level":"Levelling","driver":"Tightening","welder":"Welding",
+				"sinter":"Firing blocks","lift":"Lifting blocks","lay":"Laying blocks",
 				"mount":"Fitting parts","take":"Collecting","pressure":"Testing seal","align":"Aligning","crimp":"Crimping"}.get(partner.tool,"On foot")
-			if partner.bundle>=0 and partner.tool=="": info = "Case "+("A" if partner.bundle==0 else "B")
+			if partner.bundle>=0 and partner.tool=="": info = ("Blocks " if e.build.stage=="pave" else "Case ")+("A" if partner.bundle==0 else "B")
 			if not partner.grounded: info = "Airborne"
 			if offline: info = "Esc to recall"
 		v.label(30,119,"%s   %.1f m" % [name,distance],14,color,true)
@@ -229,6 +231,10 @@ static func relative_line(v, e: Dictionary, who: String, p: Vector2) -> void:
 static func phase_text(e: Dictionary) -> String:
 	var name: String = Plan.NAMES[e.project]
 	var part: String = STATE[e.build.stage]
+	if e.build.stage=="pave":
+		var count: int = Soil.BLOCKS*e.build.laid.size()
+		for feed: float in e.build.feed: count += Tools.laid_count(feed)
+		part = "Set blocks   %d/%d" % [count,2*Soil.BLOCKS]
 	if e.build.stage=="anchor": part += "  %d/2" % e.build.anchors.size()
 	if e.build.stage=="frame":
 		var count: int = e.build.courses[0]+e.build.courses[1]
@@ -248,6 +254,19 @@ static func side_text(e: Dictionary, i: int) -> String:
 
 static func sites(v, e: Dictionary, who: String) -> void:
 	if e.phase!="build": return
+	if e.build.stage=="pave":
+		var here := Walk.position(e.walkers[who]) if who in e.walkers else Rover.position(e.rover)
+		for i in 2:
+			var action := Tools.next(e,who,i)
+			if action=="" or Tools.reserved(e,who,action,i): continue
+			if who in e.walkers and e.walkers[who].tool==action and e.walkers[who].index==i: continue
+			var p := Tools.point(e,action,i)
+			var dist := here.distance_to(p)
+			var name: String = {"sinter":"Press","lift":"Blocks","lay":"Lay"}[action]+(" A" if i==0 else " B")
+			var tint := UI.SEA if dist<=Tools.REACH else UI.GOLD
+			if action=="sinter" and Tools.available_soil(e,i)<Soil.BATCH: tint = UI.MUTED
+			tag(v,p,1.3 if action!="lay" else 0.79,name+"  %.1f m" % dist,tint,33*i)
+		return
 	if e.build.stage=="frame":
 		for i in 2:
 			if i in e.build.seams: continue
@@ -287,7 +306,10 @@ static func sites(v, e: Dictionary, who: String) -> void:
 
 static func task_text(tool: String) -> String:
 	match tool:
-		"level": return "Stand outside the ring at A or B. Hold F to set the pad."
+		"level": return "Hold F outside the ring at A or B to survey the pad."
+		"sinter": return "F heats the die. Release on teal. Shift + F cools it."
+		"lift": return "Hold F to collect the stack. G sets it down."
+		"lay": return "Hold F to feed the blocks onto the curved rails."
 		"driver": return "Hold F at a bolt. Release inside the teal torque band."
 		"welder": return "Hold F along the whole seam to seal the cabin."
 		"take": return "Hold F to lift a case. Carry it to the matching mark."
@@ -324,6 +346,9 @@ func draw(v) -> void:
 	if e.phase=="build" and e.build.stage=="frame":
 		for i in 2:
 			v.label(31+98*i,71,side_text(e,i),15,UI.SEA if i in e.build.seams else UI.PAPER,true,93)
+	elif e.phase=="build" and e.build.stage in ["plan","pave"]:
+		v.label(31,71,"Stock   %.0f kg" % floorf(e.regolith.kg),14,UI.SEA,true,116)
+		v.label(151,71,"Trail  %.0f" % floorf(r.hopper),14,UI.PAPER,true,82)
 	else:
 		v.label(31,71,cores+"    ·    "+stations,15,UI.PAPER,true)
 	v.label(230,71,"%.0f m" % w.metres,14,UI.MUTED,true,88,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -351,6 +376,11 @@ func draw(v) -> void:
 		hint = task_text(tool)
 		if tool=="take":
 			title = "%s   ·   %s" % [Plan.NAMES[e.project],Tools.CASES[e.project][nearest.index]]
+		if tool in ["sinter","lift","lay"]:
+			var letter := "A" if nearest.index==0 else "B"
+			if tool=="sinter": title = "Solar press "+letter+"    ·    60 kg for six blocks"
+			if tool=="lift": title = "Collect stack "+letter+"    ·    "+Plan.NAMES[e.project]
+			if tool=="lay": title = "Lay side "+letter+"    ·    %d / 6 blocks" % Tools.laid_count(e.build.feed[nearest.index])
 		if tool in Tools.SEALED:
 			title = "%s   ·   %s   ·   Side %s" % [Plan.NAMES[e.project],Tools.ACTION[tool],"A" if nearest.index==0 else "B"]
 		if tool=="mount":
@@ -369,6 +399,15 @@ func draw(v) -> void:
 			if tool=="check": hint = task_text(tool)
 			if tool=="mount": hint = "%s   %.1f m   ·   Install here   ·   G   put down" % [words[posmod(roundi(arrow/(PI/4)),8)],nearest.distance]
 			if tool=="take": hint = "%s   %.1f m   ·   Collect parts at the case marker" % [words[posmod(roundi(arrow/(PI/4)),8)],nearest.distance]
+			if tool=="lay": hint = "Carry the blocks %.1f m to the mark. G sets them down." % nearest.distance
+		if tool=="sinter" and not busy and Tools.available_soil(e,nearest.index)<Soil.BATCH:
+			var free := Tools.available_soil(e,nearest.index)
+			title = "Press waiting for soil   ·   %.1f / 60 kg" % (floorf(free*10.0)/10.0)
+			if e.regolith.kg>free: title = "Other die heating   ·   %.1f kg free" % (floorf(free*10.0)/10.0)
+			hint = "0   Find Trail. Board with V and lower the drums with R."
+			if r.hopper>=Soil.BATCH-free: hint = "Park Trail at the beacon. Press F aboard to unload."
+			if r.unload>0: hint = "Soil on the way. Wait for the hopper to finish."
+			if ready: reason = hint
 	else:
 		title = "Survey complete   ·   Return to Trail"
 		hint = "Use M to find Trail. Walk within 3 m to board."
@@ -432,6 +471,9 @@ static func gauge(v, w: Dictionary, y: float) -> void:
 	if w.tool=="mount":
 		amount = (v.s.expedition.build.courses[w.index]+amount)/Tools.STOPS
 		name = Tools.fitting_name(v.s.expedition,w.index)
+	if w.tool=="lay":
+		name = "Locking carrier" if w.age<Tools.INSERT else "Block  %d / 6" % mini(6,1+Tools.laid_count(amount))
+		amount = Tools.block_feed(amount)
 	var hint := "Hold F   ·   %d%%" % (amount*100)
 	if measured: hint = "Release F now" if good else ("Release to retry" if past else "Keep holding F")
 	if w.tool in Tools.TARGET:
@@ -456,13 +498,15 @@ static func gauge(v, w: Dictionary, y: float) -> void:
 		v.box(Rect2(34,y-35,maxf(2,amount*414),10),color,4)
 		if w.tool=="mount":
 			for j in [1,2]: v.box(Rect2(33+138*j,y-35,3,10),UI.BG,0)
+		if w.tool=="lay":
+			for j in range(1,6): v.box(Rect2(33+69*j,y-35,3,10),UI.BG,0)
 
 
 static func controls_box(v) -> void:
 	v.plate(Rect2(16,183,332,335))
 	for i in range(10):
 		var keys: String = ["WASD / Ctrl","Shift / Space","Drag / Q E","F","Shift + F","G","V","B","0 / 1–4","5 / 6"][i]
-		var desc: String = ["Lope / short steps","Bound / jump","Look around","Hold to work on a point","Vent seal / reverse sight","Set down a case","Board stopped Trail","Plan at a marked site","Find Trail / outcrops","Find project / partner"][i]
+		var desc: String = ["Lope / short steps","Bound / jump","Look around","Hold to work on a point","Back off / cool the die","Set down a stack or case","Board stopped Trail","Plan at a marked site","Find Trail / outcrops","Find project / partner"][i]
 		v.label(31,211+31*i,keys,14,UI.SEA,true)
 		v.label(141,211+31*i,desc,14,UI.PAPER)
 

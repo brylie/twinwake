@@ -151,11 +151,46 @@
   program format 5 and building format 1 continue. Both players need
   LAN protocol 9.
 
+## Added in 0.10.0
+
+- Collect regolith with Trail once the construction kit is on site.
+  Drive while a partner surveys the footprint. Tip the hopper and use
+  the two solar dies to make six blocks each.
+- Lay the blocks, share partly used stacks and secure both anchors
+  before the imported floor sections and ribs open. Compare local
+  material requirements at the freight desk. Carry spare soil between
+  projects and across safe campaign recoveries.
+- Bring electronics, structural hardware and instruments from Ardin.
+  Use an existing habitat foundation for its field laboratory.
+- Design format 6 continues. Flights use format 9, programs use format
+  6 and the building lab uses format 2. Both players need LAN protocol 10.
+
+## Added in 0.11.0
+
+- Build the first rocket with a choice of two engines, three nose
+  shapes, tank dimensions and fuel load. Fit different engines to
+  different stages. Try solid or liquid boosters and swap inline stages.
+- Rehearse a climb in the hangar. Adjust the turn and cutoff, compare
+  versions and overlay measured heights from a real flight. Keep three
+  shared designs and the most recent flight school attempt.
+- Hand-fly the three suborbital lessons by default. Share a cutoff cue,
+  stage by hand, try a manual orbital ascent or switch on ascent assist.
+  Diagnose a miss, refit and bring the same rocket to the next lesson.
+- Choose a destination on the mission map and spend shared points in
+  the separate technology tree. Start on one of four branches. A guest
+  can suggest a capability and the host confirms spending.
+- Earn one-time bonuses for fuel economy, accurate cutoff, a multi-tank
+  climb or a gravity reading above the atmosphere. Record coast readings
+  from the first flight. Try a Petrel upper engine, liquid crossfeed,
+  composite tanks or wider radar coverage on later missions.
+- Design and program formats advance to 7, with flight format 9,
+  workshop format 1 and building lab format 2. Use LAN protocol 11.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
 one crew-controlled ship, one or two carrier stages, one optional pair
-of liquid side boosters and an optional lunar stage.
+of solid or liquid side boosters and an optional lunar stage.
 The planner favors low equatorial orbits. Arbitrary designs can run out
 of propellant. The model omits planetary rotation, wind forces, lift,
 independent booster debris physics and finite suit or attitude-jet fuel. Flight
@@ -180,7 +215,10 @@ the collar protect against an off-axis or fast contact.
 The three site choices share one local field with a 97 m radio radius.
 Later deliveries return to this field. Tracking shows the installed
 equipment. Each site has a 13 m construction radius and one kit per
-building type. Kits contain a fixed bill of materials. Components are
+building type. Kits contain a fixed bill of materials. The collector
+cuts a shallow layer per metre of contact. The tracks are visual.
+Repeated passes can cut the same area. Individual grains, soil depletion
+and heat flow through a block are outside this model. Components are
 fitted at marked sites on the planned footprint. Crews can walk
 outside. The habitat interior is a scale
 cutaway. The game accounts for resident needs only during explicit
@@ -199,7 +237,8 @@ A public download channel requires a repository with release permissions.
   for long eclipses.
 - Expand the Oru landing field with longer hikes, interior experiments,
   sample choices and overland routes between distant beacons.
-- Add manual descent, docking without fine centering, solid motors and more
-  flexible mounting. Other possibilities include space planes and a research economy.
+- Try manual descent, docking without fine centering and more flexible
+  engine mounts. Extend the technology tree with rover and lander upgrades
+  that crews can test in the lab before spending points.
 - Revisit browser delivery with a compatible transport and an export and
   performance review.

@@ -4,6 +4,7 @@ extends "res://game/world/hardware.gd"
 ## separate from the sprung deck so a loaded chassis sits visibly lower.
 const Suit := preload("res://game/world/suit.gd")
 const Freight := preload("res://game/world/freight.gd")
+const Collector := preload("res://game/world/collector.gd")
 const Rover := preload("res://game/model/rover.gd")
 const Ground := Rover.Ground
 const SEAT_Z := -0.096
@@ -17,6 +18,7 @@ var lights: Array[MeshInstance3D] = []
 var mast: Node3D
 var eye: MeshInstance3D
 var cargo: Freight
+var collector: Collector
 var yoke: Node3D
 var sticks: Array[Node3D] = []
 var grips: Array[Node3D] = []
@@ -183,11 +185,10 @@ func build_wheel(wheel: Vector2) -> void:
 		rods.append(cylinder(self,0,1.0,0.027 if i<2 else 0.038,0.027 if i<2 else 0.038,ALLOY if i<2 else HONEY,false,10))
 
 
-func update(ground: Ground, r: Dictionary, aboard: bool, working: bool, pilot: int=1) -> void:
+func update(ground: Ground, r: Dictionary, aboard: bool, working: bool, pilot: int=1, mining: bool=false, time: float=0.0) -> void:
 	position = Vector3(r.x,r.h,r.z)
 	basis = Basis(Vector3.UP,-r.yaw)
-	deck.basis = Basis(Vector3.RIGHT,r.pitch)*Basis(Vector3.BACK,r.roll)
-	deck.position = Vector3.UP*(Size.DECK_HEIGHT+0.05-r.spring)
+	deck.transform = Rover.Soil.deck(r)
 	var active := pilot if Rover.aboard(r,pilot) else 3-pilot
 	if not aboard or not Rover.aboard(r,active): active = 0
 	yoke.rotation.z = -0.424*r.steer if active==1 else 0.0
@@ -204,6 +205,13 @@ func update(ground: Ground, r: Dictionary, aboard: bool, working: bool, pilot: i
 		cargo.build(r.cargo)
 		cargo.position = Vector3(0,0.411,0.841)
 	if cargo: cargo.visible = r.cargo!="empty"
+	if mining and not collector:
+		collector = Collector.new()
+		deck.add_child(collector)
+		collector.build()
+	if collector:
+		collector.visible = mining
+		if mining: collector.update(ground,r,time)
 	for i in range(riders.size()): riders[i].visible = aboard and Rover.aboard(r,i+1)
 	var gaze := clampf(angle_difference(r.angle,r.yaw),-0.64,0.64)
 	if aboard and (active!=driver or absf(r.steer-last_steer)>0.001 or absf(gaze-last_gaze)>0.001):

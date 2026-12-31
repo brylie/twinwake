@@ -2,6 +2,7 @@
 extends RefCounted
 ## Each seat can browse the dependency graph without changing the crew's
 ## assignment. Selection remains local until the host prepares a vehicle.
+const Technology := preload("res://game/model/technology.gd")
 const Program := preload("res://game/model/program.gd")
 const UI := preload("res://game/ui/surface.gd")
 const Art := preload("res://game/ui/art.gd")
@@ -102,11 +103,14 @@ func draw(c: UI) -> void:
 	c.draw_arc(Vector2(683,640),114,-2.62,0.64,100,Color("37527768"),1.0,true)
 	c.draw_arc(Vector2(683,640),129,-2.96,0.68,100,Color("3752774e"),1.0,true)
 	Art.logo(c,Vector2(51,46),1.1)
-	c.label(91,55,"Lunar start" if state.get("lunar_start",false) else "Flight program",30,UI.PAPER,true)
-	c.label(340,53,"%d / %d  milestones" % [records.size(),Program.FLIGHTS.size()],16,UI.SEA,true)
-	var progress := 307.0/Program.FLIGHTS.size()
+	c.label(91,55,"Lunar missions" if state.get("lunar_start",false) else "Mission map",29,UI.PAPER,true)
+	c.label(324,53,"%d / %d  milestones" % [records.size(),Program.FLIGHTS.size()],16,UI.SEA,true)
+	var progress := 134.0/Program.FLIGHTS.size()
 	for j in range(Program.FLIGHTS.size()):
-		c.box(Rect2(535+j*progress,42,progress*0.73,6),UI.SEA if j<records.size() else UI.EDGE,3)
+		c.box(Rect2(499+j*progress,42,progress*0.73,6),UI.SEA if j<records.size() else UI.EDGE,2)
+	var tech := "Technology    %d RP    T" % Technology.balance(records,state.research)
+	if state.proposal!="": tech = "Crew suggestion    T"
+	c.button("bench:tech",Rect2(651,24,195,44),tech,UI.FIELD if state.proposal=="" else UI.GOLD,true,15,"Open the technology tree to spend research points.")
 	var tab := 0
 	for key: String in TABS:
 		c.button("program:"+key,Rect2(31+tab*169,83,160,36),TABS[key],UI.SEA if page==key else UI.FIELD,true,15)
@@ -143,7 +147,7 @@ func draw(c: UI) -> void:
 		c.label(55,530,place,19,UI.PAPER,true)
 		c.label(55,559,"%d sites    ·    %.0f m driven" % [o.samples.size(),o.metres],15,MIST)
 		c.label(55,586,"%d days    ·    %d supply runs" % [o.days,o.runs],15,MIST)
-		c.button("research",Rect2(55,604,99,39),"Research",UI.FIELD,true,14)
+		c.button("research",Rect2(55,604,99,39),"Crops",UI.FIELD,true,14)
 		c.button("logistics",Rect2(163,604,100,39),"Freight   J",UI.FIELD,true,14)
 	info(c,records)
 	for spec: Array in [[39,UI.SEA,"Recovered"],[210,READY,"Ready"],[339,MUTED_LINE,"Locked"],[469,UI.GOLD,"Selected"]]:
@@ -368,7 +372,9 @@ func info(c: UI, records: Dictionary) -> void:
 	var host := c.link.seat==1
 	var x := 899.0
 	var status := "RECOVERED" if selected in records else ("AVAILABLE" if ready else "LOCKED")
-	c.label(x,119,"PROJECT" if shipping else "MISSION",15,UI.GOLD,true)
+	var reward := "PROJECT" if shipping else "MISSION"
+	if selected not in records: reward += "    ·    +%d RP" % Technology.PER_MILESTONE
+	c.label(x,119,reward,15,UI.GOLD,true)
 	c.label(x,119,status,14,UI.SEA if selected in records else UI.MUTED,true,343,HORIZONTAL_ALIGNMENT_RIGHT)
 	c.label(x,167,item.name,29,UI.PAPER,true)
 	c.paragraph(x,202,342,item.goal,17,UI.PAPER,23)
@@ -377,9 +383,10 @@ func info(c: UI, records: Dictionary) -> void:
 	c.label(x,420,"FLY TOGETHER",13,UI.SKY,true)
 	c.paragraph(x,447,342,item.crew,16,MIST,21)
 	c.line(x,512,x+343,512)
-	c.label(x,540,"BEFORE THIS FLIGHT",13,UI.MUTED,true)
+	c.label(x,540,"OPTIONAL CHALLENGES" if selected=="hop" else "BEFORE THIS FLIGHT",13,UI.MUTED,true)
 	if item.needs.is_empty():
-		c.label(x,570,"Start here. No flight experience needed.",15,UI.PAPER)
+		challenge(c,"light",records,569)
+		challenge(c,"precision",records,593)
 	else:
 		for i in range(item.needs.size()):
 			var id: String = item.needs[i]
@@ -387,6 +394,8 @@ func info(c: UI, records: Dictionary) -> void:
 			var hover := c.hot("need:"+id,rect)
 			c.label(x,rect.position.y+18,Program.FLIGHTS[id].name,15,UI.GOLD if hover else UI.PAPER,true)
 			c.label(x,rect.position.y+18,"Done" if id in records else "View  ›",14,UI.SEA if id in records else UI.MUTED,true,342,HORIZONTAL_ALIGNMENT_RIGHT)
+		if selected=="edge": challenge(c,"pair",records,593)
+		if selected=="arc": challenge(c,"survey",records,593)
 	c.label(x,624,Program.Logistics.progress(c.link.state.outpost.freight,selected) if shipping else "AFTER RECOVERY",13,UI.MUTED,true)
 	c.label(x,649,item.award,15,UI.SEA,true,348)
 	var title := "Fly again" if selected in records else "Prepare flight"
@@ -401,4 +410,22 @@ func info(c: UI, records: Dictionary) -> void:
 		return
 	if not host: title = "Host selects the flight"
 	elif not ready: title = "Complete prerequisites"
+	if host and ready and selected in Program.SUBORBITAL+["orbit"] and not c.link.state.design.parts.is_empty() and Program.hardware_issue(c.link.state.design,records,c.link.state.research)=="":
+		c.button("prepare",Rect2(x,673,160,52),"New kit",UI.FIELD,true,16,"Replace the rocket with this mission’s starting parts.")
+		c.button("keep_rocket",Rect2(x+169,673,177,52),"Use rocket",UI.GOLD,true,16,"Keep the rocket in the bay and adapt it to this flight.")
+		return
 	c.button("prepare",Rect2(x,673,346,52),title,UI.GOLD,host and ready,18)
+
+
+func challenge(c: UI, id: String, records: Dictionary, y: float) -> void:
+	var earned := Technology.achieved(id,records)
+	if Rect2(899,y-17,342,22).has_point(c.get_local_mouse_position()):
+		var record: Dictionary = records.get(Technology.CHALLENGES[id].flight,{})
+		var best := "Return safely to earn this bonus."
+		if id=="light" and "leanest" in record: best = "Lightest successful load    %.1f kg" % record.leanest
+		if id=="precision" and "closest" in record: best = "Closest to 2 km    %.0f m off target" % record.closest
+		if id=="pair" and "tanks" in record: best = "Most inline tanks flown    %d" % record.tanks
+		if id=="survey": best = "Fit the gravimeter. Record a coasting sample at 1× and return safely."
+		c.tip = Technology.CHALLENGES[id].name+"    ·    "+best
+	c.label(899,y,Technology.CHALLENGES[id].goal,14,UI.SEA if earned else UI.PAPER)
+	c.label(899,y,"Done" if earned else "+1 RP",14,UI.SEA if earned else UI.GOLD,true,342,HORIZONTAL_ALIGNMENT_RIGHT)

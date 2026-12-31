@@ -8,6 +8,7 @@ const Flight := Coach.Flight
 const Orbit := Coach.Orbit
 const Program := Coach.Program
 const Assembly := UI.Assembly
+const Workshop := preload("res://game/model/workshop.gd")
 const QUESTIONS := {
 	"hop":["The engine cuts while we’re climbing at 90 m/s. What happens next?","We fall immediately","We keep climbing",1,"Gravity takes time to bring upward speed to zero. Watch the sign of the climb rate."],
 	"edge":["The longer tank adds fuel and mass. Which hangar reading compares how much speed we can add?","Ideal delta-v","Wet mass",0,"Ideal delta-v counts propellant and the mass it pushes. Drag and gravity still affect the flight."],
@@ -26,7 +27,7 @@ const QUESTIONS := {
 	"scout":["The same rover drives over a crest with a heavier load. What changes in free fall?","It falls faster","Same acceleration",1,"Oru pulls harder on more mass, but it takes more force to accelerate that mass. The effects cancel in free fall."],
 	"platform":["Which motion keeps Waystation above Oru after release?","Orbital speed","A constant hover",0,"The platform inherits the carrier’s sideways speed. The separation spring only moves it clear."],
 	"grid":["The motors supply the same torque. What does adding a heavy drill do?","Slower start","Faster start",0,"Torque divided by wheel radius gives a force. The same force accelerates a greater mass more slowly."],
-	"habitat":["Why start the grid before inflating a habitat?","Reduce gravity","Power the air loop",1,"Pumps and air scrubbers need continuous power, including when the solar panels are dark."],
+	"habitat":["Why start the grid before sealing a habitat?","Reduce gravity","Power the air loop",1,"Pumps and air scrubbers need continuous power, including when the solar panels are dark."],
 	"crew":["The researchers stay behind. With the same fuel, what happens to Lark’s return delta-v?","It increases","It decreases",0,"The engine accelerates less dry mass. The same propellant can make a larger change in velocity."],
 	"garden":["Which crop uses more water and electric light for a larger harvest?","Leaf greens","Dwarf beans",1,"A four-day bean crop produces about 5.4 kg. Check how much water and battery charge would remain."],
 	"heavy":["You add a pallet without changing fuel or engines. Which figure falls?","Dry mass","Available Δv",1,"You accelerate more mass with the same propellant. Bigger tanks can help, but the lower stages have to lift that fuel too."],
@@ -97,9 +98,28 @@ func task_list(c: UI, state: Dictionary) -> void:
 			note = Program.feedback(state.events)
 		if s.impacted:
 			note = state.events.back().title+". "+note
+		if won:
+			var total := Program.Technology.balance(state.records,state.research)
+			var receipt := ""
+			for event: Dictionary in state.events:
+				if event.id=="research": receipt = event.title
+			if id in Flight.TestRange.TARGETS and receipt!="": note = receipt+". "+note+"."
+			if id not in Flight.TestRange.TARGETS and c.link.seat==1:
+				# A long checklist leaves room for the shortcut in the header.
+				c.button("review_tech",Rect2(x+144,top+4,214,29),"Technology    ·    %d RP    ›" % total,UI.FIELD,true,14,
+					(receipt+"   ·   " if receipt!="" else "")+"Review the crew’s research options.")
+			else:
+				c.label(x,top+24,"%d RP available" % total,14,UI.GOLD,true,358,HORIZONTAL_ALIGNMENT_RIGHT)
+		elif id in Program.SUBORBITAL:
+			note = Workshop.diagnosis(s,state.events)
 		if state.program_error!="": note = state.program_error
 		c.paragraph(x,top+47,359,note,15,UI.PAPER,19)
-		c.metric(x,footer-48,360,"From pad","%.1f km" % (s.training.range/1000.0))
+		if won and id in Flight.TestRange.TARGETS and c.link.seat==1:
+			c.button("review_tech",Rect2(x,footer-109,358,37),"Review technology    ›",UI.FIELD,true,15,"Return to the mission map and choose research with the crew.")
+		if id in Program.SUBORBITAL:
+			c.metric(x,footer-48,360,"Peak   /   From pad","%.2f km   /   %.1f km" % [s.training.peak/1000.0,s.training.range/1000.0])
+		else:
+			c.metric(x,footer-48,360,"From pad","%.1f km" % (s.training.range/1000.0))
 		c.metric(x,footer-20,360,"Water contact","%.2f m/s" % s.recovery.speed if not s.impacted else "Not recovered")
 	else:
 		var key := focus if focus!="" else current
@@ -109,8 +129,13 @@ func task_list(c: UI, state: Dictionary) -> void:
 		var line := c.paragraph(x,top+47,359,reason,15,UI.PAPER,19)
 		c.paragraph(x,line+7,359,spec.crew,14,UI.MUTED,18)
 	if end:
-		c.button("flight_program",Rect2(x,footer,193,38),"Missions" if missing.is_empty() else "Back to hangar",UI.GOLD,c.link.seat==1,15,"The host brings both players back.")
-		c.button("log",Rect2(x+202,footer,157,38),"Flight log    L",UI.FIELD,true,14)
+		var lesson := id in Flight.TestRange.TARGETS
+		var caption := "Missions" if missing.is_empty() else ("Refit & retry" if lesson else "Back to hangar")
+		c.button("flight_program",Rect2(x,footer,193,38),caption,UI.GOLD,c.link.seat==1,15,"The host brings both players back.")
+		if lesson and missing.is_empty():
+			c.button("refit",Rect2(x+202,footer,157,38),"Refit & retry",UI.FIELD,c.link.seat==1,14,"Keep this rocket and mission for another launch.")
+		else:
+			c.button("log",Rect2(x+202,footer,157,38),"Flight log    L",UI.FIELD,true,14)
 	else:
 		c.button("predict",Rect2(x,footer,183,38),"Test a prediction",UI.FIELD,true,14)
 		c.button("hints",Rect2(x+191,footer,168,38),"Tips   "+("On" if hints else "Off"),UI.SEA if hints else UI.FIELD,true,14)

@@ -21,8 +21,8 @@ const RADIUS := 0.41
 const NOTICE := 2.1
 const PAD_ROCK := Vector2(-6.0,-6.5)
 const ROCKS := ["Amber breccia","Frosted glass","Iron basalt","Landing basalt"]
-const TOOLS := ["level","driver","welder","core","sensor","take","mount","crimp","pressure","align"]
-const RESULTS := ["","Core sealed","Station online","Pad level","Anchor set","Seam sealed","Too loose","Too tight","Tool free","Case lifted","Section seated","Pack fitted","Connector crimped","Seal holds","Lens aligned","Missed band","Case down"]
+const TOOLS := ["level","driver","welder","core","sensor","take","mount","crimp","pressure","align","sinter","lift","lay"]
+const RESULTS := ["","Core sealed","Station online","Pad level","Anchor set","Seam sealed","Too loose","Too tight","Tool free","Case lifted","Section seated","Pack fitted","Connector crimped","Seal holds","Lens aligned","Missed band","Case down","Six blocks fired","Blocks lifted","Footings set"]
 
 
 static func position(w: Dictionary) -> Vector2:
@@ -216,7 +216,7 @@ static func step(ground: Ground, e: Dictionary, who: String, blocks: Array, dt: 
 		plant(w,vel.length())
 
 
-static func valid(e: Dictionary) -> bool:
+static func valid(e: Dictionary, seconds: Dictionary) -> bool:
 	if not e.get("walkers") is Dictionary or e.walkers.size()>2: return false
 	var mask := 0
 	for who: Variant in e.walkers:
@@ -228,7 +228,7 @@ static func valid(e: Dictionary) -> bool:
 		if not Assembly.number(w.get("arc"),0,1.5) or w.grounded!=(w.arc==0): return false
 		if not Assembly.number(w.get("foot_x"),-100,100) or not Assembly.number(w.get("foot_z"),-100,100): return false
 		if w.get("tool") not in TOOLS+[""] or w.get("result") not in RESULTS: return false
-		if not w.get("reverse") is bool or (w.reverse and w.tool not in ["pressure","align"]): return false
+		if not w.get("reverse") is bool or (w.reverse and w.tool not in ["pressure","align","sinter"]): return false
 		if not Assembly.whole(w.get("index"),-1,3) or (w.tool=="")!=(w.index==-1): return false
 		if not Assembly.whole(w.get("bundle"),-1,1) or (w.bundle>=0 and e.phase!="build"): return false
 		if w.tool not in ["","core","sensor"] and (w.index>1 or e.phase!="build"): return false
@@ -241,6 +241,6 @@ static func valid(e: Dictionary) -> bool:
 		for k: String in ["ttl","trigger"]:
 			if not Assembly.number(w.get(k),0,Rover.TIMEOUT+0.00001): return false
 		if not Assembly.number(w.get("metres"),0,1e10) or not Assembly.number(w.get("fade"),0,NOTICE): return false
-		if not Assembly.number(w.get("age"),0,4): return false
+		if not Assembly.number(w.get("age"),0,seconds.get(w.tool,0.0)+0.00001): return false
 	if e.rover.is_empty(): return mask==0
 	return e.rover.get("away")==mask and (not mask or (not e.rover.get("remote",true) and e.phase!="done"))

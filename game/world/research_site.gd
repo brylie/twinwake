@@ -4,6 +4,7 @@ extends "res://game/world/hardware.gd"
 ## The clear inner circle is for handoff. The drill and habitat sit beyond
 ## the working radius and leave a path open to the south.
 const Case := preload("res://game/world/field_case.gd")
+const Press := preload("res://game/world/solar_press.gd")
 const Sequence := preload("res://game/world/assembly_sequence.gd")
 const Ground := preload("res://game/model/lunar_ground.gd")
 const Commission := preload("res://game/model/commission.gd")
@@ -26,6 +27,7 @@ var seedlings: Array[Node3D] = []
 var outer: Array[Node3D] = []
 var magazine: Node3D
 var bundles: Array[Case] = []
+var press: Press
 var turf: Ground
 var camp: Node3D
 var beacon: Node3D
@@ -45,6 +47,9 @@ var construction := {}
 var sensors: Array[Seismometer] = []
 var flags: Array[Node3D] = []
 var cargo_pad: Node3D
+var bin_meter: Label3D
+var bin_bars: Array[Node3D] = []
+var bin_reading := -1
 var lab: Node3D
 var mast: Node3D
 var science_beacon: Node3D
@@ -355,8 +360,9 @@ func orient(node: Node3D, spec: Array) -> void:
 	node.rotation.y = spec[2]
 
 
-func show_supply(e: Dictionary) -> void:
-	var needed: bool = e.get("phase")=="build" and e.build.stage=="frame"
+func show_supply(e: Dictionary, time: float) -> void:
+	var needed: bool = e.get("phase")=="build" and e.build.stage in ["frame","pave"]
+	var paving: bool = needed and e.build.stage=="pave"
 	if not needed and not magazine: return
 	if not magazine:
 		magazine = pivot(camp,Vector3(Ground.STORES.x,0,Ground.STORES.y+0.632))
@@ -369,17 +375,19 @@ func show_supply(e: Dictionary) -> void:
 			bundles.append(pack)
 		strut(magazine,Vector3(-0.667,0.768,-0.06),Vector3(0.667,0.768,-0.06),0.02,BRASS)
 		instance_fittings(magazine)
-	magazine.visible = needed
+	magazine.visible = needed and not paving
 	for i in 2:
 		var pack := bundles[i]
 		pack.visible = needed and e.build.courses[i]<Build.Work.STOPS
+		if paving: pack.visible = i in e.build.fired and i not in e.build.laid
 		if not pack.visible: continue
 		# A moving case is drawn by the astronaut carrying it, including
 		# travel between their gloves and the fixture on the wall.
-		pack.visible = Build.Work.carried(e,i)=="" and not Build.Work.reserved(e,"","take",i)
+		pack.visible = Build.Work.carried(e,i)=="" and not Build.Work.reserved(e,"","lift" if paving else "take",i)
 		if not pack.visible: continue
-		pack.show_pack(e.project,i,e.build.courses[i])
-		pack.transform = Case.at_supply(turf,e,i)
+		if paving: pack.show_blocks(i,e.build.feed[i])
+		else: pack.show_pack(e.project,i,e.build.courses[i])
+		pack.transform = Case.at_supply(turf,e,i,time)
 
 
 func update(e: Dictionary, time: float) -> void:
@@ -395,22 +403,23 @@ func update(e: Dictionary, time: float) -> void:
 		camp.position = Vector3(site.at.x,site.height,site.at.y)
 		beacon = marker(camp)
 	var kit: String = e.project
-	show_supply(e)
-	if e.job=="builder":
-		if not cargo_pad:
-			cargo_pad = pivot(camp,Vector3(Ground.STORES.x,0,Ground.STORES.y))
-			plate(cargo_pad,Vector3(0,0.038,0),Vector3(1.7,0.074,1.04),STEEL,0.074)
-			for d: float in [-1,1]:
-				block(cargo_pad,Vector3(0.784*d,0.141,0),Vector3(0.072,0.216,0.93),HONEY)
-			stencil(cargo_pad,Vector3(0,0.048,0.527),"CARGO",0.054,WHITE)
-		cargo_pad.visible = e.phase!="return"
+	if Build.Work.Soil.equipped(e):
+		if not press:
+			press = Press.new()
+			camp.add_child(press)
+			press.build()
+		press.visible = true
+		press.update(e,time)
+	elif press: press.visible = false
+	show_supply(e,time)
+	show_bin(e)
 	for part: String in Plan.KINDS:
 		if part not in construction and (part in e.modules or (kit==part and e.get("phase")=="build")):
 			var builder := Build.new()
 			camp.add_child(builder)
 			builder.make(part)
 			construction[part] = builder
-		if part in construction: construction[part].update(e)
+		if part in construction: construction[part].update(e,time)
 	var test: bool = e.get("phase")=="commission"
 	var live: Array = Commission.dials(e) if test else []
 	var a: float = e.setup.setting[0] if test else 1.0
@@ -529,8 +538,41 @@ func laboratory() -> void:
 	instance_fittings(lab,science.parts)
 
 
+func show_bin(e: Dictionary) -> void:
+	# A sealed feed bin fits below the two dies once the kit is unpacked.
+	# It remains on the pad between flights as long as there is stock.
+	var kg: float = e.regolith.kg
+	var present: bool = kg>0 or e.get("phase")=="build"
+	if cargo_pad: cargo_pad.visible = present
+	if not present: return
+	if not cargo_pad:
+		cargo_pad = pivot(camp,Vector3(Ground.STORES.x,0,Ground.STORES.y))
+		plate(cargo_pad,Vector3(0,0.038,0),Vector3(1.7,0.074,1.04),STEEL,0.074)
+		plate(cargo_pad,Vector3(0,0.242,0),Vector3(1.427,0.317,0.726),ALLOY,0.041)
+		plate(cargo_pad,Vector3(0,0.417,0),Vector3(1.46,0.044,0.764),CARBON,0.016)
+		for d: float in [-1,1]:
+			plate(cargo_pad,Vector3(0.534*d,0.245,0),Vector3(0.078,0.337,0.74),HONEY,0.019)
+			for y: float in [0.147,0.338]:
+				strut(cargo_pad,Vector3(0.534*d,y,0.364),Vector3(0.534*d,y,0.382),0.019,STEEL,6)
+			block(cargo_pad,Vector3(0.793*d,0.079,0),Vector3(0.055,0.019,0.93),HONEY)
+		plate(cargo_pad,Vector3(0,0.245,0.364),Vector3(0.91,0.249,0.022),CARBON,0.012)
+		bin_meter = stencil(cargo_pad,Vector3(0,0.283,0.378),"",0.061,WHITE)
+		for i in 6:
+			bin_bars.append(block(cargo_pad,Vector3((i-2.5)*0.134,0.19,0.376),Vector3(0.115,0.027,0.013),MINT,true))
+		instance_fittings(cargo_pad,bin_bars)
+	if bin_reading!=floori(kg):
+		bin_reading = floori(kg)
+		bin_meter.text = "REGOLITH    /    %03d kg" % bin_reading
+		for i in bin_bars.size(): bin_bars[i].visible = bin_reading>=(i+1)*Build.Work.Soil.BATCH
+
+
 func tank_farm() -> void:
-	tank = pivot(camp,Vector3(Ground.STORES.x,0,Ground.STORES.y))
+	# Propellant goes on the rear deck below the array. Sealed stores
+	# have their own side shelf, clear of the drill and the press.
+	tank = pivot(energy,Vector3(0,0.567,-1.398),PI)
+	for d: float in [-1,1]:
+		for z: float in [-0.214,0.18]:
+			strut(tank,Vector3(d*0.52,-0.19,z),Vector3(d*0.52,0.031,z),0.055,STEEL)
 	for y: float in [0.08,1.674]:
 		plate(tank,Vector3(0,y,0),Vector3(1.525,0.124,0.895),STEEL,0.04)
 	for x: float in [-0.484,0,0.484]:
@@ -570,7 +612,10 @@ func field_stock(e: Dictionary) -> void:
 			stores = null
 		if kind!="":
 			stores = Freight.new()
-			camp.add_child(stores)
+			energy.add_child(stores)
 			stores.build(kind)
-	if stores:
-		stores.position = Vector3(Ground.STORES.x,2.087 if fuel>0 else 0.352,Ground.STORES.y)
+			stores.position = Vector3(1.512,1.045,-0.14)
+			stores.rotation.y = PI*0.5
+			plate(stores,Vector3(0,-0.375,0),Vector3(1.488,0.052,0.807),STEEL,0.024)
+			for d: float in [-1,1]:
+				strut(stores,Vector3(d*0.521,-0.668,-0.157),Vector3(d*0.521,-0.394,-0.157),0.051,ALLOY)

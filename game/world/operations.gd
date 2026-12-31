@@ -183,7 +183,14 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
 				tracks = Tracks.new()
 				site.add_child(tracks)
 			var r: Dictionary = e.rover if not e.rover.is_empty() else Expedition.Rover.initial("empty")
-			rover.update(site.ground,r,aboard,e.working>=0,pilot)
+			rover.update(site.ground,r,aboard,e.working>=0,pilot,Expedition.Soil.equipped(e),s.time)
+			if camp.press and camp.press.visible and rover.collector:
+				camp.press.transfer(rover.collector.outlet,r)
+			var receiving := Vector3.ZERO
+			if Expedition.Soil.equipped(e) and r.hopper>0 and not r.scoop:
+				var centre := Expedition.Ground.site_at(e.site)
+				receiving = Vector3(centre.x,centre.y,Expedition.Soil.DROP)
+			site.terrain.set_shader_parameter("receiving",receiving)
 			tracks.update(site.ground,r,s.time)
 			for id: String in ["1","2"]:
 				if not aboard or id not in e.walkers:

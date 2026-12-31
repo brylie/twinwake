@@ -41,6 +41,8 @@ static func suggest(state: Dictionary, seat: int) -> Dictionary:
 				note = "Assist targets a %d° survey orbit. G changes the flight path." % absi(s.course)
 		return card("Ready on the pad", note, "ignite", "Ignite boosters" if stage.kind == "radial" else "Ignite engine")
 	if s.mode == "spool":
+		if Flight.Assembly.solid(stage):
+			return card("Solid ignition in " + countdown(s.release_at-s.time),"You can cancel until the clamps release.","cut","Abort start")
 		return card("Engine start   ·   Release in " + countdown(s.release_at - s.time),
 			"Clamps holding while thrust builds. Release is automatic.", "cut", "Abort start")
 	if str(seat) in state.suits:
@@ -95,6 +97,8 @@ static func suggest(state: Dictionary, seat: int) -> Dictionary:
 	if Recovery.can_release(s):
 		return card("Inbound to Ardin", "Drop the engine to fly heat shield first into the atmosphere.", "release_pod", "Release capsule")
 	if s.throttle > 0.0:
+		if Flight.Assembly.solid(stage):
+			return card("Pipit   ·   %.1f s to burnout" % (s.fuel[s.stage]/stage.flow),"Fixed thrust. Drop the boosters after burnout.")
 		return card("Manual flight   ·   %.0f%% thrust" % (100.0 * s.throttle), "I for steering and throttle. Cut thrust to coast.", "cut", "Cut thrust")
 	if s.time < s.cool_until:
 		return card("Separating   ·   %.1f s" % (s.cool_until - s.time), "Let the spent stage drift clear before the next maneuver.")

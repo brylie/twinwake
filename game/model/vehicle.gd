@@ -8,6 +8,7 @@ const Program := preload("res://game/model/program.gd")
 const Payload := preload("res://game/model/payload.gd")
 const Maintenance := preload("res://game/model/maintenance.gd")
 const Orbit := preload("res://game/model/orbit.gd")
+const STEP := 1.0 / 60.0
 const TARGET_ALT := 12000.0
 const FLOW := Assembly.THRUST / Assembly.EXHAUST
 const HOLD := 2.8
@@ -47,20 +48,28 @@ static func delta_v(s: Dictionary, stages: Array) -> float:
 	if Recovery.capsule(s):
 		return 0.0
 	var m := mass(s, stages)
-	return Assembly.EXHAUST * log(m / (m - s.fuel[s.stage]))
+	return stages[s.stage].exhaust * log(m / (m - s.fuel[s.stage]))
 
 
 static func burn_time(s: Dictionary, stages: Array, dv: float) -> float:
-	return mass(s, stages) * (1.0 - exp(-dv / Assembly.EXHAUST)) / flow(s, stages)
+	return mass(s, stages) * (1.0 - exp(-dv / stages[s.stage].exhaust)) / flow(s, stages)
 
 
 static func flow(s: Dictionary, stages: Array) -> float:
-	return FLOW * stages[s.stage].engines
+	return stages[s.stage].flow
 
 
 static func ignite(s: Dictionary, stages: Array) -> bool:
+	if Assembly.solid(stages[0]):
+		# Pipit lights at clamp release. The crew can cancel the
+		# countdown, but there is no throttle valve after ignition.
+		s.release_power = 1.0
+		s.release_at = s.time + HOLD
+		s.throttle = 0.0
+		s.mode = "spool"
+		return true
 	var weight := mass(s, stages) * Orbit.MU / (Orbit.R * Orbit.R)
-	var power := clampf(1.45 * weight / (Assembly.THRUST * stages[0].engines), IDLE, 1.0)
+	var power := clampf(1.45 * weight / stages[0].thrust, IDLE, 1.0)
 	if s.fuel[0] <= (IDLE + power) * 0.5 * HOLD * flow(s, stages):
 		return false
 	s.release_power = power
@@ -71,6 +80,10 @@ static func ignite(s: Dictionary, stages: Array) -> bool:
 
 
 static func hold_down(s: Dictionary, stages: Array, dt: float) -> void:
+	if Assembly.solid(stages[0]):
+		s.time += dt
+		if s.release_at-s.time<=1e-10: s.throttle = 1.0
+		return
 	# Integrate the smoothstep exactly. Propellant is consumed against the
 	# pad clamps even when the pilot cuts power before release.
 	var a := clampf(1.0 - (s.release_at - s.time) / HOLD, 0.0, 1.0)
@@ -95,6 +108,10 @@ static func ascent_heading(s: Dictionary) -> float:
 
 
 static func guide_ascent(s: Dictionary, stages: Array) -> void:
+	if Assembly.solid(stages[s.stage]):
+		s.throttle = 1.0
+		Attitude.target(s,deg_to_rad(38.0) if s.training.turn else PI/2.0,0.0,"ascent")
+		return
 	if s.training.id in Program.SUBORBITAL:
 		practice(s,stages)
 		return
@@ -102,7 +119,7 @@ static func guide_ascent(s: Dictionary, stages: Array) -> void:
 	# the same profile adapts to two strap-ons, a core or a single engine.
 	var a := Orbit.metrics(s)
 	var gravity: float = Orbit.MU / (a.r * a.r) - a.vt * a.vt / a.r
-	var maximum: float = Assembly.THRUST * stages[s.stage].engines / mass(s, stages)
+	var maximum: float = stages[s.stage].thrust / mass(s, stages)
 	var available := maximum * power_limit(s)
 	var heading := ascent_heading(s)
 	if s.ascent in ["climb", "turn"]:
@@ -154,7 +171,7 @@ static func guide_ascent(s: Dictionary, stages: Array) -> void:
 
 
 static func practice(s: Dictionary, stages: Array) -> void:
-	# All three early flights use the same motor, fuel, drag and integrator.
+	# Use the actual stage and the same drag and integrator as hand flight.
 	# Stop at a predicted (vacuum) high point, then let the coast play out.
 	var a := Orbit.metrics(s)
 	var hop: bool = s.training.id == "hop"
@@ -165,7 +182,7 @@ static func practice(s: Dictionary, stages: Array) -> void:
 		s.ascent = "complete"
 		Attitude.target(s,s.pitch,s.heading)
 		return
-	var available := Assembly.THRUST / mass(s,stages)
+	var available: float = stages[s.stage].thrust / mass(s,stages)
 	var limit := minf(available*power_limit(s),19.0)
 	var up := clampf(Orbit.MU/(a.r*a.r)+((91.0 if hop else 179.0)-a.vr)*0.46,0.0,limit)
 	var east := 0.0
@@ -183,12 +200,14 @@ static func acceleration(s: Dictionary, mass_kg: float, stage: Dictionary) -> Di
 	if s.body == Orbit.HOME and r < Orbit.R + Orbit.AIR:
 		var density := Recovery.density(r - Orbit.R)
 		var speed := Orbit.speed(s)
-		var diameter: float = stage.shrouded if s.ops.get("fairing_at",0.0)<0.0 else stage.diameter
-		var area: float = PI * diameter ** 2 * 0.32 / 4.0
+		var covered: bool = s.ops.get("fairing_at",0.0)<0.0
+		var diameter: float = stage.shrouded if covered else stage.diameter
+		var cd: float = Assembly.NOSES.ogive.cd if covered else stage.cd
+		var area: float = PI * diameter ** 2 * cd / 4.0
 		if Recovery.capsule(s):
 			area = Recovery.drag_area(s, 0.5 * density * speed * speed, mass_kg)
 		drag = -0.5 * density * area * speed / mass_kg
-	var thrust: float = s.throttle * stage.engines * Assembly.THRUST / mass_kg
+	var thrust: float = s.throttle * stage.thrust / mass_kg
 	var aim := Orbit.direction(s, s.pitch, s.heading)
 	return {"x": gravity * s.x + drag * s.vx + thrust * aim.x,
 		"y": gravity * s.y + drag * s.vy + thrust * aim.y,
