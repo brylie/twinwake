@@ -42,7 +42,7 @@ static func brake_now(r: Dictionary, local: Vector2) -> bool:
 static func panel(v, e: Dictionary, pilot: bool, engineer: bool) -> void:
 	var r: Dictionary = e.rover
 	var here := Rover.position(r)
-	var local := here-Ground.site_at(e.site)
+	var local := here-Ground.site_at(e.site,e)
 	var need := Soil.need(e)
 	var limit := Soil.capacity(e)
 	var tip: bool = r.unload>0
@@ -67,7 +67,7 @@ static func panel(v, e: Dictionary, pilot: bool, engineer: bool) -> void:
 		elif rate<=0: text = "Drums clear of the surface. Steer onto level ground."
 		elif absf(r.speed)>Soil.CRAWL+0.25: text = "Too fast for the drums. Brake gently with Space."
 		elif absf(r.speed)<0.14: text = "Drums down. Drive with W or S to collect soil."
-		else: text = "Collecting   ·   %.1f kg/s   ·   R raises the drums" % (rate*absf(r.speed))
+		else: text = "%.0f%% ore   ·   %.1f kg/s   ·   R raises the drums" % [ground.resources(Vector2(axis.origin.x,axis.origin.z)).x,rate*absf(r.speed)]
 		if beyond and need>0 and rate>0 and r.grounded: text = "Enough for this pad. Keep collecting for the next one."
 	elif r.hopper>0 and not near:
 		var home := drive_keys(r,-local)
@@ -75,7 +75,7 @@ static func panel(v, e: Dictionary, pilot: bool, engineer: bool) -> void:
 		if not beyond: text = "R   Resume cutting or return %.1f m with %s." % [local.length(),home]
 		if brake_now(r,local):
 			text = "Space   Brake now to stop in the teal circle." if pilot else "Tell the pilot to brake now. Prepare to unload."
-	if r.blocked!="": text = r.blocked+" ahead. Reverse and steer clear."
+	if r.blocked!="": text = r.blocked+" nearby. Back away and turn."
 	elif not r.scoop and r.hopper<=0 and absf(r.speed)>Soil.CRAWL+0.2:
 		text = "Brake below 2.3 m/s to lower the drums."
 	elif near and r.hopper>0:
@@ -111,7 +111,7 @@ static func panel(v, e: Dictionary, pilot: bool, engineer: bool) -> void:
 
 static func inset(v, e: Dictionary, centre: Vector2) -> void:
 	var r: Dictionary = e.rover
-	var here := Rover.position(r)-Ground.site_at(e.site)
+	var here := Rover.position(r)-Ground.site_at(e.site,e)
 	var span := maxf(18,here.length()+2.85)
 	var ratio := 86.0/span
 	v.plate(Rect2(centre-Vector2(103,103),Vector2(212,212)))
@@ -142,6 +142,6 @@ static func inset(v, e: Dictionary, centre: Vector2) -> void:
 		var cutting: bool = r.grounded and Soil.yield_per_metre(e,ground,Soil.drums(ground,r))>0
 		v.draw_line(blade-side*5,blade+side*5,UI.SEA if cutting else UI.RED,2.4,true)
 	for w: Dictionary in e.walkers.values():
-		var p := (Work.Walk.position(w)-Ground.site_at(e.site))*ratio
+		var p := (Work.Walk.position(w)-Ground.site_at(e.site,e))*ratio
 		if p.length()<86: v.draw_circle(centre+p,3,UI.PAPER,true,-1,true)
 	v.centered(Rect2(centre+Vector2(-94,83),Vector2(188,24)),"Loose soil   ·   South" if out else "Unload   ·   %.1f m" % here.length(),13,UI.PAPER)

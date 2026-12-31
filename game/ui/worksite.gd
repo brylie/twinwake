@@ -25,11 +25,11 @@ static func advise(state: Dictionary, seat: int) -> Dictionary:
 	var w: Dictionary = s.work
 	var here := task(suit,w)
 	if suit.mode=="board":
-		return cue("Returning to the hatch","Space brakes. Any thrust takes back control of your suit.")
+		return cue("Returning to the hatch","X brakes. Any thrust takes back control of your suit.")
 	if suit.mode=="rescue":
 		return cue("Safety burn","The pack is slowing your drift. Thrust to take over.")
 	if suit.mode=="panel":
-		return cue("Flying to "+here,"Only your suit is moving. Use Space to brake or thrust to take over.")
+		return cue("Flying to "+here,"Only your suit is moving. Use X to brake or thrust to take over.")
 	if s.panel=="fixed":
 		if suit.meeting and state.greeting<0.0:
 			return cue("Ready for a fist bump","Your partner can join you or keep exploring.","board","Board pod")
@@ -43,7 +43,7 @@ static func advise(state: Dictionary, seat: int) -> Dictionary:
 		if suit.range<0.24:
 			return cue("Face "+here,"Turn toward the work or use F to stabilize here.","approach","Face work   F")
 		var title := "Operator   ·   "+here if suit.station=="desk" else "Technician   ·   "+here
-		return cue(title,"WASD + Q / E thrust. Arrows turn. Comma and period roll.","approach","Fly to work   F")
+		return cue(title,"WASD to fly. Space up, Shift down. Drag to turn. Q/E roll.","approach","Fly to work   F")
 	var kite: bool = w.kind=="kite"
 	if suit.station=="desk":
 		if not w.reserve:

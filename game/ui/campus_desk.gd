@@ -8,6 +8,9 @@ var board := SiteBoard.new()
 const Tracking := preload("res://game/world/tracking.gd")
 var scope: Tracking
 var tracking := false
+var log_entries := []
+var log_index := 0
+var survey_view := {}
 const Campus := preload("res://game/world/campus.gd")
 const Program := preload("res://game/model/program.gd")
 const Station := Program.Outpost
@@ -71,7 +74,7 @@ func draw(c: UI) -> void:
 	c.label(92,75,"GSP   /   OPERATIONS CAMPUS",12,UI.SEA,true)
 	c.line(335,37,335,77,UI.EDGE)
 	c.label(356,53,"%d / %d  milestones" % [state.records.size(),Program.FLIGHTS.size()],16,UI.PAPER,true)
-	c.label(356,75,"Oru   ·   "+(Ground.SITES[o.site].name if o.site>=0 else "Awaiting survey"),14,UI.MUTED)
+	c.label(356,75,"Oru   ·   "+(Ground.title(o.site,o) if o.site>=0 else "Awaiting survey"),14,UI.MUTED)
 	c.label(566,53,"Crew   %d / 2   ·   %s" % [state.crew.size(),"Pilot" if c.link.seat==state.pilot else "Engineer"],15,UI.PAPER,true)
 	c.label(566,75,c.link.address+"   ·   LAN "+str(UI.Link.PROTOCOL),13,UI.MUTED)
 	var tech := "Technology   %d RP   T" % Program.Technology.balance(state.records,state.research)
@@ -83,17 +86,25 @@ func draw(c: UI) -> void:
 	building_sign(c,screen,"program",Campus.Port.OPS+Vector3.UP*18.6,"Mission control","Mission map    P",UI.GOLD,-79)
 	building_sign(c,screen,"research",Campus.Port.BIO+Vector3.UP*9.84,"Life support","Crops & supplies",UI.SEA,-65)
 	building_sign(c,screen,"network",Campus.Port.DISH+Vector3.UP*8.46,"Tracking","Waystation & surveys",UI.SKY,39)
-	building_sign(c,screen,"rover_lab",Campus.Port.TEST+Vector3.UP*3.94,"Rover lab","Drive on Oru    R",UI.SEA,35)
+	if "practice" in state.practices:
+		building_sign(c,screen,"rover_lab",Campus.Port.TEST+Vector3.UP*3.94,"Rover lab","Drive on Oru    R",UI.SEA,35)
 	c.box(Rect2(24,694,1232,82),DARK,12,RIM)
 	var active: String = state.assignment if state.assignment!="" else Program.next_flight(state.records)
 	var next: Dictionary = Program.FLIGHTS[active]
 	c.label(45,727,("Prepared    " if state.assignment!="" else "Suggested    ")+next.name,18,UI.GOLD,true)
 	var msg: String = c.link.notice if c.link.notice!="" and Time.get_ticks_msec()-c.link.notice_at<5000 else c.tip
 	if state.program_error!="": msg = state.program_error
-	c.label(45,753,next.goal if msg=="" else msg,14,UI.PAPER,false,450)
-	c.button("logistics",Rect2(511,715,121,41),"Freight    J",UI.FIELD,true,15,"Plan repeat flights, stage pallets in orbit or rehearse with a temporary site.")
-	c.button("eva_lab",Rect2(641,715,127,41),"EVA lab    E",UI.FIELD,c.link.seat==1,15,"Practise working together at Waystation.")
-	c.button("builder_lab",Rect2(777,715,168,41),"Resume build    B" if state.get("has_building",false) else "Build on Oru    B",UI.SEA,c.link.seat==1,15,"Collect regolith with Trail, fire blocks and build together. Your lab has its own save.")
+	var end := 945
+	if "builder" in state.practices:
+		c.button("builder_lab",Rect2(end-168,715,168,41),"Resume build    B" if state.get("has_building",false) else "Build on Oru    B",UI.SEA,c.link.seat==1,15,"Collect regolith with Trail, fire blocks and build together. Your lab has its own save.")
+		end -= 177
+	if "loft" in state.practices:
+		c.button("eva_lab",Rect2(end-127,715,127,41),"EVA lab    E",UI.FIELD,c.link.seat==1,15,"Practise working together at Waystation.")
+		end -= 136
+	if state.assignment=="" or "scout" in state.records or "platform" in state.records:
+		c.button("logistics",Rect2(end-121,715,121,41),"Freight    J",UI.FIELD,true,15,"Plan repeat flights or stage pallets in orbit.")
+		end -= 130
+	c.label(45,753,next.goal if msg=="" else msg,14,UI.PAPER,false,end-55)
 	c.button("assembly_now",Rect2(954,715,132,41),"Assembly    V",UI.FIELD,true,14)
 	c.button("missions_now",Rect2(1095,715,142,41),"Missions    P",UI.GOLD,true,15)
 
@@ -124,7 +135,7 @@ func lab_view(c: UI, o: Dictionary) -> void:
 	var people := 2 if o.crew else 0
 	var host := c.link.seat==1
 	var known: bool = o.site>=0
-	var site: Dictionary = Ground.SITES[o.site] if known else {}
+	var site: Dictionary = Ground.site(o.site,o) if known else {}
 	var projection := Station.forecast(o,crop)
 	c.box(Rect2(26,23,1228,735),DARK,16,RIM)
 	c.label(57,66,"Oru life support",29,UI.PAPER,true)
@@ -133,15 +144,15 @@ func lab_view(c: UI, o: Dictionary) -> void:
 	c.button("logistics:stock",Rect2(762,37,130,40),"Stores    J",UI.FIELD,true,15)
 	c.button("campus",Rect2(1070,37,147,40),"Campus   K",UI.FIELD,true,15)
 	c.line(55,97,1222,97)
-	c.label(56,134,site.name if known else "Site survey",23,UI.GOLD,true)
+	c.label(56,134,Ground.title(o.site,o) if known else "Site survey",23,UI.GOLD,true)
 	c.label(58,161,"%.0f m driven    ·    %d cores    ·    %d sensors" % [o.metres,o.cores.size(),o.sensors.size()],13,UI.MUTED,true)
 	for j in range(3):
-		var place: Dictionary = Ground.SITES[j]
+		var place := Ground.site(j,o)
 		var y := 178.0+79*j
 		c.box(Rect2(56,y,346,70),UI.FIELD if o.site==j else UI.PANEL,8,UI.SEA if o.site==j else UI.EDGE)
-		c.label(71,y+26,place.name,16,UI.PAPER,true)
+		c.label(71,y+26,Ground.title(j,o) if known else "No field data",16,UI.PAPER,true)
 		if j in o.samples:
-			c.label(71,y+51,"Sun %d%%    ·    Ice %d%%" % [place.sun,place.ice],14,UI.SKY)
+			c.label(71,y+51,"Sun %d%%   ·   Ice %d%%   ·   Ore %d%%" % [place.sun,place.ice,place.ore],14,UI.SKY)
 			if o.site==j: c.label(289,y+26,"BEACON",13,UI.SEA,true)
 		else: c.label(71,y+51,"Awaiting survey",14,UI.MUTED)
 	c.label(57,445,"Infrastructure",18,UI.PAPER,true)
@@ -206,8 +217,9 @@ func lab_view(c: UI, o: Dictionary) -> void:
 	var pack: Dictionary = Station.SUPPLIES[load_choice]
 	c.label(461,655,"%.0f kg freight    ·    %.0f kg food    ·    %.0f L water    ·    %.0f kg oxygen    ·    %.0f kWh" % [Assembly.CARGO_KG[load_choice],pack.food,pack.water,pack.air,pack.power],15,UI.PAPER)
 	var deliver := Program.available("sustain",c.link.state.records)
-	c.button("load_supply",Rect2(461,678,361,43),"Prepare supply flight" if deliver else "Requires residents   ·   19",UI.GOLD,deliver and host,16)
-	c.button("site_feed",Rect2(838,678,360,43),"View the landing site",UI.FIELD,true,15)
+	c.button("load_supply",Rect2(461,678,361,43),"Prepare supply flight" if deliver else "Requires residents",UI.GOLD,deliver and host,16)
+	if has_landing(c): c.button("site_feed",Rect2(838,678,360,43),"View the landing site",UI.FIELD,true,15)
+	else: c.label(854,705,"Land on Oru to open surface tracking.",15,UI.MUTED)
 	var recent := c.link.notice!="" and Time.get_ticks_msec()-c.link.notice_at<5000
 	c.label(53,787,c.link.notice if recent else (c.tip if c.tip!="" else "The host advances one shift at a time. Nothing is consumed between sessions."),15,UI.GOLD if recent else UI.PAPER)
 
@@ -227,23 +239,82 @@ func select(c: UI, id: String) -> void:
 			checking = false
 
 
+func has_landing(c: UI) -> bool:
+	return (c.link.state.assignment!="" and c.link.state.outpost.site>=0) or not c.link.state.moon.places.is_empty()
+
+
+func viewed_site(c: UI) -> Dictionary:
+	return c.link.state.outpost if survey_view.is_empty() else survey_view
+
+
+func landing_log(c: UI) -> void:
+	# The home beacon owns the first page. A different landing never
+	# inherits its residents, stores, buildings or measurements.
+	var moon: Dictionary = c.link.state.moon
+	var o: Dictionary = c.link.state.outpost
+	log_entries.clear()
+	log_index = 0
+	var home: bool = c.link.state.assignment!="" and o.site>=0
+	var known := 0
+	if home:
+		log_entries.append({})
+		for i: int in o.samples: known |= 1<<i
+	for i in range(moon.places.size()-1,-1,-1):
+		var entry: Dictionary = moon.places[i]
+		# A later scouting flight can file new measurements at home
+		# without changing the registered outpost or its inventory.
+		if home and "region" in o and (int(entry.mask)&~known)==0:
+			if Ground.Atlas.same_field(o.region,Ground.Atlas.region(moon.seed,entry.point)): continue
+		log_entries.append(entry)
+
+
+func show_visit(c: UI, step: int=0) -> void:
+	if log_entries.is_empty() or not tracking: return
+	log_index = posmod(log_index+step,log_entries.size())
+	var entry: Dictionary = log_entries[log_index]
+	survey_view = {}
+	if not entry.is_empty():
+		survey_view = Station.initial()
+		survey_view.region = Ground.Atlas.region(c.link.state.moon.seed,entry.point)
+		survey_view.mapped = int(entry.mask)
+		survey_view.inspection = -1
+		for i in 3:
+			if Ground.Atlas.charted(survey_view,i):
+				survey_view.inspection = i
+				break
+	scope.open(viewed_site(c),false,c.clock)
+	c.focus_id = ""
+
+
+func inspect_sample(c: UI, i: int) -> void:
+	if survey_view.is_empty() or scope.orbital or i<0 or i>2 or not Ground.Atlas.charted(survey_view,i): return
+	survey_view.inspection = i
+	scope.open(survey_view,false,c.clock)
+
+
 func watch(c: UI, orbit: bool) -> void:
+	if not orbit and not has_landing(c): return
 	research = false
 	tracking = true
 	if not scope:
 		scope = Tracking.new()
 		c.add_child(scope)
-	scope.open(c.link.state.outpost,orbit,c.clock)
+	if orbit: scope.open(c.link.state.outpost,true,c.clock)
+	else:
+		landing_log(c)
+		show_visit(c)
 	if scene: scene.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	c.focus_id = ""
 
 
 func feeds(c: UI, o: Dictionary) -> void:
+	if not scope.orbital: o = viewed_site(c)
 	scope.monitor(c.clock,o)
 	c.box(Rect2(24,22,1232,69),DARK,12,RIM)
 	c.label(52,65,"Tracking",28,UI.PAPER,true)
 	c.button("orbit_feed",Rect2(302,37,173,39),"Waystation",UI.SEA if scope.orbital else UI.FIELD,true,16)
-	c.button("site_feed",Rect2(485,37,173,39),"Surface",UI.SEA if not scope.orbital else UI.FIELD,true,16)
+	if has_landing(c): c.button("site_feed",Rect2(485,37,173,39),"Surface",UI.SEA if not scope.orbital else UI.FIELD,true,16)
+	else: c.label(490,63,"Awaiting touchdown",14,UI.MUTED)
 	c.button("site_plan",Rect2(670,37,168,39),"Site plan   B",UI.FIELD,o.site>=0,15,"Recover the survey flight to plan the outpost.")
 	c.button("research",Rect2(850,37,181,39),"Life support",UI.FIELD,true,15)
 	c.button("campus",Rect2(1043,37,183,39),"Campus    K",UI.FIELD,true,15)
@@ -252,10 +323,14 @@ func feeds(c: UI, o: Dictionary) -> void:
 	c.box(Rect2(891,114,357,595),UI.PANEL,11,UI.EDGE)
 	var x := 917.0
 	var live: bool = not o.platform.is_empty() if scope.orbital else o.site>=0
-	var kind := "DEPLOYED" if live else "PROPOSED"
+	var kind := "DEPLOYED" if live else ("PROPOSED" if scope.orbital else "VISITED")
 	c.label(x,157,kind+"   /   ORU",14,UI.SEA if live else UI.GOLD,true)
-	var name := "Waystation" if scope.orbital else ("Sunrise Shelf" if o.site<0 else str(Ground.SITES[o.site].name))
-	c.label(x,199,name,25,UI.PAPER,true)
+	var name := "Waystation" if scope.orbital else (Ground.Atlas.name_for(o.region) if o.site<0 else Ground.title(o.site,o))
+	c.label(x,199,name,25,UI.PAPER,true,302)
+	if not scope.orbital and log_entries.size()>1:
+		c.button("visit:-1",Rect2(x+176,134,32,31),"‹",UI.FIELD,true,18,"Previous landing")
+		c.centered(Rect2(x+207,134,64,31),"%d / %d" % [log_index+1,log_entries.size()],13,UI.PAPER)
+		c.button("visit:1",Rect2(x+270,134,32,31),"›",UI.FIELD,true,18,"Next landing")
 	var rows := []
 	var detail := ""
 	if scope.orbital:
@@ -270,13 +345,28 @@ func feeds(c: UI, o: Dictionary) -> void:
 			if o.freight.truss: detail = "Both solar wings are online. Add the ferry pier to refrigerate samples between flights."
 			if o.freight.pier:
 				detail = "%d of 4 berths in use. %d of 4 cold lockers filled. %d cases have returned to Ardin via the pier." % [o.freight.rack.size(),o.freight.cold,o.freight.relayed]
+	elif not live:
+		var grade := Ground.Atlas.slope(o.region)
+		rows = [["Landing fix",Ground.Atlas.Course.coordinates(o.region.point)],["Slope","%.1f°" % grade]]
+		detail = "No ground surveys yet. Return here with Trail in First tracks to measure sunlight, ice and minerals."
+		for j in 3:
+			var known := Ground.Atlas.charted(o,j)
+			c.button("assay:"+str(j),Rect2(x,304+44*j,301,39),Ground.title(j,o) if known else "No sample",UI.SEA if j==o.inspection else UI.FIELD,known,15)
+		if o.inspection>=0:
+			var reading := Ground.site(o.inspection,o)
+			c.label(x,487,"%s    ·    Ore %d%%" % [reading.rock,reading.ore],15,UI.SEA,true,301)
+			c.label(x,510,"Sun %d%%   ·   Ice %d%%" % [reading.sun,reading.ice],15,UI.PAPER,true)
+			detail = reading.note
 	else:
-		var site: Dictionary = Ground.SITES[o.site if o.site>=0 else 0]
-		rows = [["Sun exposure","%d%%" % site.sun if live else "Awaiting scan"],["Ice index","%d%%" % site.ice if live else "Awaiting scan"],
+		var site := Ground.site(o.site,o)
+		rows = [["Sun exposure","%d%%" % site.sun],["Ice index","%d%%" % site.ice],
 			["Array and drill","Online" if o.grid else "Planned"],["Pressure hull","Sealed" if o.habitat else "Planned"],
 			["Residents","2" if o.crew else "0"],["Crop",Station.CROPS[o.crop].name if o.garden else "No beds"]]
-		detail = site.note+"   "+("The life support loop is running." if o.crew else "Complete the next surface flight to expand the outpost.") if live else "A sample outcrop near the landing field. Survey two sites in First tracks, compare them and place a beacon."
-		if o.freight.flights and live:
+		detail = site.note+"   "+("The life support loop is running." if o.crew else "Complete the next surface flight to expand the outpost.")
+		if "region" in o:
+			rows[2] = ["Landing fix",Ground.Atlas.Course.coordinates(o.region.point)]
+			rows[3] = ["Ore index","%d%%" % site.ore]
+		if o.freight.flights:
 			detail = "%.0f kg in the surface tank. %d of 2 lab parts delivered. %d sealed cases ready for Ardin." % [o.freight.fuel,o.freight.parts.size(),o.freight.cases]
 	for i in range(rows.size()):
 		c.label(x,246+39*i,rows[i][0],15,UI.MUTED)
@@ -285,8 +375,10 @@ func feeds(c: UI, o: Dictionary) -> void:
 	if live and not scope.orbital:
 		c.label(x,487,"Regolith    %.1f kg     ·     %d local pads" % [o.regolith.kg,o.regolith.pads.size()],14,UI.SEA,true,301)
 		c.paragraph(x,512,301,detail,15,UI.PAPER,19)
+	elif not scope.orbital: c.paragraph(x,535 if o.inspection>=0 else 495,301,detail,15,UI.PAPER,19)
 	else: c.paragraph(x,495,301,detail,16,UI.PAPER,21)
 	c.button("reset_feed",Rect2(x,584,301,40),"Reset camera    C",UI.FIELD,true,15)
 	c.button("program:waystation" if scope.orbital else "program:oru",Rect2(x,638,144,44),"Station map" if scope.orbital else "Oru missions",UI.FIELD,true,15)
 	c.button("logistics",Rect2(x+154,638,147,44),"Freight   J",UI.GOLD,true,15)
-	c.footer("Drag to look around. Scroll to zoom. Tracking never spends supplies.")
+	var warning: String = c.link.state.get("moon_warning","")
+	c.footer(warning if warning!="" else "Drag to look around. Scroll to zoom. Tracking never spends supplies.")

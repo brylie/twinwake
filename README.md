@@ -1,16 +1,18 @@
-# Twinwake 0.11.2
+# Twinwake 0.11.3
 
 A 3D space program for one or two people. Design a rocket, map Ardin,
 service a satellite, dock at Harbor and fly to Oru. Choose a research
 site together, build a lunar outpost and plan the next supply flight.
-Start with a short hop, open the hangar with every part available or
-step straight onto Oru to practise driving, sampling and building.
+Fly missions from the first short hop or start in Free flight to
+experiment with every part. Both modes launch from the ground.
 
-**New in 0.11.2** · Press **M** on the first three flights to see your
-climb and descent, even after resuming a save or joining your crewmate
-mid-flight. On the way home from orbit, the forecast accounts for
-automatic capsule separation and your parachute settings. Watch the
-last spent stages splash down even after your own capsule lands.
+**New in 0.11.3** · Start with a command pod, build your rocket and
+adapt it for the next mission. Choose [where to land on Oru](#choose-a-landing-on-oru)
+and [build a rover](#build-trail) to explore it.
+Each program has its own terrain and discoveries. Drive or walk beyond the base radio circle.
+Follow the arrow to Lark and use the shaded map to find your partner.
+On a spacewalk, drag to aim your suit, fly forward with **W** and turn
+toward the ship with **Y**. Both players need this build.
 
 [Build your first rocket](#first-splash), test two
 versions side by side and fly the one you like. A failed launch leaves
@@ -30,11 +32,11 @@ Open `project.godot` with standard Godot 4.8 stable and press F5.
 From a terminal, `./scripts/godot` finds `godot4`,
 `godot` or the macOS app. Set `GODOT` to override its executable path.
 
-1. Choose **Host a program**, **Lunar start** or **Free flight**.
+1. Choose **Host a program** or **Free flight**.
    You can fly alone.
 2. On the second computer choose **Join** with the host's LAN address.
    Use the Wi-Fi or Ethernet IPv4 address if the hangar suggests a VPN.
-   Both computers need the same build. This version uses protocol 11.
+   Both computers need the same build. This version uses protocol 12.
 3. Keep the host running. Rejoin it after a disconnect for a fresh
    snapshot at 1×. The host keeps the design, program, chart and saves.
 
@@ -42,8 +44,7 @@ Use a trusted private network. Twinwake listens on TCP 42821 without
 authentication or encryption. It has no accounts, relay or public lobby.
 For two local windows, run one command in each terminal. These start in
 the hangar. Press **K** for the campus or **P** for missions. Use
-`--host` for LAN hosting. Add `--lunar-start` to either host command
-to open the separate lunar program.
+`--host` for LAN hosting.
 
 ```sh
 ./scripts/godot -- --host-local
@@ -54,6 +55,19 @@ to open the separate lunar program.
 
 **Host a program** opens the campus. Click a building's sign to enter.
 Each player can look around independently. The host chooses the flight.
+You can go straight to Vehicle Assembly with **V**. A new program
+begins with one command pod and only the hardware you’ve unlocked.
+**Free flight** opens a sandbox with all parts and a sample rocket.
+Sandbox flights earn no mission awards. To experiment during a build,
+choose **P → Free flight**, then **P → Program hangar** to pick up
+where you left off. This keeps both designs for the current session.
+Save unfinished work before you quit.
+
+Practice opens after the crew brings the corresponding mission home.
+The host can revisit an unlocked activity from campus in either mode.
+**First tracks** opens driving, **Orbital harbour** opens assembly and
+**Power truss** adds the beam lift. Each completed surface delivery opens
+its own exercise. **Under glass** also opens the full building lab.
 
 | Destination | What to try |
 | --- | --- |
@@ -72,21 +86,92 @@ Lark, Trail and the expanded habitat. Each uses the same metre and the
 same 1.94 m suited astronaut. Try adding the habitat to the rover.
 Watch the deck drop as the load compresses the suspension.
 
-## Drive on Oru now
+## Build Trail
 
-1. Choose **Host a program → Rover Lab**. The pilot drives with **W/S**,
-   steers with **A/D** and brakes with **Space**. Aim for Sunrise Shelf
-   straight ahead. **T** switches between chase and overhead. **H** shows
+Bring the crew home from **Oru and back**. Open **First tracks** and
+research **Trail rover** for 2 RP. Fit the Lark lunar stage above your
+capsule and select it. Choose **Load Trail frame → Build Trail**.
+In Free flight, use the arrows on Lark to choose the rover. The sandbox
+starts with a complete example that you can strip to the 90 kg frame.
+
+Click a part or press **1–5** to cycle a row. **Delete** removes the
+last selected part. Drag to turn the model, scroll to zoom and press **C**
+to reset the view. Each player can inspect Trail. **R** releases or
+reserves Lark so you can take turns editing. Switch pallets on the same
+stage to compare payload mass without losing your edits. Save the rocket
+with Trail loaded to keep the rover after quitting.
+
+| Choose | What changes on Oru |
+| --- | --- |
+| Drive | Hauler pulls harder with cargo. Scout is light and fast on the flat. Traverse balances both. |
+| Wheels | Cleats improve grip when cornering or climbing. Wire mesh rolls more easily. |
+| Battery | The 4.2 MJ pack stores more energy than the 2.4 MJ pack and adds 16 kg to every burn on the way out. |
+| Survey mast | Telephoto reads from 12 m. Stereo saves 6 kg and works within 8 m. |
+| Collector | The rotary sieve gathers 26% more per metre and draws 48% more collector power than the twin drums. |
+
+Fit all five parts, then press **B** to brake from 5 m/s in Oru gravity.
+Add a 285 kg habitat with **G**, test again and compare the distances.
+Only your local test stand carries the extra weight. Each player can test
+independently. **Esc** returns to the rocket. The build weighs 219–276 kg
+before the crew boards. Watch the carrier’s Δv change as you fit parts.
+
+After you claim the site and recover, the next shipment uses the rover
+you left there. To replace it, fly **First tracks** back to that beacon
+with another build. Surveying elsewhere leaves the original rover in place.
+
+## Choose a landing on Oru
+
+With Lark attached in a stable Oru orbit, open **Landing** with **G**.
+The blue line shows the ground track. Click anywhere on the chart, including
+the poles, to preview a gold approach path. The arrows move the pin by 1°.
+Hold **Alt/Option** for 0.05° or **Shift** for 0.001°. In a two-player
+program the engineer commits the pin with **Set course** or **Enter**.
+**Fly direct** removes it. The pilot separates Lark with **Space**.
+
+For the first trip, try a pin on the blue line. A distant pin costs fuel
+twice. Lark has to turn into the landing plane and turn back after liftoff.
+The estimated return margin includes both turns, the payload and a
+steep approach. If it goes negative, try a lower orbit or a point closer
+to the blue track. The estimate assumes no refuelling on the ground.
+Extend the legs and agree on time warp for any long coasts. Watch the final
+radar reading. Steeper slopes need a slower, longer powered approach.
+After touchdown, open **Operations** with **O**. Compare the measured slope
+and remaining fuel with the return estimate you saw in orbit. Before unloading,
+the estimate assumes you finish the delivery and take the planned cases back.
+
+A safe touchdown names the area. Visit **Campus → Tracking → Surface**
+to page through the landing log. Fly **First tracks** to measure the local
+resources. Only measured outcrops have names and readings. The crew keeps
+these observations even after an unsuccessful return. To compare locations
+across flights, stop after a scan and choose **M → Return without beacon**.
+Confirm and press **M** for the route back to Lark. Park Trail and fly
+home. This leaves First tracks open. If you survey a new deposit at an
+existing base, Tracking keeps those readings on a separate survey page.
+
+To settle, survey two sites on one trip, mark a site and recover on Ardin.
+The beacon fixes the outpost location. Later deliveries use **Sync with
+Waystation** to return there. Replay a survey or fly a sample mission to
+explore elsewhere. Existing bases keep their terrain and equipment.
+
+## Drive on Oru
+
+1. Fly **First tracks** or return to **Rover Lab**. The pilot drives with **W/S**,
+   steers with **A/D** and brakes with **Space**. Start with the nearest signal
+   on the field map. **T** switches between chase and overhead. **H** shows
    mouse controls. **C** resets the camera.
 2. The engineer picks a route with **1–3**, turns the scanner with
-   **Q/E** and holds **Shift** for fine aim. Park inside 8 m. Centre the
+   **Q/E** and holds **Shift** for fine aim. Park within 8 m with stereo
+   optics or 12 m with telephoto. Centre the
    dot, press **F** and hold still for the scan. Use **M** to compare
-   readings. Solo, operate both seats.
-3. Measure a second site. Mark a surveyed site with **F**, drive back to
+   readings. For each scan the report estimates the water and energy
+   balance for four days of growing greens. Gold deficits mean more
+   supplies from Ardin. Solo, operate both seats.
+3. Measure a second site. Stop within 8 m of a surveyed site,
+   mark it with **F**, drive back to
    Lark and park with **F**. For a stuck vehicle, stop and choose
    **Esc → Tow to Lark**.
-4. In the lab, the host can use **Esc → Power, Habitat or Crops** to try
-   a loaded trip. These use your marked site or default to Copper Ridge.
+4. In the lab, use **Esc** to revisit a completed cargo delivery.
+   Choose **Power**, **Habitat** or **Crops** to try a loaded trip.
    Open **M** for terrain and braking distance. Park inside the delivery
    circle, aim the mast and press **F** to unload. Build the module
    on foot, then run its instrument checks. Use **Esc → Campus** to leave.
@@ -97,13 +182,29 @@ For a short jump, try an unloaded Trail. Accelerate straight ahead from
 Lark over the first crater lip. The tyres can only steer and brake while
 they touch the soil. Come at the rim slowly to keep more steering control.
 
+### Explore beyond the base
+
+Try a trip north in **Rover Lab**. Hold **W** past the survey area and keep
+going over the ridges. The **braking distance** display estimates how far
+Trail will roll if you brake now. Shallow sample outcrops lift the tyres.
+Trail can brush past the side of a boulder and slows on a direct approach
+to solid obstacles. Back away before steering around one.
+
+The teal circle marks Lark's nominal 97 m radio range. Cross it freely,
+including with one player back at camp. The arrow at the top points toward
+Lark relative to your view. Your controls and multiplayer link keep working.
+Both maps zoom out to keep the rover and crew in view. You can stop, get out,
+explore on foot and reboard kilometres away. The three research sites and
+the construction area stay in their original locations.
+
 ## Leave the rover
 
 Stop Trail and press **V**. Walk with **WASD** relative to the camera.
 **Shift** lengthens the bound and **Space** jumps from a planted foot.
 Once you push off, momentum carries you through the arc. Steer or brake
 on the next footfall. Hold **Ctrl** for short steps near tools. Rotate with **Q/E**
-or drag the view. Scroll to zoom. **T** looks down, **C** recentres
+or drag with either mouse button. The horizon stays level on foot and
+while driving. Scroll to zoom. **T** looks down, **C** recentres
 and **M** shows both crew and the rover. Pick a destination on the map
 for a personal direction arrow. **0** follows Trail, **1–4** select an
 outcrop or its instrument, **5** leads to the current project and **6**
@@ -123,7 +224,7 @@ sites also count towards the survey.
 
 ## Build a base together
 
-Choose **Host a program → Build on Oru** or press **B** on campus.
+After **Under glass**, choose **Build on Oru** or press **B** on campus.
 You start at the site with the kits supplied. Either player can plan
 the base. One player can also complete every step alone.
 
@@ -186,7 +287,9 @@ Each new foundation turns 120 kg of soil into 96 kg of blocks. The sieve
 removes 24 kg of coarse rock. A full 180 kg hopper leaves 60 kg in the
 bin for the next project. Two full loads can supply all three pads.
 The drums stop when you have enough soil for all remaining foundations.
-A site with less sun heats the dies more slowly. The press uses its own
+Mineral-rich ground fills the hopper faster. Watch the ore index and
+collection rate while driving. A site with less sun recharges Trail
+and heats the dies more slowly. The press uses its own
 reflectors, so the first power plant can be built from a cold start.
 
 | Project | Fit and finish | Test together |
@@ -194,7 +297,7 @@ reflectors, so the first power plant can be built from a cold start.
 | Habitat | Fit the hatch rails, windows and insulation, then weld the seams. | Set cabin pressure and airflow. |
 | Power and ice | Wire the array drive and drill, then crimp the terminals. | Aim the array and set drill depth. |
 | Greenhouse | Clip in the glazing, then check each seal under pressure. | Supply water and light to the nursery beds. |
-| Field laboratory · campaign | Fit the oven and detector kits, then align the optics. | Set oven temperature and the reference wavelength. |
+| Field laboratory · campaign | Fit the oven and detector kits, then align the optics. | Take a core at the beacon outcrop, or use one recovered earlier. Set the oven temperature and reference wavelength. |
 
 The lab is separate from the flight program. In the program, choose
 your site in **First tracks** and deploy **Waystation core**. Plan from Life support
@@ -205,7 +308,7 @@ on an existing habitat and shares its foundation.
 
 ## Assemble Waystation
 
-**For a quick practice**, click **EVA lab** on the title screen.
+After **Orbital harbour**, choose **EVA lab** on campus to practise.
 Join a crewmate as usual or fly alone. The engineer selects **Lift
 module**. When the boom stops, both players can press **V**. Press
 **P** for the guide. **Esc** starts another exercise or takes you back.
@@ -241,7 +344,7 @@ case travels through the tunnel. A steady mint bar marks a stored case.
 
 ### Lift a crossbeam
 
-Choose **Beam lift** on the title screen to start at this step. Both
+After **Power truss**, choose **EVA lab → Esc → Beam lift**. Both
 players press **V** to go outside, **F** to approach and **G** to take
 their grips. The rack opens when both ends are held. Press **P** for
 the lab guide (**H** in flight) and **R** for a view of both ends.
@@ -249,10 +352,10 @@ the lab guide (**H** in flight) and **R** for a view of both ends.
 1. Both tap **Z** to level the beam. Call the burn together. Equal
    thrust translates it. Unequal thrust turns it. The controls refer
    to the station while you hold on, even if your cameras differ.
-2. Use **W** to lift, **X** on both packs to brake, then **Q** to
-   close the last metre. **S** lowers, **A/D** move sideways and
-   **E** backs out. Releasing thrust leaves you coasting. Use **Shift**
-   for small corrections. Watch your own offsets in centimetres.
+2. Use **Space** to lift, **X** on both packs to brake, then **W** to
+   close the last metre. **Shift** lowers, **A/D** move sideways and
+   **S** backs out. Releasing thrust leaves you coasting. Hold **Option**
+   (**Alt**) for small corrections. Watch your own offsets in centimetres.
 3. Press **F** when your end is level, within 18 cm and moving below
    0.22 m/s. The first catch becomes a pivot. The other player can
    swing their end in and press **F** too. The clamps pull both ends
@@ -266,14 +369,11 @@ the other end. Engage both catches with **F** and visit both bolts.
 
 ## Plan a lunar shipment
 
-**Play across several launches.** Choose **Lunar start** on the title
-screen. You inherit a program with a surveyed site at
-Copper Ridge and Waystation in orbit. All three building plots are open.
-Choose **Heavy lift → Plan a shipment** to take the power plant and
-habitat together. Pick **Waystation → Orbital harbour** to start with the station.
-For a single delivery, select **Oru outpost → Power and ice**.
-Choose **Lunar start** again to resume. This save stays separate from
-**Host a program**, where you fly from the first launch and choose a site.
+**Play across several launches.** Recover **First tracks** and
+**Waystation core**. Choose **Heavy lift → Plan a shipment** to take the
+power plant and habitat together. Pick **Waystation → Orbital harbour**
+to start with the station. For a single delivery, select **Oru outpost →
+Power and ice**. Choose **Host a program** to continue between sessions.
 
 **Rehearse just one trip.** Press **J** on campus or in assembly.
 Open **Stores and projects → Rehearse in Free flight**. The temporary
@@ -283,7 +383,8 @@ site lets you fly the route without spending supplies or earning awards.
    **Flight review**. Compare the same 487 kg load on Standard and Heavy.
    Switch between them and
    watch launch mass, thrust to weight and available Δv change.
-2. Choose **Prepare in assembly**. Adjust the rocket, save the design
+2. Choose **Open in Free flight**, or **Prepare in assembly** if you
+   are already in the sandbox. Adjust the rocket, save the design
    if you like, and go to the pad. You still ignite the engines, fly the
    stages and arm the transfer and capture burns.
 3. At Oru, power the radio, sync the site and separate Lark. Land,
@@ -299,18 +400,29 @@ branch opens after **Waystation core**. Your program keeps multiple projects in 
 while the crew flies one ship at a time. Store cargo at Waystation,
 bring provisions and fuel to the surface or collect research cases.
 **Plan resupply** suggests a pallet based on current research needs.
-Use **Current** to mount a new load on your own rocket. To reuse it
+Choose **Use our rocket** or **Start with one pod**. You can plan
+cargo before building. Fit a nose cone, then add **Lark stage** in
+**Modules** to load the order. A valid order stays on the freight desk
+when you remove Lark, clear the rocket or start with a new pod.
+The standard and heavy carriers in **Flight review** give you designs
+to compare. To reuse your rocket
 after a restart, **Load design**, press **J**, choose an unlocked
-project under **Stores and projects**, then select **Current**.
+project under **Stores and projects**, then select **Use our rocket**.
 
 See [the freight flight guide](mission-series.md#lunar-freight)
 for orbital transfers, fuel, sample returns and example routes.
 
 ## First splash
 
-1. Choose **Host a program → Mission Control → First splash → Prepare
-   flight**. Fit a **Swift** for a gentler climb or a **Kestrel** for
-   more lift and faster fuel use. Add **Parachutes** under **Equipment**.
+1. Choose **Host a program → Vehicle Assembly**. Start with the command
+   pod. Click **Nose cone** and the **+** above the pod. Add a **Fuel
+   tank** below the pod. Teal marks the suggested socket. You can use
+   any socket and see the result. Press **Esc** to release the part.
+   Choose **Swift** for a gentler climb or **Kestrel** for more thrust
+   and faster fuel use. Add **Parachutes** under **Equipment** or from
+   the checklist. Later missions show their required equipment once
+   the core parts are in place. Select a row to fit that part and
+   **Release** it to see what the crew still needs.
 2. Select the tank to change its size and fuel load. Select the nose to
    try a lighter dome or a lower-drag point. Press **R** and click the
    graph to choose when to cut thrust. The gold path is powered flight.
@@ -332,10 +444,14 @@ for orbital transfers, fuel, sample returns and example routes.
    **12 m/s or less** and check the debrief.
 6. Choose **Refit & retry** to keep the design. Compare your recorded
    climb with the new prediction in **R**. Choose **Missions** to move on.
-   Select **Use rocket** to adapt an eligible design to the next lesson.
+   Open **Edge of space → Review Heat shield**. Spend 1 RP on the shield
+   in Technology, then return to the briefing. Select **Use our rocket**
+   to adapt your design, or start with one pod. Fit the shield before
+   launch. Your last successful program design survives a restart.
 
-The first three missions start in hand flight. Switch **Ascent assist**
-on in the hangar for help climbing and staging. **Esc → Pass the pilot
+The first three missions start in hand flight. Research **Guidance**
+for 1 RP to enable **Ascent assist** in the hangar. You can fly by hand
+all the way to orbit. **Esc → Pass the pilot
 seat** swaps flight jobs. During a repair the astronauts keep their
 workstations.
 
@@ -343,6 +459,9 @@ workstations.
 
 | In the hangar | What to try |
 | --- | --- |
+| **Clear rocket** | The host clicks **Clear rocket**, then **Clear all**. Either player can place the first part. Saved designs and progress stay intact. **New pod** starts again with a command pod. |
+| **F · Fit** | Fit a taller rocket in the window. Scroll to zoom, drag to orbit or right-drag to move the view up and down. Changing tank length preserves the zoom. |
+| **Side boosters ×2** | Click either booster on the rocket or the pair label. Choose **Remove pair** or press **Delete**. The center stack stays in place. |
 | **Y · My designs** | Save three shared variations. **Compare** tests a saved stack under your current settings. **Trace** overlays the last actual climb. The host can **Refit** from any of the four cards. |
 | **R · Test range** | Use ← / → to change cutoff in half-second steps. Check fuel, full-power burn time and thrust divided by weight for each stage. The first stage needs more thrust than the rocket weighs. |
 | **T · Technology** | Select a part to inspect its mass, performance or prerequisites. Spend a point on a stage ring to add a stage before the first launch. |
@@ -368,19 +487,22 @@ fuel, or a science kit to measure gravity and sunlight. Save the point if
 you want to try the basic kit first. Both players can inspect parts.
 The guest can **Suggest** one, and the host confirms each purchase.
 
-- Earn **2 RP** the first time you complete each milestone. Optional
-  challenges pay **1 RP** apiece, once each, after a safe return.
-  Replaying a mission can still earn a missed challenge.
-- For example, a Swift carrying 25% of the starter tank's fuel can earn
-  both **First splash** bonuses. That leaves **5 RP** if you saved the
-  starting point. You could buy the stage ring and Pipit for 2 RP or
-  Ibis and Osprey for 3 RP.
-- Every mission provides access to its essential equipment by the time
-  you need it. Points spent on an early unlock return automatically
-  when it becomes standard. Try any part in **Free flight** before buying.
+- Earn **3 RP** per new milestone on a safe recovery. Each optional
+  challenge pays **1 RP** once. Re-fly a completed mission and recover
+  successfully for **1 RP** plus any new challenge bonuses.
+- **Required equipment** lists what to fit, the research still needed
+  and its combined cost. Follow **Review** to see those choices marked
+  with gold dots. A warning before you confirm an optional purchase
+  tells you if it would leave you short. You can spend the points anyway.
+  If short, choose **Replay First splash** or revisit a completed flight.
+- Try **Swift** with the starter tank at 25% and cut by hand near 2 km
+  for both **First splash** bonuses. Save the starting point and you can
+  finish with **6 RP**. The first shield costs 1 RP. **Stage ring**,
+  **Long tanks** and **Guidance** cost 1 RP each and are optional.
+  Try any part in **Free flight** before buying.
 
 See the [technology guide](mission-series.md#research-and-equipment)
-for the four branches, bonus flights and advanced equipment.
+for all six branches, bonus flights and advanced equipment.
 
 ## Work together outside
 
@@ -392,8 +514,15 @@ after staging. Otherwise the starter has a loose sensor latch.
 
 - At 1× in a stable orbit, press **V** on each computer. Each astronaut
   has a thruster pack, a separate line to the hull and a local camera.
-  Try a burst of thrust, coast and brake. **F** flies only your suit
-  to its station. You can take back control with the jets.
+  Tap **S** to back away. Release it and watch the ship recede. Move
+  the mouse to aim over your shoulder. The ring turns amber while the
+  suit jets turn you toward the sight. **W** fires toward the sight
+  even during a turn. Your previous drift continues until you brake with **X**.
+- **Y** faces the capsule without starting a flight back to it. Try
+  **W** for a short approach, then brake. Hold the right button to look
+  around without steering. Release to return to the sight. **Tab** frees
+  the pointer for clicks and tools. **C** resumes mouse flight. **I** opens
+  all twelve jet controls. **F** flies to work and frees the pointer.
 - The pilot at first exit becomes the **operator** at the pod controls.
   Put the circuit on backup power. The **technician** inspects the bent
   wing. Both players see the alignment mark once the fault is identified.
@@ -452,7 +581,7 @@ mission unlocks unchanged.
    wings and connect the radio. If you brought Kite, open the bay, release
    it, check the signal and close the doors.
 4. Fly the transfer and capture as above. In a nearly circular Oru orbit
-   around 15 km, settle at 1×. The pilot presses **Space** or chooses
+   around 15 km, settle at 1×. Choose a landing with **G**. The pilot presses **Space** or chooses
    **Separate Lark**. The orbiter keeps circling. Small jets move Lark
    clear before its two engines brake. Choose **Extend legs** before
    touchdown. Use **O** to watch the remaining fuel and vertical speed.
@@ -478,17 +607,17 @@ change the outpost and its stores.
 
 | In flight | Keys and gestures |
 | --- | --- |
-| Camera | Drag through full rotations. Right-drag or `[` / `]` to roll. Scroll or pinch to zoom. C resets. |
+| Ship camera | Drag with either button to orbit with the horizon level. Option/Alt-drag for unrestricted rotation over either pole. `[` / `]` rolls the camera. Scroll or pinch to zoom. C resets. |
 | Overlays | P checklist, O operations, I instruments, N science, L log, Esc menu. Flight continues in menus. |
-| Maps | M flight map. H switches between altitude profile and orbit during early climbs. T star system. G shared radar and site pins. F follows your ground track in G. |
+| Maps | M flight map. H switches between altitude profile and orbit during early climbs. T star system. G shared radar and site pins at Ardin, or landing chart in Oru orbit with Lark. F follows the ground track on Ardin. |
 | Map camera | Drag, use two fingers or press arrows to pan. Right-drag or Shift-drag to rotate the orbital view. Pinch or scroll over a point to zoom, or use + and −. F follows the ship on the orbital map. C fits the view. Each player controls their own camera. |
 | Observation | J tracks Aster. B looks down from the pod above 180 m. In N choose sunrise, reefs, aurora, storm or lightning and agree on a fast coast. |
 | Flight | W/S throttle, Z full, X cut, Space stage. A/D pitch, Q/E heading. I offers prograde and retrograde. |
 | Time | 1 restores 1× immediately. 2, 3 and 4 vote for 10×, 50× and 200×. Every connected seat must agree. |
-| Spacewalk | V exit or board. W/S up/down, A/D left/right, Q away from the camera, E toward it. Release to drift. Space or X brakes. |
-| Suit attitude | Arrows pitch and yaw. Comma and period roll. Release to stabilize at the new angle. |
-| Repairs | F approaches or interacts. Hover and click the workpiece. Drag the tool or use Shift + WASD. Shift + D turns the crank. R toggles the operator's work camera. |
-| Waystation EVA | H for help, F to approach, latch, test or hold the driver. G grab or release, T recall, J/K pulse, Shift trim, Z roll assist, B change job, R joint camera. |
+| Spacewalk | V exits or boards. W/S forward/back, A/D left/right, Space up, Shift down. Release to drift. X brakes. Option or Alt gives fine control. |
+| Suit attitude | Mouse or arrows steer. Hold right to look around. Q/E roll left/right (comma/period also work). Y faces the ship. Tab frees the pointer for controls, left-drag steering and right-drag orbit. C resumes mouse flight. |
+| Repairs | F approaches or interacts. Hover and click the workpiece. Drag the tool or use Ctrl + WASD. Ctrl + D turns the crank. R toggles the operator's work camera. |
+| Waystation EVA | H for help, F to approach, latch, test or hold the driver. G grab or release, T recall, J/K pulse, Alt or Option trim, Z roll assist, B change job, R joint camera. |
 | Docking at Harbor, Waystation or the orbiter | R port camera. The pilot adjusts closing speed with W/S and holds with Space. The engineer taps arrows to translate and X to brake both axes. |
 | Trail | W/S drive, A/D steer, Space brake. Engineer uses 1–3 for sites and Q/E for the mast. F interacts. M shows survey results or a delivery route. T toggles the overhead camera. |
 | On foot | V step out or board. WASD lope, Ctrl short steps, Shift bound, Space jump, Q/E turn. B plan, F use tool, G set down case, M map. |
@@ -498,22 +627,29 @@ change the outpost and its stores.
 ## Host saves
 
 In the hangar **Load design**, **Resume**, **Oru record** and **Recovery**
-open separate slots. **Esc → Save flight** saves a clear coast with
+open separate slots. **Load design** keeps the selected mission and checks
+your unlocks. Open **P → Free flight** to try a design with locked parts
+or to resume a sandbox flight. **Esc → Save flight** saves a clear coast with
 everyone aboard at 1× and no pending vote. The program and radar chart
 persist separately across flights. Each new save replaces its own slot.
 
 Godot stores these under `user://`. On macOS look in
 `~/Library/Application Support/Godot/app_userdata/Twinwake/`.
-Designs and programs use format 7. Flights use format 9. Earlier rockets
-retain full tanks, Heron engines and the standard ogive. Program versions
-1–5 keep their foundations and start with no loose material. Version 6
-keeps the existing regolith stock. Older programs get credit for all
-recorded milestones and start with no purchases or challenge scores.
+Designs use format 7, programs use format 8 and flights use format 9.
+Earlier rockets retain full tanks, Heron engines and the standard ogive.
+Program versions 1–5 keep their foundations and start with no loose
+material. Versions 6 and 7 keep the existing regolith stock. The first
+save in 0.11.3 keeps the older program as `program-before-0.11.3.json`
+and carries forward equipment, progress and unspent points. To go back
+to 0.11.2, close the game, set the newer `program.json` aside and copy
+the backup to `program.json`. Later progress stays in the newer file.
 The separate `workshop.json` (format 1)
 stores the three shared variants and the latest attempt from the first
 four missions. Returning to the hangar after a short flight records
 its climb even if you stopped it early. A save during a coast preserves
 the recorded climb. Flights saved before 0.11 have no recorded trace.
+A program stores its lunar seed, landing fixes and survey results in
+`program.json`. Free flight uses a separate `free-oru.json` on the host.
 A previous orbital habitat keeps its stored cargo. The truss, pier and
 courier open through play.
 Opening an older lander design moves Lark to the nose and preserves
@@ -524,7 +660,7 @@ by closing the lab returns to Trail. Reopening puts both seats aboard
 and repeats an unfinished test.
 Completed sections and cases set down on site persist. A case carried
 when the lab closes returns to the pallet with its remaining fittings.
-**Lunar start** keeps its own set of these files under `user://lunar-start/`.
+Older chapter files remain separate under `user://lunar-start/`.
 Earlier records and coasting saves load without overwriting the originals.
 Back up the folder first if you intend to return to an earlier build.
 Each new outpost flight remembers the program revision at launch. Once
@@ -548,11 +684,17 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   altitude chart, post-landing spray and terrain and cloud stability.
   The motion comparison requires 1280 × 800 captures and reports the
   actual size if the viewport differs.
+- `./scripts/test-visuals --minimize rover_shop_views landing_views` builds
+  and brakes a hauler, checks its crew fit, flies it to a chosen landing
+  and inspects the survey log. The headless `rover_parts` suite drives
+  all 48 builds and exercises a guest disconnect and handoff.
 - `./scripts/test-visuals --minimize workshop_views` follows a failed
   flight, refit, recovery, research purchases and staging tests. The
   `partners` suite adds a two-seat research suggestion and science
   experiment. `./scripts/film workshop` records the design comparison,
   flights and technology choices in portrait format.
+- `./scripts/test-visuals --minimize eva_views field_views` flies a pack
+  over TCP, drives over a kilometre and checks both surface cameras.
 - `./scripts/test-visuals --minimize yard_views beam_views` plays the EVA
   builds and the two-ended lift with two connected seats. `./scripts/film yard`
   records a portrait video of orbital construction, cargo storage and
@@ -589,7 +731,7 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   on Linux for pull requests. To share a build with your crew, use
   **Actions → Desktop builds → Run workflow**, choose the branch and
   download its desktop artifact when the build finishes. A matching
-  version tag such as `v0.11.2` publishes the ZIPs on GitHub Releases in
+  version tag such as `v0.11.3` publishes the ZIPs on GitHub Releases in
   a repository with release permissions. There is no in-game updater.
 
 The standard `scripts/export macos` archive uses an ad hoc signature.

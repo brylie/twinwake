@@ -10,7 +10,7 @@ const Technology := preload("res://game/model/technology.gd")
 const TechnologyTree := preload("res://game/ui/technology_tree.gd")
 const Program := Workshop.Program
 const PAGES := {"range":"Test range   R","tech":"Technology   T","shelf":"My designs   Y"}
-const STARTS := {"hop":13.0,"edge":26.0,"arc":26.0,"orbit":22.0}
+const STARTS := TestRange.STARTS
 const GRID := Rect2(105,185,673,233)
 const MIST := Color("aec4da")
 var page := ""
@@ -34,8 +34,8 @@ func open(c: UI, target: String) -> void:
 	var state := c.link.state
 	if state.assignment!=id or revision<0:
 		id = state.assignment
-		seconds = STARTS.get(id,20.0)
-		turn = 250 if id in ["arc","orbit"] else 0
+		seconds = STARTS.get(TestRange.profile(id),20.0)
+		turn = 250 if TestRange.profile(id) in ["arc","orbit"] else 0
 		compare = "last" if id!="" and state.shelf.last.get("id")==id and state.shelf.last.get("samples",[]).size()>1 else ""
 	if page=="" and not state.timing.is_empty():
 		seconds = state.timing.seconds
@@ -44,7 +44,9 @@ func open(c: UI, target: String) -> void:
 	confirm = ""
 	c.focus_id = ""
 	page = target
-	if page=="tech": tree.select(state.proposal)
+	if page=="tech":
+		tree.mission = c.lessons.selected if c.browsing else ""
+		tree.select(state.proposal)
 
 
 func close(c: UI) -> void:
@@ -62,7 +64,7 @@ func press(c: UI, action: String) -> void:
 		if key=="tech" and value!="": tree.select(value)
 		return
 	match key:
-		"node","research","prerequisite","proposal","withdraw","cancel": tree.press(c,key,value)
+		"node","next","research","prerequisite","proposal","withdraw","cancel": tree.press(c,key,value)
 		"close","done": close(c)
 		"time": seconds = clampf(seconds+float(value),0.5,TestRange.MAX_SECONDS)
 		"burnout":
@@ -195,8 +197,8 @@ func test_range(c: UI, state: Dictionary) -> void:
 		else:
 			stat(c,854,372,373,"Stage count",str(Assembly.stages(d).size()))
 		c.paragraph(854,407,369,TestRange.advice(id,trace,target),15,UI.PAPER,21)
-	if id in ["arc","orbit"]:
-		c.label(854,471,"Turn east",15,MIST,true)
+	if TestRange.profile(id) in ["arc","orbit"]:
+		c.label(854,471,"Turn north" if id in Program.POLAR else "Turn east",15,MIST,true)
 		for j in range(TestRange.TURNS.size()):
 			var height: int = TestRange.TURNS[j]
 			c.button("bench:turn:"+str(height),Rect2(853+j*95,486,89,35),"Vertical" if height==0 else "%d m" % height,UI.SKY if turn==height else UI.FIELD,true,14)
@@ -209,12 +211,12 @@ func test_range(c: UI, state: Dictionary) -> void:
 	c.line(853,541,1228,541)
 	c.paragraph(854,568,370,"Full throttle after ramp-up. Assumes immediate staging. The plot ends at the peak, 40 km or 180 s.",14,MIST,20)
 	var marked: bool = state.timing.get("seconds")==seconds and state.timing.get("turn")==turn
-	var enabled: bool = id in STARTS and usable and trace.stop=="Cutoff"
+	var enabled: bool = id!="" and usable and trace.stop=="Cutoff"
 	c.button("bench:mark"+(":clear" if marked else ""),Rect2(853,624,374,45),"Remove timing cue" if marked else "Set cutoff cue for both seats",UI.GOLD,enabled or marked,16)
 	var note := "A reminder only. The pilot cuts thrust with X."
 	if not state.timing.is_empty(): note = "Cue set at %.1f s after release   ·   Pilot cuts with X" % state.timing.seconds
 	if state.guided: note = "Timing cues apply in hand flight only."
-	if id not in STARTS: note = "Timing cues are for the first four flights."
+	if id=="": note = "Choose a mission to share a timing cue."
 	c.label(853,699,note,14,UI.SEA if marked and not state.guided else MIST,false,374,HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -225,7 +227,7 @@ func staging(c: UI, state: Dictionary) -> void:
 	c.box(Rect2(28,549,787,179),UI.PANEL,13,UI.EDGE)
 	c.label(50,581,"Firing order",18,UI.PAPER,true)
 	c.label(206,581,"Full power   ·   Weight on Ardin",14,UI.MUTED)
-	var available := id=="" or Technology.allowed("decoupler",state.records,state.research)
+	var available := id=="" or Technology.allowed("decoupler",state.research)
 	var fits: bool = complete and d.parts.size()+3<=Assembly.MAX_PARTS and not d.parts.any(func(p: Dictionary) -> bool: return p.kind=="decoupler")
 	if complete and not fits and d.parts.any(func(p: Dictionary) -> bool: return p.kind=="decoupler"):
 		c.button("bench:swap",Rect2(610,559,181,32),"Swap stages",UI.FIELD,available,14,"Swap both engines and their tanks. Compare lift and delta-v before flying.")
@@ -383,7 +385,7 @@ func shelf(c: UI,state: Dictionary) -> void:
 			stat(c,x+21,491,253,"Wet mass","%.0f kg" % (g.dry+g.fuel))
 			stat(c,x+21,516,253,"Ideal Δv","%.0f m/s" % Assembly.ideal_delta_v(d) if Assembly.check(d,false)=="" else "Unfinished")
 			stat(c,x+21,540,253,"Carrier fuel","%.1f kg" % (g.fuel-g.reserve),UI.SEA)
-			var issue := Program.hardware_issue(d,state.records,state.research) if id!="" else ""
+			var issue := Program.hardware_issue(d,state.research,state.pending_freight) if id!="" else ""
 			var host: bool = c.link.seat==1
 			var can_plot: bool = stock.last.get("samples",[]).size()>1 if j==0 else Assembly.check(d)==""
 			var caption := "Trace" if j==0 else "Compare"

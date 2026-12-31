@@ -7,12 +7,19 @@ extends RefCounted
 
 static func setup(tree: SceneTree) -> void:
 	if "minimized" not in OS.get_cmdline_user_args(): return
-	# Only scripted root.push_input events belong to a minimized test.
-	tree.root.set_flag(Window.FLAG_NO_FOCUS,true)
-	DisplayServer.window_set_input_event_callback(Callable())
-	tree.root.mode = Window.MODE_MINIMIZED
+	# On macOS the native window can reset its flags after _initialize.
+	# Reapply them on the first frame, before any suit can capture the mouse.
+	minimize(tree.root)
+	tree.process_frame.connect(func(): minimize(tree.root),Object.CONNECT_ONE_SHOT)
 	RenderingServer.render_loop_enabled = false
 	tree.process_frame.connect(func(): defer_draw.call_deferred())
+
+
+static func minimize(window: Window) -> void:
+	# Only scripted root.push_input events belong to a minimized test.
+	window.set_flag(Window.FLAG_NO_FOCUS,true)
+	DisplayServer.window_set_input_event_callback(Callable())
+	window.mode = Window.MODE_MINIMIZED
 
 
 static func defer_draw() -> void:

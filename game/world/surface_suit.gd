@@ -206,7 +206,7 @@ func arms_and_tool(ground: Ground, w: Dictionary, e: Dictionary, phase: float, d
 	if active:
 		var goal := Field.point(e,w.tool,w.index)
 		var dist := goal.distance_to(Field.Walk.position(w))
-		var tip_y: float = {"core":0.26,"welder":0.535+0.61*w.age/Field.SECONDS.welder,
+		var tip_y: float = {"core":Ground.OUTCROP_HEIGHT-0.04,"welder":0.535+0.61*w.age/Field.SECONDS.welder,
 			"driver":0.62-0.083*minf(1.0,w.age/Field.LOW),"level":0.06,
 			"take":0.61,"mount":0.94,"sinter":0.861,"lift":0.991,"lay":0.874,
 			"pressure":1.02,"crimp":0.88,"align":1.06}.get(w.tool,0.0)
@@ -230,8 +230,8 @@ func arms_and_tool(ground: Ground, w: Dictionary, e: Dictionary, phase: float, d
 		var arm_swing := cos(phase)*gait*d
 		# Limited pressure-suit shoulder travel, elbows out for balance.
 		var arm := Basis.from_euler(Vector3(-0.02-0.259*arm_swing+0.087*air,0,d*(0.195+0.118*gait+0.213*air)))
-		var forearm := Basis.from_euler(Vector3(-0.28-0.393*gait-0.211*air,-d*0.075,0))
-		var palm := Basis.from_euler(Vector3(0.092,0,-0.05*d))
+		var forearm := Basis(Vector3.RIGHT,-0.28-0.393*gait-0.211*air)*Basis(Vector3.UP,-d*SLEEVE_TWIST)
+		var palm := relaxed_palm(d)
 		if implement.visible or carrying:
 			var handle := pack_case.transform if carrying else current
 			var grip := handle*Vector3((Case.WIDTH if carrying else 0.188)*d,0,0)

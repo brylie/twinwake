@@ -17,6 +17,7 @@ const SPIN_SPEED := 1.53
 const SPIN_ACCEL := 4.8
 const LINE_LENGTH := 26.0
 const ANGLE_TOLERANCE := 0.30
+const PACK_COMMANDS := ["move","thrust","spin","look","aim_suit","face_ship","board","brake"]
 
 var suits := {}
 var panel_at: float
@@ -71,7 +72,7 @@ func exit_pod(player: int, length: float, diameter: float, aft: bool=false) -> v
 		"vx":0.0,"vy":0.0,"vz":0.0,"ax":0.0,"ay":0.0,"az":0.0,
 		"wx":0.0,"wy":0.0,"wz":0.0,"jet_x":0.0,"jet_y":0.0,"jet_z":0.0,
 		"mode":"hold","auto":false,"meeting":false}
-	set_attitude(suits[who],Quaternion(Vector3.UP,(PI if aft else 0.0)+(0.55 if p.x<0 else -0.55)))
+	set_attitude(suits[who],ship_attitude(p))
 
 
 func board(player: int) -> void:
@@ -186,6 +187,46 @@ static func attitude(suit: Dictionary) -> Quaternion:
 	return Quaternion(suit.qx,suit.qy,suit.qz,suit.qw).normalized()
 
 
+static func flight_frame(suit: Dictionary) -> Basis:
+	return visor_frame(attitude(suit))
+
+
+static func visor_frame(q: Quaternion) -> Basis:
+	# The model's chest faces +Z. The wearer and a camera looking along
+	# the visor see -X to their right, +Y overhead and +Z straight ahead.
+	var body := Basis(q)
+	return Basis(-body.x,body.y,-body.z)
+
+
+static func turn_goal(q: Quaternion, goal: Quaternion, delta: Quaternion) -> Quaternion:
+	# Don't let repeated swipes wind up a full revolution and reverse the
+	# jets. This bound moves with the suit, including through either pole.
+	if q.angle_to(goal)>2.66: goal = q
+	var count := maxi(1,ceili(Quaternion.IDENTITY.angle_to(delta)/0.42))
+	var turn := Quaternion.IDENTITY.slerp(delta,1.0/count)
+	for i in count:
+		goal = (goal*turn).normalized()
+		var angle := q.angle_to(goal)
+		if angle>2.65: goal = q.slerp(goal,2.65/angle).normalized()
+	return goal
+
+
+static func ship_attitude(p: Vector3) -> Quaternion:
+	# Aim at the middle of the pod, in the same hatch frame as the suit.
+	# Directly above or below the stack the nose can't define the roll.
+	if p.is_zero_approx(): return Quaternion.IDENTITY
+	var forward := -p.normalized()
+	var up := Vector3.UP if absf(forward.y)<0.999 else Vector3.FORWARD
+	return Basis.looking_at(forward,up,true).get_rotation_quaternion()
+
+
+static func interrupts_work(cmd: Dictionary) -> bool:
+	# Call after move() validates the axes. Key-up and braking must not
+	# dislodge a tool, or a late release could undo a new attachment.
+	if cmd.op in ["look","aim_suit","face_ship","board"]: return true
+	return cmd.op!="brake" and not Vector3(cmd.x,cmd.y,cmd.z).is_zero_approx()
+
+
 static func angular(suit: Dictionary) -> Vector3:
 	return Vector3(suit.wx,suit.wy,suit.wz)
 
@@ -206,12 +247,16 @@ func spin(who: String, dt: float) -> void:
 		var desired: Quaternion = attitudes[who]
 		var error := (q.inverse()*desired).normalized()
 		if error.w<0: error = -error
-		var distance_left := error.get_angle()
+		# Normalize the vector explicitly. Near identity get_axis() can
+		# be tiny, leaving the last half degree of a mouse turn unsettled.
+		var axis := Vector3(error.x,error.y,error.z)
+		var distance_left := 2.0*atan2(axis.length(),error.w)
 		if distance_left<0.002 and w.length()<0.05:
 			q = desired
+			w = Vector3.ZERO
 			attitudes.erase(who)
 		elif distance_left>0.0005:
-			target = error.get_axis()*minf(SPIN_SPEED,minf(5.2*distance_left,sqrt(7.7*distance_left)))
+			target = axis.normalized()*minf(SPIN_SPEED,minf(5.2*distance_left,sqrt(7.7*distance_left)))
 	elif who in torques:
 		target = torques[who].axis*SPIN_SPEED
 		torques[who].ttl -= dt
@@ -245,7 +290,7 @@ func move(player: int, cmd: Dictionary) -> String:
 	if who not in suits:
 		return "Leave the pod before using the thruster pack."
 	var suit: Dictionary = suits[who]
-	if cmd.op in ["move","spin"]:
+	if cmd.op in ["move","thrust","spin"]:
 		for field: String in ["x","y","z"]:
 			if not Assembly.number(cmd.get(field),-1.001,1.001):
 				return "Invalid suit thrust."
@@ -255,8 +300,39 @@ func move(player: int, cmd: Dictionary) -> String:
 			control.erase(who)
 			return ""
 		suit.meeting = false
-		coast(who)
-		control[who] = {"axis":axis,"ttl":INPUT_WINDOW}
+		if suit.auto: coast(who)
+		if cmd.op=="spin":
+			attitudes.erase(who)
+		else:
+			suit.mode = "drift"
+		# Calibrated docking pulses use ship axes. A two-person beam uses
+		# the common dock frame. Free packs resolve thrust on each step.
+		control[who] = {"axis":axis,"ttl":INPUT_WINDOW,"local":cmd.op=="thrust"}
+	elif cmd.op in ["look","aim_suit","face_ship"]:
+		if suit.get("coupled",false): return "Release the beam before turning your suit."
+		var goal: Quaternion
+		if cmd.op=="aim_suit":
+			# Mouse flight sends an absolute target in the ship frame.
+			# The host still integrates every rotational jet and counterburn.
+			for key: String in ["qx","qy","qz","qw"]:
+				if not Assembly.number(cmd.get(key),-1.001,1.001): return "Invalid visor bearing."
+			goal = Quaternion(cmd.qx,cmd.qy,cmd.qz,cmd.qw)
+			if absf(goal.length_squared()-1.0)>0.001: return "Invalid visor bearing."
+			goal = goal.normalized()
+		elif cmd.op=="look":
+			if not Assembly.number(cmd.get("yaw"),-PI,PI) or not Assembly.number(cmd.get("pitch"),-PI,PI):
+				return "Invalid suit turn."
+			if cmd.yaw==0 and cmd.pitch==0: return "Drag to turn your suit."
+			var q := attitude(suit)
+			goal = q if suit.auto else attitudes.get(who,q)
+			var delta := Quaternion(Vector3.UP,cmd.yaw)*Quaternion(Vector3.RIGHT,cmd.pitch)
+			goal = turn_goal(q,goal,delta)
+		else:
+			goal = ship_attitude(position(suit))
+		if suit.auto: coast(who)
+		suit.meeting = false
+		torques.erase(who)
+		attitudes[who] = goal
 	elif cmd.op in ["approach","board"]:
 		suit.meeting = false
 		inputs.erase(who)
@@ -404,7 +480,9 @@ func step_suit(who: String, dt: float) -> void:
 	elif who in inputs:
 		var input: Dictionary = inputs[who]
 		var pulse: float = minf(input.ttl, dt)
-		next = (v + input.axis * ACCEL * pulse/inertia).limit_length(MAX_SPEED)
+		var axis: Vector3 = input.axis
+		if input.local: axis = flight_frame(suit)*axis
+		next = (v + axis * ACCEL * pulse/inertia).limit_length(MAX_SPEED)
 		input.ttl -= dt
 		if input.ttl <= 0.0:
 			inputs.erase(who)

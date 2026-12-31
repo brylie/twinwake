@@ -71,7 +71,9 @@ func itinerary(pilot: Pilot) -> void:
 	pilot.fly("returns",Cargo.plan("empty","",1))
 	if pilot.failures: return
 	pilot.check(pilot.host.outpost.freight.returned==3,"dedicated return flight")
+	var recovered := Pilot.Session.new(pilot.folder,false,true).design
 	pilot.fly("",Cargo.plan("grid","habitat"))
+	pilot.check(Pilot.Session.new(pilot.folder,false,true).design==recovered,"Free flight recovery leaves the program's last flown rocket intact")
 
 
 func _initialize() -> void:

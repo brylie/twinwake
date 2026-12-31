@@ -121,9 +121,9 @@ static func command(s: Dictionary, events: Array, eva: Walk, player: int, cmd: D
 	var i := side(f,player,paired)
 	var end: Dictionary = f.install.ends[i]
 	var suit: Dictionary = eva.suits[str(player)]
-	if cmd.op in ["move","board","brake","spin"]:
+	if cmd.op in Walk.PACK_COMMANDS:
 		var issue := eva.move(player,cmd)
-		if issue=="" and (cmd.op=="board" or (cmd.op!="brake" and not Vector3(cmd.x,cmd.y,cmd.z).is_zero_approx())):
+		if issue=="" and Walk.interrupts_work(cmd):
 			interrupt(f,player,s.time)
 		return issue
 	if cmd.op=="release_driver":

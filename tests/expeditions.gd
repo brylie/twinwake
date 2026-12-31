@@ -24,18 +24,18 @@ func operations() -> void:
 	var kg := Flight.Lander.dry(f.s.lander)
 	check(host.command(1,{"op":"deploy_rover"})!="","The engineer loads Trail even in free flight")
 	act("deploy_rover",{},2)
-	check(is_equal_approx(kg-Flight.Lander.dry(f.s.lander),Assembly.CARGO_KG[e.cargo]),"Cargo transferred once")
+	check(is_equal_approx(kg-Flight.Lander.dry(f.s.lander),Assembly.freight_kg(e.cargo,e)),"Cargo transferred once")
 	check(host.command(2,{"op":"deploy_rover"})!="","No duplicate transfer")
 	check(Link.valid_snapshot(host.snapshot()),"Rover telemetry")
 	if e.job=="scout":
 		for index: int in [0,2]:
-			check(Driver.travel(host,Ground.site_at(index)),"Survey traverse")
+			check(Driver.travel(host,Ground.site_at(index,e)),"Survey traverse")
 			if failures: return
 			check(Driver.scan(host,index),"Site scan")
 		act("claim_site",{},2)
 	else:
 		var prior := Driver.Rover.mass(e.rover)
-		check(Driver.travel(host,Ground.site_at(e.site)),"Haul to outpost")
+		check(Driver.travel(host,Ground.site_at(e.site,e)),"Haul to outpost")
 		if failures: return
 		check(Driver.scan(host,e.site,false),"Confirm delivery")
 		if e.job in Driver.Commission.JOBS:

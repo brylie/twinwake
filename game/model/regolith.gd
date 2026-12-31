@@ -100,17 +100,17 @@ static func yield_per_metre(e: Dictionary, ground: Ground, axle: Transform3D) ->
 		var p := Vector2(shaft.x,shaft.z)
 		if not loose(e,p): continue
 		var bite := ground.elevation(p)+RADIUS-shaft.y
-		kg += 0.5*KG_PER_M*smoothstep(0.0,0.012,bite)
-	return kg
+		kg += 0.5*KG_PER_M*ground.concentrate(p)*smoothstep(0.0,0.012,bite)
+	return kg*Assembly.TrailKit.part(e,"drums").yield_ratio
 
 
 static func loose(e: Dictionary, point: Vector2) -> bool:
 	# The graded apron protects the transfer bin, geology targets, even
 	# unbuilt footprints and the landing pad. The south haul lane is open.
 	if point.length()<6.0: return false
-	for i in Ground.SITES.size():
-		if point.distance_to(Ground.site_at(i)+Ground.PROBE)<2.9: return false
-	var p := point-Ground.site_at(e.site)
+	for i in Ground.SITES.size()+1:
+		if point.distance_to(Ground.outcrop(i,e))<2.9: return false
+	var p := point-Ground.site_at(e.site,e)
 	if p.length()<CLEAR or p.distance_to(Ground.STORES)<2.0: return false
 	if p.length()>Plan.ZONE+1.0: return true
 	for k: String in Plan.KINDS:
@@ -120,7 +120,7 @@ static func loose(e: Dictionary, point: Vector2) -> bool:
 
 
 static func near(e: Dictionary) -> bool:
-	return Vector2(e.rover.x,e.rover.z).distance_to(Ground.site_at(e.site))<=DROP
+	return Vector2(e.rover.x,e.rover.z).distance_to(Ground.site_at(e.site,e))<=DROP
 
 
 static func in_bin(r: Dictionary) -> float:
@@ -221,6 +221,6 @@ static func valid(e: Dictionary) -> bool:
 		if r.scoop or r.hopper<=0 or r.get("brake")!=true or r.get("grounded")!=true: return false
 		if not Assembly.number(r.get("speed"),-0.12,0.12) or absf(r.speed)>=0.12: return false
 		for axis in ["x","z"]:
-			if not Assembly.number(r.get(axis),-Ground.LIMIT,Ground.LIMIT): return false
+			if not Assembly.number(r.get(axis),-Ground.MAX_COORDINATE,Ground.MAX_COORDINATE): return false
 		if not near(e): return false
 	return true

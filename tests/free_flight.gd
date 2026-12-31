@@ -10,6 +10,7 @@ class Builder extends Pilot:
 
 	func prepare(id: String) -> void:
 		host = Session.new(folder)
+		if host.free_moon.places.is_empty(): host.free_moon.seed = 159373
 		host.join()
 		check(id=="" and host.assignment=="" and host.records.is_empty(),"No prerequisites")
 		var d := host.design

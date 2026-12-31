@@ -12,6 +12,7 @@ const MAX_SECONDS := 180.0
 const PROFILE_SECONDS := 900.0
 const CEILING := 40000.0
 const TURNS := [0,250,750,1500]
+const STARTS := {"hop":13.0,"edge":26.0,"arc":23.5,"orbit":18.5}
 const TARGETS := {"hop":2000.0,"edge":8000.0,"arc":8000.0,"orbit":12000.0}
 
 
@@ -43,8 +44,13 @@ static func valid_profile(samples: Variant, vessel: Dictionary, active: bool=fal
 	return true
 
 
+static func profile(id: String) -> String:
+	# Every mission beyond the first three starts with an orbital climb.
+	return "orbit" if id!="" and id not in Program.SUBORBITAL else id
+
+
 static func goal(id: String) -> float:
-	match id:
+	match profile(id):
 		"hop": return 1500.0
 		"edge","arc": return Orbit.AIR
 		"orbit": return Orbit.HOME_CLEAR
@@ -52,7 +58,7 @@ static func goal(id: String) -> float:
 
 
 static func turn_pitch(id: String) -> float:
-	return deg_to_rad(30.0 if id=="orbit" else 38.0)
+	return deg_to_rad(30.0) if profile(id)=="orbit" else Vehicle.ARC_PITCH
 
 
 static func coast_peak(vessel: Dictionary, stages: Array) -> float:
@@ -89,12 +95,12 @@ static func rehearse(design: Dictionary, id: String, seconds: float=MAX_SECONDS,
 	while t<seconds-1e-8 and altitude<CEILING and altitude>=0:
 		if not turned and turn>0 and altitude>=turn:
 			turned = true
-			Attitude.target(s,turn_pitch(id),0.0)
+			Attitude.target(s,turn_pitch(id),0.0,"ascent")
 		s.throttle = Vehicle.power_limit(s) if s.stage==0 else 1.0
 		var drain: float = Vehicle.flow(s,stages)*s.throttle
 		# Match the host's throttle samples during spool-up. Even a small
 		# timing error here changes how much fuel is left at cutoff.
-		var step := Vehicle.STEP if t<Vehicle.RAMP else 0.05
+		var step := Vehicle.STEP if t<Vehicle.RAMP or turn>0 and (not turned or Attitude.turning(s)) else 0.05
 		var dt := minf(step,minf(seconds-t,s.fuel[s.stage]/drain))
 		Attitude.advance(s,dt)
 		s = Vehicle.integrate(s,stages,dt)
@@ -103,6 +109,9 @@ static func rehearse(design: Dictionary, id: String, seconds: float=MAX_SECONDS,
 		altitude = Orbit.distance(s)-Orbit.R
 		samples.append(Vector2(t,altitude))
 		if s.fuel[s.stage]<1e-7:
+			# Hand flight drops the commanded turn on burnout. Brake from
+			# the achieved angle and rate even when we stage immediately.
+			if s.rcs.mode=="ascent": Attitude.target(s,s.pitch,s.heading)
 			if s.stage+1==stages.size():
 				stop = "Fuel out"
 				break
@@ -143,5 +152,5 @@ static func advice(id: String, result: Dictionary, target: float) -> String:
 		if result.peak<Program.BULLSEYE-Program.TOLERANCE: return "Enough height. A little more speed could earn a precision bonus."
 		return "In the precision band. Cut by hand and recover for the precision bonus."
 	if id=="arc" and not result.turned: return "Turn east under power to build up sideways speed."
-	if id=="orbit": return "Height alone is only half the job. Queue the orbit burn on the way up."
+	if profile(id)=="orbit": return "Height alone is only half the job. Queue the orbit burn on the way up."
 	return "The flight depends on when you turn, stage and cut thrust."

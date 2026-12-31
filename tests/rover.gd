@@ -56,8 +56,116 @@ func move(r: Dictionary, steps: int, gas: float, turn: float=0, brake: bool=fals
 		Rover.step(ground,r,[],1.0/60.0)
 
 
+func sample_routes() -> void:
+	var e := Expedition.training_field("scout")
+	var blocks := Expedition.obstacles(e)
+	check(blocks.is_empty(),"No base hardware on the unexplored field")
+	for i in 4:
+		var point := Ground.outcrop(i)
+		var r := Rover.initial("empty")
+		r.x = point.x+Rover.Size.TRACK*0.5
+		r.z = point.y+3.0
+		Rover.settle(r)
+		r.speed = 3.2
+		var highest := 0.0
+		var clear := true
+		for tick in 96:
+			Rover.command(r,{"op":"drive_rover","gas":1.0,"turn":0,"brake":false})
+			Rover.step(ground,r,blocks,1.0/60)
+			var patch := Rover.axle(r,Rover.WHEELS[0])
+			highest = maxf(highest,ground.tyre_height(patch)-ground.elevation(patch))
+			clear = clear and r.speed>2.9 and r.blocked==""
+		check(highest>Ground.OUTCROP_HEIGHT-0.01,"Left tyre rises onto outcrop "+str(i))
+		check(clear and r.z<point.y-1.6,"Roll across sample rock "+str(i))
+	e.sensors = [0]
+	e.chosen = 0
+	blocks = Expedition.obstacles(e)
+	check(Rover.obstruction(Expedition.Walk.sensor(0),blocks)=="Station","Protect the installed seismometer")
+	check(Rover.obstruction(Ground.site_at(0)+Ground.BEACON,blocks)=="Station","Protect the tripod after marking")
+
+
+func contact_checks() -> void:
+	var plain := Level.new()
+	var rock: Vector3 = Ground.ROCKS[1]
+	var centre := Vector2(rock.x,rock.z)
+	var radius := rock.y+Rover.CLEARANCE
+	for offset: float in [0.0,radius*0.91,radius+0.01]:
+		var r := Rover.initial("empty")
+		r.x = centre.x+offset
+		r.z = centre.y+14.0
+		r.speed = 6.5
+		var closest := INF
+		var change := 0.0
+		for tick in 192:
+			var before: float = r.speed
+			Rover.command(r,{"op":"drive_rover","gas":1.0,"turn":0.0,"brake":false})
+			Rover.step(plain,r,[],1.0/60)
+			closest = minf(closest,Rover.position(r).distance_to(centre))
+			change = maxf(change,before-r.speed)
+		check(closest>=radius and change<0.09,"No penetration or sudden stop on approach "+str(offset))
+		if offset==0:
+			check(r.blocked=="Boulder" and r.speed==0 and closest<radius+0.03,"Stop at the face of a boulder")
+			move(r,60,-1)
+			check(r.blocked=="" and r.speed< -0.5,"Reverse away from a solid rock")
+		else:
+			check(r.z<centre.y-3.0 and r.speed>5.0 and r.blocked=="","Continue past the boulder's flank")
+			if offset>radius: check(is_equal_approx(r.x,centre.x+offset),"A near miss never deflects the buggy")
+	var crew := {"2":{"x":0.0,"z":-26.0}}
+	var single := Rover.initial("empty")
+	single.away = 2
+	for tick in 350:
+		Rover.command(single,{"op":"drive_rover","gas":1.0,"turn":0.0,"brake":false})
+		Rover.step(plain,single,[],1.0/60,crew)
+	check(single.blocked=="Astronaut" and single.speed==0,"A real crew member in the lane still stops Trail")
+	check(Rover.clears_person(Rover.position(single),single.yaw,Vector2(0,-26)),"Park short of the suit")
+
+
+func legacy_routes() -> void:
+	# Reference samples from the 0.11.2 field, including the ridge transition
+	# and the interpolation corners just beyond the former driving limit.
+	for reference: Vector3 in [Vector3(0,0.58660835,-95),Vector3(-94,0.78680879,20),
+			Vector3(58,0.22921212,-77),Vector3(27,0.13957878,90),Vector3(10,1.22013938,98)]:
+		check(absf(ground.elevation(Vector2(reference.x,reference.z))-reference.y)<0.0001,"Existing outpost terrain at "+str(reference))
+
+
+func open_range() -> void:
+	# Cross the old radio circle in both directions. Twelve degrees takes
+	# a solo buggy over a crest where it can be airborne at the crossing.
+	for heading: float in [0.0,12.0,-67.5]:
+		var r := Rover.initial("empty")
+		r.away = 2
+		r.yaw = deg_to_rad(heading)
+		Rover.settle(r)
+		var worst := 0.0
+		var distance := 1100.0 if heading==0 else 210.0
+		for i in 10600:
+			var speed: float = r.speed
+			move(r,1,1.0)
+			worst = maxf(worst,speed-r.speed)
+			if Rover.position(r).length()>distance or r.blocked!="": break
+		check(Rover.position(r).length()>distance and r.speed>5 and r.blocked=="","Travel beyond base radio on bearing "+str(heading))
+		check(worst<0.13,"No abrupt stops including over crests "+str(worst))
+		var e := Expedition.training_field("scout")
+		e.rover = r
+		check(Expedition.map_radius(e)>Rover.position(r).length(),"Remote rover stays on the map")
+		var profile := Expedition.profile(ground,e,-1)
+		check(profile.heights.size()<=513 and absf(profile.heights[-1]-ground.elevation(Ground.HOME))<0.001,"Bounded return profile")
+		move(r,315,0,0,true)
+		check(r.grounded and r.speed==0,"Brake on demand in the highlands")
+		if heading==0:
+			for i in 17400:
+				move(r,1,-1.0)
+				if r.z> -55 or r.blocked!="": break
+			check(r.blocked=="" and r.z> -55,"Drive back into local coverage")
+	check(ground.corners.size()<=Ground.CORNER_CACHE,"Long traverses use bounded sample memory")
+
+
 func _initialize() -> void:
 	route_checks()
+	sample_routes()
+	contact_checks()
+	legacy_routes()
+	open_range()
 	var light := Rover.initial("empty")
 	var heavy := Rover.initial("habitat")
 	var wheels := Rover.contacts(ground,light)
@@ -98,7 +206,7 @@ func _initialize() -> void:
 	move(r,180,1)
 	check(r.blocked=="" and r.z<-7,"Can back away")
 	move(r,1800,1)
-	check(r.odometer>87.0 and absf(r.z)<=Ground.LIMIT and r.blocked=="Radio limit","Radio boundary")
+	check(r.odometer>150.0 and absf(r.z)>Ground.RADIO_RANGE and r.blocked=="","Old perimeter never stops a rover")
 	check(r.charge<1 and r.charge>0.8,"Motor consumes battery in joules")
 	for site: Dictionary in Ground.SITES:
 		for p: Vector2 in [Vector2.ZERO,Ground.PROBE,Ground.HAB,Ground.FARM,Ground.SUN_BANK]:

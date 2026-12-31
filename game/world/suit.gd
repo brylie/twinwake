@@ -22,6 +22,10 @@ const HOLDER := Basis(Vector3.RIGHT,0.10)*Basis(Vector3.BACK,-1.23)
 const CARRY := Basis(Vector3.UP,-0.25)*Basis(Vector3.RIGHT,-1.23)*Basis(Vector3.BACK,1.14)
 const TAKE := 0.34
 const PROBE_SIZE := 192
+# Split the relaxed hand's inward turn between the sleeve and glove ring.
+# Both rotations are around the forearm, so the wrist stays on the cuff.
+const SLEEVE_TWIST := 0.56
+const GLOVE_TWIST := 0.91
 var stripe: Color
 var side: float
 var helmet: Node3D
@@ -503,6 +507,11 @@ func hold_controls(grips: Array[Node3D], seat: int, driving: bool) -> void:
 		Pressure.drive(rig,true,d,arms[i],elbows[i])
 
 
+static func relaxed_palm(d: float) -> Basis:
+	# Glove +Z is the palm and the mirrored thumb is on the d*X edge.
+	return Basis(Vector3.UP,-d*GLOVE_TWIST)*Basis(Vector3.RIGHT,0.055)
+
+
 func ground_pose(seated: bool, driving: bool=false, steer: float=0.0, gaze: float=0.0) -> void:
 	# The same skeleton, gloves and boots as EVA. Thighs rotate at the hip,
 	# shins fold back and soles stay flat on the floor or pedals.
@@ -516,8 +525,12 @@ func ground_pose(seated: bool, driving: bool=false, steer: float=0.0, gaze: floa
 		var upper := -0.32 if seated else -0.024
 		if driving: upper = -0.55+steer*d*0.12
 		arms[i].rotation = Vector3(upper,0,d*(0.084 if seated else 0.205))
-		elbows[i].rotation = Vector3(-1.02 if seated else -0.148,-d*0.23 if seated else 0.0,0)
-		gloves[i].rotation = Vector3(0.14 if seated else 0.0,d*0.08,-d*0.059)
+		if seated:
+			elbows[i].rotation = Vector3(-1.02,-d*0.23,0)
+			gloves[i].rotation = Vector3(0.14,d*0.08,-d*0.059)
+		else:
+			elbows[i].basis = Basis(Vector3.RIGHT,-0.148)*Basis(Vector3.UP,-d*SLEEVE_TWIST)
+			gloves[i].basis = relaxed_palm(d)
 		flex_hand(i,driving,0.0,0.0,true)
 		Pressure.drive(rig,true,d,arms[i],elbows[i])
 		Pressure.drive(rig,false,d,legs[i],knees[i])

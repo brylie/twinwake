@@ -14,6 +14,7 @@ const FLOW := Assembly.THRUST / Assembly.EXHAUST
 const HOLD := 2.8
 const RAMP := 6.5
 const IDLE := 0.025
+const ARC_PITCH := deg_to_rad(38.0)
 # Ground tracks through the launch site, measured from east toward north.
 const COURSES := [0, 30, 60, 90, -60, -30]
 
@@ -110,7 +111,7 @@ static func ascent_heading(s: Dictionary) -> float:
 static func guide_ascent(s: Dictionary, stages: Array) -> void:
 	if Assembly.solid(stages[s.stage]):
 		s.throttle = 1.0
-		Attitude.target(s,deg_to_rad(38.0) if s.training.turn else PI/2.0,0.0,"ascent")
+		Attitude.target(s,ARC_PITCH if s.training.turn else PI/2.0,0.0,"ascent")
 		return
 	if s.training.id in Program.SUBORBITAL:
 		practice(s,stages)
@@ -124,7 +125,11 @@ static func guide_ascent(s: Dictionary, stages: Array) -> void:
 	var heading := ascent_heading(s)
 	if s.ascent in ["climb", "turn"]:
 		if a.ap < TARGET_ALT + 140.0 and a.bound:
-			var up := clampf((195.0 - a.vr) * 0.68 + gravity, 0.0, available)
+			# Clear the tower, then tip progressively as the vehicle gains
+			# speed. Blend into vertical-speed feedback before the coast.
+			var arc := lerpf(PI/2.0,deg_to_rad(13.0),smoothstep(35.0,267.0,a.speed))
+			var trim := clampf((195.0 - a.vr) * 0.075 + gravity, 0.0, available)
+			var up := lerpf(available*sin(arc),trim,smoothstep(180.0,285.0,a.speed))
 			var sideways := minf(sqrt(maxf(0, available ** 2 - up ** 2)), maxf(0, (425 - a.vt) * 0.55 + a.vr * a.vt / a.r))
 			if sideways > 0.1:
 				s.ascent = "turn"
@@ -161,7 +166,8 @@ static func guide_ascent(s: Dictionary, stages: Array) -> void:
 		s.ascent = "complete"
 		return
 	var east := clampf(east_error * 0.95 + a.vr * a.vt / a.r, 0.0, available)
-	var up := clampf(gravity - a.vr * 0.82, -0.08 * east, 0.8 * available)
+	# Allow the stack time to pitch before requesting another correction.
+	var up := clampf(gravity - a.vr * 0.28, -0.08 * east, 0.8 * available)
 	if absf(east_error) < 0.25 and absf(a.vr) >= 1.6:
 		up = -signf(a.vr) * minf(absf(a.vr), 2.0)
 		east = 0.0
@@ -188,6 +194,9 @@ static func practice(s: Dictionary, stages: Array) -> void:
 	var east := 0.0
 	if s.training.turn:
 		s.ascent = "turn"
+		# Start the arc on the crew's call. Waiting until the climb
+		# speed saturates leaves no time to rotate before cutoff.
+		up = minf(up,limit*sin(ARC_PITCH))
 		east = clampf((213.0-a.vt)*0.51,0.0,sqrt(maxf(0.0,limit*limit-up*up)))
 	s.throttle = Orbit.norm(up,east)/available
 	Attitude.target(s,atan2(up,east),0.0,"ascent")

@@ -19,6 +19,7 @@ func check(ok: bool, message: String) -> void:
 
 func build(kind: String, paired: bool, swap: bool=false) -> void:
 	var host := Session.new()
+	host.debug_shortcuts = true
 	if paired: host.join()
 	var original := host.snapshot()
 	check(host.command(2,{"op":"eva_lab","kind":kind})!="","only the host starts a lab")
@@ -47,6 +48,7 @@ func build(kind: String, paired: bool, swap: bool=false) -> void:
 
 func prepare(kind: String, swap: bool=false) -> Pilot:
 	var host := Session.new()
+	host.debug_shortcuts = true
 	host.join()
 	check(host.command(1,{"op":"eva_lab","kind":kind})=="","prepare "+kind)
 	if swap: check(host.command(1,{"op":"pass"})=="","pass helm")
@@ -288,6 +290,7 @@ func disconnect_during_assembly() -> void:
 
 func behind_wings() -> void:
 	var host := Session.new()
+	host.debug_shortcuts = true
 	host.join()
 	var team := Pilot.new(host)
 	check(host.command(1,{"op":"eva_lab","kind":"pier"})=="","open pier test")

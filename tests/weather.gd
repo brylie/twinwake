@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 extends SceneTree
 ## Exercise the same sky, observation camera and cloud buffer used in play.
-## Requires a graphics device. All positions are samples of a real coast.
+## Requires a graphics device. Includes fixed atmospheric and orbital views.
 const Space := preload("res://game/world/space.gd")
 const Session := preload("res://game/model/session.gd")
 const Orbit := preload("res://game/model/orbit.gd")
@@ -90,6 +90,80 @@ func check_motion() -> void:
 	if changes[0]>0.85 or changes[1]>0.65 or changes[2]>1.30:
 		printerr("FAIL: Terrain or cloud lighting flickers under slow camera motion")
 		failures += 1
+
+
+func measure_deck(label: String, region: Rect2i, image: Image, next: Image) -> void:
+	# Measure the cloud pass before compositing with terrain, stars or plasma.
+	# Average signed vertical second differences along 24-pixel runs. Random
+	# fine detail cancels out, while coherent alternating light/dark rows add up.
+	if image.get_size() != Vector2i(640, 400) or next.get_size() != image.get_size():
+		printerr("FAIL: Expected a 640 × 400 cloud buffer for ", label)
+		failures += 1
+		return
+	var sum := 0.0
+	var squares := 0.0
+	var stripes := 0.0
+	var motion := 0.0
+	for y in range(region.position.y, region.end.y):
+		for start in range(region.position.x, region.end.x, 24):
+			var run := 0.0
+			for x in range(start, start + 24):
+				var value := image.get_pixel(x, y).get_luminance()
+				run += image.get_pixel(x, y-1).get_luminance() + image.get_pixel(x, y+1).get_luminance() - 2*value
+				sum += value
+				squares += value*value
+				motion += absf(value - next.get_pixel(x, y).get_luminance())
+			stripes += absf(run)
+	var area := float(region.get_area())
+	var contrast := 255.0 * sqrt(maxf(0.0, squares / area - pow(sum / area, 2)))
+	stripes *= 255.0 / area
+	motion *= 255.0 / area
+	print(label, " cloud stripes ", stripes, ", contrast ", contrast, ", motion ", motion)
+	# A blank or uniformly blurred layer must not pass by hiding the stripes.
+	if contrast < 5.0 or stripes > 3.0 or motion == 0.0 or motion > 0.32:
+		printerr("FAIL: Lost cloud detail, rippled rows or shimmer on ", label)
+		failures += 1
+
+
+func check_decks() -> void:
+	var trial := Session.new()
+	trial.command(1, {"op":"launch","guided":true,"revision":1})
+	trial.command(1, {"op":"ignite"})
+	trial.advance(130)
+	state = trial.snapshot()
+	# Look across a thin cloud bank at 3.5 km, then nudge the pitch by
+	# less than a tenth of a cloud-buffer pixel without advancing the clock.
+	var r := Orbit.R + 3500.0
+	state.vessel.merge({"x":cos(0.008)*r,"y":sin(0.008)*r,"z":0.0,"time":30.0}, true)
+	scene.view_mode = "surface"
+	scene.zoom = 0.70
+	var deck: Image
+	for i in 2:
+		scene.rotation_frame = Basis(Vector3.UP,-0.44) * Basis(Vector3.RIGHT,-0.34 + i*0.00013)
+		scene.update_world(state, 30.0)
+		await capture("ascent-horizon-%d" % i)
+		var current := scene.cloud_buffer.get_texture().get_image()
+		if deck: measure_deck("Ascent", Rect2i(149,149,144,18), deck, current)
+		deck = current
+	var f := trial.flight
+	f.s.merge({"time":1500.0,"x":Orbit.R+6630.0,"y":0.0,"z":0.0,"vx":-162.0,"vy":748.0,"vz":0.0,"panel":"loose"}, true)
+	f.s.recovery.phase = "inbound"
+	f.control({"op":"retrograde"})
+	f.control({"op":"release_pod"})
+	for i in 24: f.advance(1.0)
+	scene.center_camera()
+	scene.shake = false
+	var entry := trial.snapshot()
+	scene.update_world(entry, f.s.time)
+	await capture("entry-horizon")
+	deck = scene.cloud_buffer.get_texture().get_image()
+	# Release the chase camera before nudging it. Otherwise its automatic
+	# horizon adjustment would restore the first angle every frame.
+	scene.view_mode = "free"
+	scene.rotation_frame *= Basis(Vector3.RIGHT, 0.00013)
+	scene.update_world(entry, f.s.time)
+	await capture("entry-horizon-nudge")
+	measure_deck("Entry", Rect2i(200,212,120,14), deck, scene.cloud_buffer.get_texture().get_image())
 
 
 func check_lightning() -> void:
@@ -184,5 +258,6 @@ func exercise() -> void:
 	scene.zoom = 0.93
 	scene.update_world(state,Time.get_ticks_msec() / 1000.0)
 	await capture("world")
+	await check_decks()
 	print("Volumetric weather: ", failures, " failures")
 	quit(1 if failures else 0)

@@ -25,7 +25,12 @@ var cloud_buffer := SubViewport.new()
 var view_mode := "horizon"
 var locker_pair := 0
 var rotation_frame := Basis.IDENTITY
+var level_orbit := false
 var walkers := {}
+var suit_chase := false
+var mouse_flight := false
+var visor_aim: Variant = null # Local attitude request, independent of the animated helmet.
+var glance := Vector2.ZERO
 const Cable := preload("res://game/world/umbilical.gd")
 var lines := {}
 var walking := false
@@ -92,6 +97,27 @@ func start(dimensions: Vector2i) -> void:
 
 
 func orbit_drag(movement: Vector2) -> void:
+	# Yaw around local gravity and rebuild a horizontal right axis.
+	# A suit's camera is stored in hull coordinates. Level it in the
+	# planet frame, except on the fixed work lens facing the fixture.
+	var suit := walking and view_mode!="work"
+	var frame := craft.basis*rotation_frame if suit and view_mode!="sun" else rotation_frame
+	var yaw := atan2(frame.z.x,frame.z.z)
+	if absf(frame.z.y)>0.999999: yaw = atan2(-frame.x.z,frame.x.x)
+	var pitch := -asin(clampf(frame.z.y,-1.0,1.0))-movement.y*0.0065
+	pitch = clampf(pitch,-1.49,0.68) if driving else clampf(pitch,-1.57,1.57)
+	var level := Basis(Vector3.UP,yaw-movement.x*0.0065)*Basis(Vector3.RIGHT,pitch)
+	rotation_frame = craft.basis.transposed()*level if suit else level
+	level_orbit = true
+	if view_mode!="work":
+		view_mode = "surface" if view_mode in ["surface","storm"] and not driving else "free"
+
+
+func free_drag(movement: Vector2) -> void:
+	if driving:
+		orbit_drag(movement)
+		return
+	level_orbit = false
 	# Accumulate about the viewer's own axes. At either pole the camera's
 	# previous up vector still defines the next drag unambiguously.
 	if view_mode!="work":
@@ -101,6 +127,8 @@ func orbit_drag(movement: Vector2) -> void:
 
 
 func roll(angle: float) -> void:
+	if driving: return
+	level_orbit = false
 	if view_mode!="work":
 		view_mode = "surface" if view_mode in ["surface", "storm"] else "free"
 	rotation_frame = (rotation_frame * Basis(Vector3.BACK, angle)).orthonormalized()
@@ -111,7 +139,14 @@ func magnify(factor: float) -> void:
 
 
 func center_suit() -> void:
+	var distance := zoom
 	center_camera()
+	zoom = distance
+
+
+static func free_pack(s: Dictionary, suit: Dictionary) -> bool:
+	if suit.is_empty() or suit.auto or suit.meeting or suit.get("coupled",false): return false
+	return not (suit.ready and (Yard.docked(s.ops) or s.panel!="fixed"))
 
 
 func locker_camera(s: Dictionary) -> void:
@@ -130,6 +165,7 @@ func locker_camera(s: Dictionary) -> void:
 
 
 func center_camera() -> void:
+	level_orbit = false
 	walk_start = true
 	work_view = 0.0
 	zoom = 1.0
@@ -193,12 +229,6 @@ func track_watch(kind: String) -> void:
 			zoom = 0.91
 
 
-func thrust_direction(input: Vector3) -> Vector3:
-	# Translate the stick through the current camera orientation once, at
-	# the input boundary. A subsequent camera rotation never rotates drift.
-	return (craft.basis.inverse() * camera.basis * input).limit_length()
-
-
 func update_world(state: Dictionary, seconds: float) -> void:
 	var s: Dictionary = state.vessel
 	var dt := clampf(seconds - time_seen, 0.0001, 0.12)
@@ -217,7 +247,7 @@ func update_world(state: Dictionary, seconds: float) -> void:
 	craft.animate_systems(s, seconds)
 	var previous_up := local_up
 	local_up = Orbit.horizon(s)
-	if tracked_body != "" and tracked_body != s.body and view_mode == "free":
+	if tracked_body != "" and tracked_body != s.body and view_mode == "free" and not level_orbit:
 		rotation_frame = (local_up.transposed() * previous_up * rotation_frame).orthonormalized()
 	tracked_body = s.body
 	var star := Solar.star(s)
@@ -227,7 +257,7 @@ func update_world(state: Dictionary, seconds: float) -> void:
 	key_light.light_energy = 1.34 * sunlit
 	fill.light_energy = 0.62 + 0.075 * sunlit
 	world_3d.environment.ambient_light_energy = 0.45 + 0.064 * sunlit
-	operations.update_ship(s,craft,local_up,seconds,int(state.get("pilot",1)))
+	operations.update_ship(s,craft,local_up,seconds,int(state.get("pilot",1)),local_seat)
 	# Preserve the orbit camera's focal point when the simulation switches
 	# between the carrier and lander origins, including free-look and zoom.
 	if following_lark==s.lander.is_empty():
@@ -383,7 +413,7 @@ func boot_camera(e: Dictionary, dt: float) -> void:
 		var next := Operations.Expedition.Tools.nearest(e,local_seat)
 		if not next.is_empty() and (next.distance<12.0 or e.phase=="build"):
 			yaw = Operations.Expedition.Ground.bearing(next.point-Vector2(w.x,w.z))
-		rotation_frame = Basis(Vector3.UP,-yaw)*Basis(Vector3.RIGHT,-0.309)
+		rotation_frame = Basis(Vector3.UP,-yaw)*Basis(Vector3.RIGHT,-0.16)
 	walk_start = false
 	var frame := rotation_frame
 	var desired := (19.8 if view_mode=="aerial" else 5.26)/zoom
@@ -406,30 +436,36 @@ func boot_camera(e: Dictionary, dt: float) -> void:
 		frame = frame.slerp(work_frame,blend).orthonormalized()
 		eye = eye.lerp(work_eye,blend)
 		desired = lerpf(desired,3.54/zoom,blend)
-	# Swing up over the shoulder when the orbit would put the lens inside
-	# the lander, research station or moving vehicle.
+	# Pull the camera in when the rover, lander or a building would hide
+	# the astronaut. Changing pitch here used to tip the view overhead
+	# every time the player walked past a wheel or a wall.
 	var roofs := [Vector4(0,0,3.35,6.1),Vector4(e.rover.x,e.rover.z,1.66,e.rover.h+2.48)]
 	if e.site>=0:
 		for k: String in Operations.Expedition.Tools.locked(e):
 			if k not in Operations.Expedition.Plan.KINDS: continue
-			var centre := Operations.Expedition.Ground.site_at(e.site)+Operations.Expedition.Plan.offset(e.layout,k)
+			var centre := Operations.Expedition.Ground.site_at(e.site,e)+Operations.Expedition.Plan.offset(e.layout,k)
 			roofs.append(Vector4(centre.x,centre.y,Operations.Expedition.Plan.RADIUS[k],terrain.ground.elevation(centre)+4.22))
-	for retry in range(6):
-		var blocked := false
-		for roof: Vector4 in roofs:
-			var across := Vector2(frame.z.x,frame.z.z)
-			var delta := Vector2(roof.x-eye.x,roof.y-eye.z)
-			var t := clampf(delta.dot(across)/maxf(0.0001,across.length_squared()),0.0,desired)
-			if t>0.0 and eye.y+t*frame.z.y<roof.w and (delta-t*across).length()<roof.z:
-				blocked = true
-				break
-		if not blocked: break
-		var az := atan2(frame.x.z,frame.x.x)
-		frame = Basis(Vector3.UP,-az)*Basis(Vector3.RIGHT,-minf(1.56,asin(frame.z.y)+0.282))
+	var across := Vector2(frame.z.x,frame.z.z)
+	var clear_span := INF
+	for roof: Vector4 in roofs:
+		var delta := Vector2(roof.x-eye.x,roof.y-eye.z)
+		var run := delta.dot(across.normalized())
+		var chord := roof.z*roof.z-(delta.length_squared()-run*run)
+		if run<=0 or chord<=0: continue
+		var entry := maxf(0.0,run-sqrt(chord))/maxf(0.01,across.length())
+		if eye.y+entry*frame.z.y<roof.w:
+			clear_span = minf(clear_span,entry-0.18)
+	desired = minf(desired,maxf(2.6,clear_span))
+	if last_span>0 and desired>last_span:
+		desired = lerpf(last_span,desired,1.0-exp(-dt*5.0))
 	var candidate := eye+frame.z*desired
 	candidate.y = maxf(candidate.y,terrain.ground.elevation(Vector2(candidate.x,candidate.z))+0.23)
 	var axis := (eye-candidate).normalized()
-	camera.basis = Basis.looking_at(axis,frame.y if absf(axis.dot(frame.y))<0.999 else frame.x)
+	camera.basis = Basis.looking_at(axis,Vector3.UP)
+	# Only cut away a wall inside the minimum following distance. On
+	# open ground the normal near plane preserves the terrain by our feet.
+	if clear_span<desired:
+		camera.near = maxf(0.033,desired-maxf(clear_span,0.82))
 	camera.position = candidate+origin
 	last_target = eye+origin
 	last_span = desired
@@ -452,7 +488,7 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 		var direction: float = r.yaw+(PI if reversing else 0.0)
 		var heading := Basis(Vector3.UP,-direction)
 		offset = 8.86
-		var pitch := clampf(0.278-r.pitch*0.49*(-1.0 if reversing else 1.0),0.17,0.48)
+		var pitch := 0.235
 		var pad_direction := Vector3(-pos.x,0,-pos.z)
 		var shoulder := (1.0-smoothstep(8.7,15.5,pad_direction.length()))*smoothstep(0.26,0.88,heading.z.dot(pad_direction.normalized()))
 		var goal := heading*Basis(Vector3.UP,0.86*shoulder)*Basis(Vector3.RIGHT,-pitch)
@@ -469,7 +505,7 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 			offset = lerpf(offset,5.92,blend)
 		var setting: bool = e.phase=="commission"
 		if setting:
-			var site := Operations.Expedition.Ground.site_at(e.site)
+			var site := Operations.Expedition.Ground.site_at(e.site,e)
 			var center := Operations.Expedition.Plan.offset(e.layout,e.project)
 			var mount: String = "habitat" if e.project=="annex" else e.project
 			plant_target = terrain.to_global(terrain.ground.point(site+center,4.59 if e.project=="annex" else 1.61))
@@ -485,8 +521,7 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 	elif view_mode=="aerial":
 		rotation_frame = Basis(Vector3.RIGHT,-1.47)
 		offset = 24.0
-	# Rotate and roll independently of the chassis. Keep airborne shots
-	# independent of suspension pitch. Pull in before crossing Lark.
+	# Keep the horizon level through turns and jumps. Slide past Lark.
 	var frame := rotation_frame
 	var desired := offset/zoom
 	var candidate := eye+frame.z*desired
@@ -498,7 +533,7 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 	var h := terrain.position.y+terrain.ground.elevation(Vector2(candidate.x,candidate.z))
 	if candidate.y<h+0.32: candidate.y = h+0.32
 	var axis := (eye-candidate).normalized()
-	camera.basis = Basis.looking_at(axis,frame.y if absf(axis.dot(frame.y))<0.999 else frame.x)
+	camera.basis = Basis.looking_at(axis,Vector3.UP)
 	camera.position = candidate
 	last_span = desired
 	last_target = eye
@@ -506,6 +541,7 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 
 func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 	var s: Dictionary = state.vessel
+	suit_chase = false
 	camera.near = 0.033
 	camera.fov = 40
 	var active := Operations.Expedition.active(s)
@@ -638,6 +674,18 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 			var focus := Vector3(-0.2,-0.41,-0.39) if s.work.kind=="kite" else Vector3(0.50,0,0.65)
 			target = target.lerp(craft.basis*focus,wide)
 		home_frame = Basis(Vector3.UP,angle)*Basis(Vector3.RIGHT,-0.13)
+		# Keep the purpose-built shot for a guided approach, a tool in
+		# use or a shared load. In free flight, follow the local visor
+		# through complete rolls. The animated helmet nod never steers.
+		if view_mode=="horizon" and free_pack(s,suit):
+			suit_chase = true
+			home_frame = Spacewalk.visor_frame(visor_aim) if visor_aim is Quaternion else Spacewalk.flight_frame(suit)
+			if not glance.is_zero_approx():
+				home_frame *= Basis(Vector3.UP,glance.x)*Basis(Vector3.RIGHT,glance.y)
+			var shoulder := Vector3(0.76,0.25,0) if mouse_flight else Vector3(0.67,0.16,0)
+			shoulder /= maxf(1,zoom)
+			target = craft.basis*(at+home_frame*shoulder)
+			span = (4.12 if mouse_flight else 4.92)*maxf(1.0,1.10/size.aspect())
 	elif not s.lander.is_empty():
 		span = lerpf(12.55,14.4,smoothstep(3,60,m.alt))
 		var gap := operations.gap
@@ -735,7 +783,16 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		home_frame = Basis(Vector3.UP,2.34)*Basis(Vector3.RIGHT,-0.43)
 	# A human drag takes precedence through every stage and frame transition.
 	if view_mode == "horizon":
-		rotation_frame = home_frame
+		if suit_chase and (visor_aim is Quaternion or not glance.is_zero_approx()):
+			# Mouse movement changes the lens this frame. Only the suit
+			# has inertia. Keep the pack beside the sight during the slew.
+			rotation_frame = home_frame
+			last_target = target
+		elif walking and last_span>0:
+			var response := 1.0-exp(-dt*(19.0 if suit_chase else 10.0))
+			rotation_frame = rotation_frame.slerp(home_frame,response).orthonormalized()
+		else:
+			rotation_frame = home_frame
 	elif view_mode == "sun":
 		# Aster stays close to the system's equatorial plane. Project its
 		# pole onto the lens to carry roll continuously across local zenith.
@@ -752,6 +809,10 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 	var frame := craft.basis * rotation_frame if walking and view_mode != "sun" else rotation_frame
 	camera.basis = frame
 	camera.position = last_target + frame.z * (last_span / zoom)
+	if suit_chase:
+		# Turning away from a nearby hull can put the camera behind it.
+		# Leave room for the pack and its jets in front of the near plane.
+		camera.near = maxf(0.033,last_span/zoom-(1.14 if mouse_flight else 0.64))
 	if not s.lander.is_empty() and m.alt<42.0 and camera.position.y<-m.alt-1.10:
 		camera.position.y = -m.alt-1.10
 		camera.basis = Basis.looking_at(last_target-camera.position,frame.y)

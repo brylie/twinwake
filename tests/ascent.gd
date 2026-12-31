@@ -13,7 +13,86 @@ func check(ok: bool, label: String) -> void:
 		failures += 1
 
 
+func gravity_turn() -> void:
+	var cargo := Assembly.Cargo.plan("grid","habitat")
+	for kind: String in ["starter","polar","heavy"]:
+		var design := Vehicle.Program.freighter(1,cargo,"heavy") if kind=="heavy" else Assembly.starter()
+		var f := Flight.new(design)
+		if kind=="polar": check(f.control({"op":"course","value":90})=="","Select north")
+		f.control({"op":"ignite"})
+		var peak := 0.0
+		var accel := 0.0
+		var roll := 0.0
+		var high := -1.0
+		var low := -1.0
+		var reverse := 0.0
+		for i in 160*60:
+			var last: float = f.s.pitch
+			var rate: float = f.s.rcs.pitch_rate
+			f.advance(Vehicle.STEP)
+			if f.s.mode=="manual": break
+			var pitch := rad_to_deg(f.s.pitch)
+			peak = maxf(peak,absf(rad_to_deg(f.s.pitch-last))/Vehicle.STEP)
+			accel = maxf(accel,absf(rad_to_deg(f.s.rcs.pitch_rate-rate))/Vehicle.STEP)
+			roll = maxf(roll,absf(rad_to_deg(f.s.rcs.heading_rate)))
+			if high<0 and pitch<80: high = f.s.time
+			if low<0 and pitch<25: low = f.s.time
+			if f.s.ascent=="turn" and kind=="starter":
+				reverse += maxf(0.0,rad_to_deg(f.s.pitch-last))
+		print(kind," pitch 80° to 25° in %.2f s, peak %.2f°/s, acceleration %.2f°/s²" % [low-high,peak,accel])
+		check(high>Vehicle.HOLD+5 and low-high>7.5,"Clear the tower, then turn progressively")
+		check(peak<7.21 and accel<4.01 and roll<20.01,"Bound steering through separation and cutoff")
+		check(reverse<0.5,"Starter does not swing back up through the turn")
+		check(f.s.mode=="manual" and Orbit.stable(f.s),"Stable insertion for "+kind)
+		if kind=="polar": check(absf(Orbit.metrics(f.s).inclination-PI/2)<0.001,"Keep the polar launch plane")
+
+
+func trim_turn() -> void:
+	var f := Flight.new(Vehicle.Program.blueprint("arc", 1), false, "arc")
+	f.control({"op":"ignite"})
+	for i in 200:
+		f.advance(0.1)
+		if Orbit.metrics(f.s).alt>240.0: break
+	check(f.control({"op":"tip"})=="","Begin a manual turn")
+	f.advance(1.0)
+	var aim: float = f.s.rcs.pitch
+	var angle: float = f.s.pitch
+	check(f.control({"op":"throttle","value":0.83})=="","Trim thrust during the turn")
+	f.advance(2.0)
+	check(f.s.rcs.mode=="ascent" and f.s.rcs.pitch==aim and f.s.pitch<angle-0.1,"Keep pitching smoothly at reduced thrust")
+	f.control({"op":"cut"})
+	check(f.s.rcs.mode=="hold" and f.s.throttle==0.0,"Explicit cutoff stops the pitch command")
+
+
+func staged_turn() -> void:
+	var design := Vehicle.Program.blueprint("arc",1)
+	Assembly.attach(design,"radial")
+	var pair := Assembly.kit(design,"radial")
+	Assembly.fit_motor(pair,"pipit")
+	pair.length = 1.4
+	var seconds := 21.0
+	var plan := Flight.TestRange.rehearse(design,"arc",seconds,250)
+	check(plan.get("turned",false) and plan.splits.size()==1,"rehearse a turn during booster flight")
+	if "error" in plan: return
+	var f := Flight.new(design,false,"arc")
+	check(f.control({"op":"ignite"})=="","light pair for manual arc")
+	f.advance(Vehicle.HOLD)
+	for tick in roundi(seconds/Vehicle.STEP):
+		if not f.s.training.turn and Orbit.metrics(f.s).alt>=250.0:
+			check(f.control({"op":"tip"})=="","turn at the range cue")
+		if f.s.stage==0 and f.s.fuel[0]==0.0:
+			check(f.s.training.turn and f.s.rcs.mode=="hold","burnout arrests the unfinished turn")
+			check(f.control({"op":"stage"})=="" and f.control({"op":"throttle","value":1.0})=="","light the next stage")
+		f.advance(Vehicle.STEP)
+	var peak := Flight.TestRange.coast_peak(f.s,f.stages)
+	print("Staged turn · actual %.2f m · range %.2f m" % [peak,plan.peak])
+	check(f.s.stage==1 and absf(peak-plan.peak)<maxf(10.0,peak*0.01),"rehearsed arc follows the manual staging attitude")
+
+
 func _initialize() -> void:
+	gravity_turn()
+	trim_turn()
+	staged_turn()
 	for length: float in [3.8, 2.0, 5.0]:
 		var design := Assembly.starter(false)
 		design.parts[5].length = length

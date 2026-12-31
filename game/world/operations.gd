@@ -44,7 +44,7 @@ func spawn(kind: String) -> Asset:
 	return asset
 
 
-func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float, pilot: int) -> void:
+func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float, pilot: int, seat: String="") -> void:
 	local = frame.transposed()
 	craft.position = Vector3.ZERO
 	craft.visible = true
@@ -58,7 +58,7 @@ func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float, pilot:
 	gap = Vector3.ZERO
 	sat_offset = Vector3.ZERO
 	if not s.lander.is_empty():
-		lunar(s,craft,seconds,pilot)
+		lunar(s,craft,seconds,pilot,seat)
 		return
 	var o: Dictionary = s.ops
 	if s.body==Orbit.MOON and not o.get("spent",{}).is_empty():
@@ -147,7 +147,7 @@ func show_lark(s: Dictionary, craft: Rig) -> void:
 	module.visible = true
 
 
-func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
+func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int, seat: String) -> void:
 	show_lark(s,craft)
 	module.position = Vector3.ZERO
 	module.basis = craft.basis
@@ -156,12 +156,39 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
 	if not jets.is_empty():
 		force = module.basis.transposed()*local*Vector3(jets.x,jets.y,jets.z)
 	module.motion(s,seconds,force)
-	if not site:
-		site = Terrain.new()
-		add_child(site)
-	site.update(s,local,maxf(0,Orbit.distance(s)-Orbit.LUNAR_R))
 	var e: Dictionary = s.get("expedition",{})
-	if site.visible and not e.is_empty():
+	var altitude := maxf(0,Orbit.distance(s)-Orbit.LUNAR_R)
+	# At this point the direct descent has cancelled transverse drift.
+	# Preload the same surface the feet and wheels will sample at contact.
+	if altitude<1200.0 or not "seed" in s.get("oru",{}):
+		var region := Lander.Atlas.surface(s)
+		if region.is_empty(): region = e.get("region",{})
+		# A direct descent can cross a field boundary after preloading.
+		# All surface props are children of the terrain they were built for.
+		if site and not Lander.Atlas.same_field(site.ground.context.get("region",{}),region):
+			site.queue_free()
+			site = null
+			camp = null
+			rover = null
+			tracks = null
+			ground_crew.clear()
+		if not site:
+			site = Terrain.new(region)
+			add_child(site)
+	var focus := Vector2.ZERO
+	if Expedition.active(s) and not e.rover.is_empty():
+		focus = Expedition.Rover.position(e.rover)
+		if seat in e.walkers and e.phase!="commission":
+			focus = Expedition.Walk.position(e.walkers[seat])
+	if site: site.update(s,local,altitude,focus)
+	if site and altitude<14.0:
+		# Ease the legs onto the plane sampled by the tyres and suit boots.
+		# Lift the pivot so all four feet, rather than one pair, touch.
+		var grade := site.ground.grade*(1.0-smoothstep(0.0,14.0,altitude))
+		var up := Vector3(-grade.x,1.0,-grade.y).normalized()
+		module.basis = Basis(Quaternion(Vector3.UP,up))*module.basis
+		module.position.y = Lark.FEET*(1.0/up.y-1.0)
+	if site and site.visible and not e.is_empty() and (s.lander.phase!="descent" or "region" in e and e.job!="scout"):
 		if not camp:
 			camp = Camp.new()
 			site.add_child(camp)
@@ -172,16 +199,17 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
 			if not rover:
 				rover = Trail.new()
 				site.add_child(rover)
-				rover.build("empty" if Expedition.scouting(e) else e.cargo)
+				rover.build("empty" if Expedition.scouting(e) else e.cargo,true,e.get("rover_kit",Expedition.Rover.Kit.STOCK))
 				tracks = Tracks.new()
 				site.add_child(tracks)
-			var r: Dictionary = e.rover if not e.rover.is_empty() else Expedition.Rover.initial("empty")
-			rover.update(site.ground,r,aboard,e.working>=0,pilot,Expedition.Soil.equipped(e),s.time)
+			var r: Dictionary = e.rover if not e.rover.is_empty() else Expedition.Rover.initial("empty",e.get("rover_kit",{}))
+			var mining: bool = Expedition.Soil.equipped(e) or ("rover_kit" in e and r.cargo=="empty")
+			rover.update(site.ground,r,aboard,e.working>=0,pilot,mining,s.time)
 			if camp.press and camp.press.visible and rover.collector:
 				camp.press.transfer(rover.collector.outlet,r)
 			var receiving := Vector3.ZERO
 			if Expedition.Soil.equipped(e) and r.hopper>0 and not r.scoop:
-				var centre := Expedition.Ground.site_at(e.site)
+				var centre := Expedition.Ground.site_at(e.site,e)
 				receiving = Vector3(centre.x,centre.y,Expedition.Soil.DROP)
 			site.terrain.set_shader_parameter("receiving",receiving)
 			tracks.update(site.ground,r,s.time)
@@ -204,7 +232,7 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
 	gap = relative(s,parked)
 	craft.visible = gap.length()<RANGE
 	if not craft.visible: return
-	var aim := Lander.tangent(l.normal,parked)
+	var aim := Lander.tangent(l.get("original",l.normal),parked)
 	var prograde := (local*Vector3(aim.x,aim.y,aim.z)).normalized()
 	if l.phase=="descent":
 		# Each vehicle has its own local horizon. Preserve the inertial

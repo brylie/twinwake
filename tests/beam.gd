@@ -23,8 +23,9 @@ func check(ok: bool, message: String) -> void:
 
 func open_lab(paired: bool=true, both: bool=true) -> Pilot:
 	var host := Session.new()
+	host.debug_shortcuts = true
 	if paired: host.join()
-	check(host.command(1,{"op":"eva_lab","kind":"beam"})=="","direct access from the title page")
+	check(host.command(1,{"op":"eva_lab","kind":"beam"})=="","explicit developer beam exercise")
 	var crew := Pilot.new(host)
 	crew.act(1,"eva")
 	if paired and both: crew.act(2,"eva")

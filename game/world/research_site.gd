@@ -63,7 +63,7 @@ func build(ground: Ground, basalt: ShaderMaterial, sample: ArrayMesh) -> void:
 	# The survey instrument points at a real outcrop. No equipment is
 	# installed here until the expedition marks the site.
 	for index in range(4):
-		var stone := pivot(self,ground.point(Walk.rock(index)))
+		var stone := pivot(self,ground.point(Walk.rock(index,ground.context)))
 		var rng := RandomNumberGenerator.new()
 		rng.seed = index+7143
 		var mineral: Color = [Color("ad8561"),Color("adc3d0"),Color("a4563c"),Color("806557")][index]
@@ -73,31 +73,32 @@ func build(ground: Ground, basalt: ShaderMaterial, sample: ArrayMesh) -> void:
 			var body := MeshInstance3D.new()
 			body.mesh = sample
 			stone.add_child(body)
-			body.position = Vector3(sin(a)*radius,0.038,cos(a)*radius)
+			body.position = Vector3(sin(a)*radius,0.012,cos(a)*radius)
 			body.rotation.y = rng.randf()*TAU
-			var span := 0.89*exp(-j*0.233)
-			body.scale = Vector3(span,span*rng.randf_range(0.65,1.27),span*0.71)
+			var span := Ground.OUTCROP_RADIUS*exp(-j*0.233)
+			var height := (Ground.OUTCROP_HEIGHT-0.012)*exp(-j*0.17)
+			body.scale = Vector3(span,height/0.86,span*0.83)
 			body.material_override = basalt if j%3!=1 else finish(mineral)
 		for j in range(8):
 			var flake := pivot(stone,Vector3(0.45*sin(j*2.39),0.05,0.39*cos(j*2.39)),j*1.7)
 			flake.rotation.z = rng.randf_range(-0.49,0.49)
-			cylinder(flake,0.19,rng.randf_range(0.22,0.61),0.029,0.09,mineral,false,5)
-		var flag := pivot(stone,Vector3(0.55,0,0.3))
-		ring(flag,0.298,0.63,0.017,STEEL)
-		plate(flag,Vector3(0.112,0.536,0),Vector3(0.229,0.137,0.022),HONEY,0.013)
-		stencil(flag,Vector3(0.112,0.535,0.014),"C 0%d" % (index+1),0.049,DARK)
+			cylinder(flake,0.031,rng.randf_range(0.08,0.16),0.029,0.09,mineral,false,5)
+		var flag := pivot(stone,Vector3(0.44,0.14,0.25))
+		flag.rotation.x = -1.17
+		plate(flag,Vector3.ZERO,Vector3(0.229,0.137,0.022),HONEY,0.013)
+		stencil(flag,Vector3(0,0,0.014),"C 0%d" % (index+1),0.049,DARK)
 		flag.visible = false
 		flags.append(flag)
 		var instrument := Seismometer.new()
 		add_child(instrument)
-		instrument.position = ground.point(Walk.sensor(index))
+		instrument.position = ground.point(Walk.sensor(index,ground.context))
 		instrument.build(index+1)
 		sensors.append(instrument)
 	camp = pivot(self)
 
 
 func marker(parent: Node3D) -> Node3D:
-	var base := pivot(parent,Vector3(Ground.PROBE.x,0,Ground.PROBE.y+0.74))
+	var base := pivot(parent,Vector3(Ground.BEACON.x,0,Ground.BEACON.y))
 	for i in range(3):
 		var leg := pivot(base,Vector3.ZERO,TAU*i/3.0)
 		strut(leg,Vector3(0,0.029,0.324),Vector3(0,0.45,0),0.021,ALLOY)
@@ -399,7 +400,7 @@ func update(e: Dictionary, time: float) -> void:
 	if not camp: camp = pivot(self)
 	if last_site!=index:
 		last_site = index
-		var site: Dictionary = Ground.SITES[index]
+		var site: Dictionary = Ground.site(index,e)
 		camp.position = Vector3(site.at.x,site.height,site.at.y)
 		beacon = marker(camp)
 	var kit: String = e.project
@@ -430,8 +431,8 @@ func update(e: Dictionary, time: float) -> void:
 		orient(energy,e.layout.grid)
 		var stages := Sequence.progress(e,"grid",time)
 		grid.show_at(stages)
-		var tilt: float = a*live[0].limit if test and kit=="grid" else Ground.SITES[index].tilt
-		var depth: float = b*live[1].limit if test and kit=="grid" else Ground.SITES[index].depth
+		var tilt: float = a*live[0].limit if test and kit=="grid" else Ground.site(index,e).tilt
+		var depth: float = b*live[1].limit if test and kit=="grid" else Ground.site(index,e).depth
 		unfold(stages.w,tilt)
 		bit.position.y = -depth*0.51*stages.w
 		bit.rotation.y = fmod(time*0.954,TAU) if stages.w>0 else 0

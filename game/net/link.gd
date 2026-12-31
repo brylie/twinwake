@@ -6,7 +6,7 @@ const Skywatch := preload("res://game/model/skywatch.gd")
 const Session := preload("res://game/model/session.gd")
 const Survey := preload("res://game/model/survey.gd")
 const Channel := preload("res://game/net/channel.gd")
-const PROTOCOL := 11
+const PROTOCOL := 12
 const PORT := 42821
 
 var server: TCPServer
@@ -30,7 +30,8 @@ func inform(message: String) -> void:
 	notice_at = Time.get_ticks_msec()
 
 
-func host(port: int = PORT, bind_ip: String = "*", directory: String = "user://", lunar: bool = false) -> bool:
+func host(port: int = PORT, bind_ip: String = "*", directory: String = "user://",
+		lunar: bool = false, program: bool = false) -> bool:
 	stop()
 	server = TCPServer.new()
 	if server.listen(port, bind_ip) != OK:
@@ -38,7 +39,7 @@ func host(port: int = PORT, bind_ip: String = "*", directory: String = "user://"
 		inform("Can't host on port %d. Is another host running?" % port)
 		return false
 	seat = 1
-	authority = Session.new(directory,lunar)
+	authority = Session.new(directory, lunar, program)
 	if lunar and authority.damaged_program:
 		stop("Cannot read Lunar start. Your saved files are unchanged.")
 		return false
@@ -211,7 +212,7 @@ func receive(message: Dictionary) -> void:
 		if decoded.is_empty() or not valid_snapshot(body):
 			stop("Incompatible snapshot. Install the same build.")
 			return
-		if state.is_empty() and body.phase=="hangar" and body.assignment=="" and body.get("lunar_start",false):
+		if state.is_empty() and body.phase=="hangar" and body.assignment!="" and body.get("lunar_start",false):
 			show_program = true
 		if state.get("phase")=="flight" and body.phase=="hangar" and body.assignment!="" and not body.get("refitting",false) and Session.Program.passed(state.vessel,state.events):
 			show_program = true
@@ -219,6 +220,8 @@ func receive(message: Dictionary) -> void:
 		# and part lookups require integer identifiers on both sides.
 		if body.phase=="hangar":
 			body.shelf = Session.Workshop.decode(body.shelf)
+			if not body.get("pending_freight", {}).is_empty():
+				body.pending_freight.back = int(body.pending_freight.back)
 		else:
 			body.stages = Assembly.stages(decoded)
 		Session.Outpost.normalize(body.outpost)
@@ -243,6 +246,10 @@ func receive(message: Dictionary) -> void:
 
 
 static func valid_snapshot(body: Dictionary) -> bool:
+	if not Session.Moon.valid(body.get("moon"),true) or not body.get("moon_warning") is String: return false
+	if not body.get("practices") is Array: return false
+	for task: Variant in body.get("practices",[]):
+		if not task is String or task not in Session.Program.PRACTICE_MISSIONS: return false
 	if not body.get("lunar_start",false) is bool: return false
 	if not body.get("has_building") is bool or not body.get("building_error") is String: return false
 	if not body.get("design") is Dictionary or not body.design.get("kits") is Array:
@@ -252,7 +259,9 @@ static func valid_snapshot(body: Dictionary) -> bool:
 	if not Session.Outpost.valid(body.get("outpost"),body.records): return false
 	if not Session.Technology.valid(body.get("research"),body.records) or not body.get("proposal") is String: return false
 	if body.proposal!="" and Session.Technology.issue(body.proposal,body.records,body.research)!="": return false
-	if body.assignment != "" and not Session.Program.available(body.assignment,body.records):
+	if body.assignment!="" and not Session.Program.ready(body.assignment,body.records,body.research):
+		return false
+	if body.assignment!="" and body.get("guided")==true and "guidance" not in body.research:
 		return false
 	if not body.get("crew") is Array or body.crew.size() != 2 or body.crew[0] != 1 or body.crew[1] != 2:
 		return false
@@ -262,6 +271,10 @@ static func valid_snapshot(body: Dictionary) -> bool:
 	if not body.timing.is_empty() and (body.timing.get("revision")!=body.design.get("revision") or not Session.TestRange.valid_mark(body.timing.get("seconds"),body.timing.get("turn"))):
 		return false
 	if body.get("phase") == "hangar":
+		var plan: Variant = body.get("pending_freight", {})
+		if not plan is Dictionary: return false
+		if not plan.is_empty() and (body.assignment not in Assembly.Cargo.DISPATCH or "lander" in body.design or not Assembly.Cargo.valid(plan)):
+			return false
 		return body.get("guided") is bool and body.get("shelf_error") is String and not Session.Workshop.decode(body.get("shelf")).is_empty()
 	if body.get("phase") != "flight" or not body.get("vessel") is Dictionary:
 		return false
@@ -274,6 +287,7 @@ static func valid_snapshot(body: Dictionary) -> bool:
 		return false
 	if body.vessel.get("body") not in [Session.Flight.Orbit.HOME,Session.Flight.Orbit.MOON] or not Session.Flight.Lander.valid(body.vessel.get("lander"),body.vessel):
 		return false
+	if body.vessel.get("oru",{}).get("seed",body.moon.seed)!=body.moon.seed: return false
 	if not Session.Expedition.valid(body.vessel,true): return false
 	if not body.get("radar") is bool or not body.get("survey_error") is String or Survey.decode(body.get("survey")).is_empty():
 		return false

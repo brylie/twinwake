@@ -27,6 +27,7 @@ func valid(host: Session, msg: String) -> void:
 
 func start(exercise: String="practice", site: int=0) -> Session:
 	var host := Session.new()
+	host.debug_shortcuts = true
 	host.join()
 	check(host.command(1,{"op":"rover_lab","exercise":exercise,"site":site})=="","Open field")
 	host.advance(0.5)
@@ -101,6 +102,30 @@ func independent() -> void:
 	host.leave()
 	check(host.command(1,{"op":"recover_seat"})=="" and e.walkers.keys()==["1"],"Host can safely continue alone")
 	check(Hiker.board(host,1) and Rover.mass(r)==496,"Walk back to stopped Trail")
+
+
+func walk_past_radio() -> void:
+	var host := Session.new()
+	host.debug_shortcuts = true
+	check(host.command(1,{"op":"rover_lab"})=="" and host.command(1,{"op":"step_out"})=="","Leave Trail at Lark")
+	if failures: return
+	var e: Dictionary = host.flight.s.expedition
+	var walker: Dictionary = e.walkers["1"]
+	var origin := Walk.position(walker)
+	for direction: Vector2 in [Vector2.UP,Vector2.DOWN]:
+		for i in 700:
+			if direction==Vector2.UP and walker.z< -150.0: break
+			if direction==Vector2.DOWN and walker.z>origin.y-1.0: break
+			host.command(1,Hiker.stride(direction,true))
+			host.advance(0.12)
+		host.command(1,Hiker.stride(Vector2.ZERO))
+		host.advance(1.6)
+		if direction==Vector2.UP:
+			check(walker.z< -150 and e.rover.odometer==0,"Walk across the radio fringe with a parked rover")
+			host.join()
+			valid(host,"Guest arriving while the host is beyond radio range")
+			host.leave()
+	check(host.command(1,{"op":"step_in"})=="","Walk back through the fringe and board")
 
 
 func site_plans() -> void:
@@ -205,6 +230,16 @@ func case_handoff() -> void:
 	var original := e.duplicate(true)
 	Session.BuildRecord.restore(original,saved,23.0)
 	check(Tools.point(original,"take",0)==p and original.build.courses==[1,0] and original.build.feed[0]==stroke,"drop, travel and material count survive reload")
+	var remote := saved.duplicate(true)
+	remote.build.dropped[0] = {"x":-608.5,"z":840.25}
+	check(Session.BuildRecord.valid(remote),"Keep a case set down beyond base radio")
+	Session.BuildRecord.restore(original,remote,23.0)
+	check(Hiker.Expedition.map_radius(original)>Tools.point(original,"take",0).length(),"Show remote supplies even after everyone returns")
+	var wire: Dictionary = JSON.parse_string(JSON.stringify(host.snapshot()))
+	wire.vessel.expedition.build.dropped = remote.build.dropped
+	check(Link.valid_snapshot(wire),"A distant drop keeps both astronauts connected")
+	remote.build.dropped[0].x = Ground.MAX_COORDINATE+1.0
+	check(not Session.BuildRecord.valid(remote),"Reject invalid drop coordinates")
 	var legacy := saved.duplicate(true)
 	legacy.build.erase("dropped")
 	legacy.build.erase("courses")
@@ -248,6 +283,7 @@ func case_handoff() -> void:
 func resume_lab() -> void:
 	var folder := OS.get_temp_dir().path_join("twinwake-builder-%d" % OS.get_process_id())
 	var host := Session.new(folder)
+	host.debug_shortcuts = true
 	var cmd := {"op":"rover_lab","exercise":"builder","site":1}
 	check(host.command(1,cmd)=="","Build in Frost Hollow")
 	var e: Dictionary = host.flight.s.expedition
@@ -258,6 +294,7 @@ func resume_lab() -> void:
 	var saved := host.archive.read(Session.Archive.BUILDER)
 	check(Session.BuildRecord.valid(saved) and saved.build.stage=="ready","Welds survive a mid-test quit")
 	var other := Session.new(folder)
+	other.debug_shortcuts = true
 	check(other.command(1,{"op":"rover_lab","exercise":"builder","site":2})=="","Reopen the original site")
 	e = other.flight.s.expedition
 	check(e.site==1 and e.walkers.is_empty() and e.build.stage=="ready","No stale triggers or positions")
@@ -268,6 +305,7 @@ func resume_lab() -> void:
 	check(Hiker.assemble(other,2,false) and Driver.configure(other),"Add grow beds")
 	check(other.command(1,{"op":"hangar"})=="","Back to campus")
 	var next := Session.new(folder)
+	next.debug_shortcuts = true
 	next.command(1,cmd)
 	next.join()
 	valid(next,"All lab buildings")
@@ -280,6 +318,7 @@ func resume_lab() -> void:
 	var path := folder.path_join(Session.Archive.BUILDER)
 	var original := FileAccess.get_file_as_bytes(path)
 	var corrupt := Session.new(folder)
+	corrupt.debug_shortcuts = true
 	check(corrupt.damaged_building and corrupt.command(1,cmd)=="","A damaged lab opens in memory")
 	corrupt.advance(0.5)
 	check(FileAccess.get_file_as_bytes(path)==original,"Preserve unreadable original")
@@ -350,6 +389,7 @@ func seal_recovery() -> void:
 
 func _initialize() -> void:
 	independent()
+	walk_past_radio()
 	site_plans()
 	fasteners()
 	case_handoff()

@@ -20,10 +20,12 @@ func _ready() -> void:
 	get_window().min_size = Vector2i(928, 580)
 	var options := OS.get_cmdline_user_args()
 	for arg: String in options:
+		if arg.begins_with("--debug-start=") and OS.is_debug_build():
+			if start_debug(arg.trim_prefix("--debug-start=")): break
 		# A private practice host with an OS-assigned port can run next
 		# to a real game. It never loads or writes the pilot's save slots.
 		if arg=="--host-local=0":
-			if link.host(0,"127.0.0.1","","--lunar-start" in options):
+			if link.host(0,"127.0.0.1","",false,true):
 				print("Local host ready ",link.server.get_local_port())
 			break
 		if arg.begins_with("--join-local="):
@@ -33,12 +35,26 @@ func _ready() -> void:
 			break
 		if arg in ["--host", "--host-local"]:
 			link.host(Link.PORT, "127.0.0.1" if arg == "--host-local" else "*",
-				"user://","--lunar-start" in options)
+				"user://",OS.is_debug_build() and "--lunar-start" in options,true)
 			break
 		if arg.begins_with("--join="):
 			link.join(arg.trim_prefix("--join="))
 			break
 	change_page()
+
+
+func start_debug(task: String) -> bool:
+	# Explicit developer launches never borrow a player's main save.
+	if not OS.is_debug_build() or link.seat!=0: return false
+	if task=="lunar": return link.host(Link.PORT,"127.0.0.1","user://",true,true)
+	if task not in Link.Session.Program.PRACTICE_MISSIONS: return false
+	if not link.host(Link.PORT,"127.0.0.1",""): return false
+	link.authority.debug_shortcuts = true
+	if task in Link.Session.Expedition.EXERCISES:
+		link.send({"op":"rover_lab","exercise":task})
+	else:
+		link.send({"op":"eva_lab","kind":task})
+	return true
 
 
 func _physics_process(delta: float) -> void:

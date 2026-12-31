@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 extends SceneTree
-## The two graphs share a source of funds, never their prerequisites.
+## Mission sequence, required equipment and optional purchases.
 const Pilot := preload("res://tests/pilot.gd")
 const Assembly := Pilot.Assembly
 const Program := Pilot.Program
@@ -19,14 +19,12 @@ func graph() -> void:
 		for id: String in Technology.BRANCHES[branch]:
 			test.check(id in Technology.NODES and id not in seen and id not in Program.FLIGHTS,"unique capability "+id)
 			var node: Dictionary = Technology.NODES[id]
-			test.check(node.cost>0 and node.needs==([] if previous=="" else [previous]),"declared edges match diagram")
-			test.check(previous!="" or node.cost<=Technology.START,"starter path affordable")
-			test.check((Technology.issue(id,{},[])=="")==(previous==""),"only roots initially available")
+			test.check(node.cost>0 and (node.needs.is_empty() or node.needs==[previous]),"declared edges match diagram")
+			test.check((Technology.issue(id,{},[])=="")==(node.needs.is_empty() and node.cost<=Technology.START),"affordable roots available immediately")
 			for dep: String in node.needs: test.check(dep in seen,"acyclic "+dep)
 			previous = id
 			seen.append(id)
 	test.check(seen.size()==Technology.NODES.size(),"all nodes visible")
-	for key: String in Technology.STANDARD: test.check(key in Program.FLIGHTS,"standard issue has a source")
 	for id: String in Technology.CHALLENGES: test.check(Technology.CHALLENGES[id].flight in Program.FLIGHTS,"bonus has a flight")
 	for id: String in Program.FLIGHTS:
 		for dep: String in Program.FLIGHTS[id].needs: test.check(dep not in seen,"mission graph contains no purchases")
@@ -37,9 +35,24 @@ func graph() -> void:
 			if current in done: continue
 			done[current] = {}
 			prerequisites.append_array(Program.FLIGHTS[current].needs)
+		var required := Program.pending(id,[])
+		var all_needs := required.duplicate()
+		for mission: String in done: all_needs.append_array(Program.required(mission))
+		var path := Technology.missing(all_needs,[])
+		test.check(Technology.valid(path,done),"all required research on the shortest route to "+id+" affordable without a replay or challenge")
+		test.check("guidance" not in path and "stretch" not in path and "decoupler" not in path,"rocket choices stay optional for "+id)
+		test.check(Program.ready(id,done,required) and Program.pending(id,required).is_empty(),"can select "+id+" with required equipment")
 		for kind: String in Program.FLIGHTS[id].parts:
-			test.check(Technology.allowed(kind,done,[]),"required "+kind+" available without spending for "+id)
-		test.check(Program.hardware_issue(Program.blueprint(id,1),done,[])=="","legal starter stack for "+id)
+			test.check(Technology.allowed(kind,required),"all fittings covered by "+id+" briefing")
+		for node: String in required:
+			var without := required.duplicate()
+			without.erase(node)
+			test.check(not Program.ready(id,done,without),"required "+node+" has to be purchased for "+id)
+		test.check(Program.hardware_issue(Program.blueprint(id,1),seen)=="","reference craft legal with full lab "+id)
+	test.check(Technology.cost(Technology.missing(["decoupler","stretch","guidance"],[]))==Technology.PER_MILESTONE,"one recovery can buy all three upgrades")
+	test.check(Program.pending("relay",["shield"])==["sensors","power","bay"],"radio and wings share a purchase")
+	test.check(Program.pending("scout",[]).has("trail"),"rover freight listed separately from Lark")
+
 
 
 func experiment(id: String) -> void:
@@ -50,14 +63,15 @@ func experiment(id: String) -> void:
 	host.join()
 	test.host = host
 	test.act("assignment",{"id":"hop"})
+	test.assemble()
 	var initial: Dictionary = host.design.duplicate(true)
 	test.act("research",{"node":id,"revision":0})
 	test.check(host.research==[id] and Technology.balance(host.records,host.research)==0,"spend starter point on "+id)
 	test.check(host.design==initial and host.assignment=="hop" and host.records.is_empty(),"research does not replace a rocket or select a flight")
 	test.check(Program.next_flight(host.records)=="hop" and not Program.available("edge",host.records),"no shortcut on mission map")
-	test.check(Session.new(folder).research==[id] and Session.new(folder,true).research.is_empty(),"independent saved programs")
+	test.check(Session.new(folder).research==[id] and Session.new(folder,true).research==Session.new("",true).research,"independent saved programs")
 	for root: String in ["ibis","decoupler","stretch","sensors"]:
-		test.check(Technology.available(root,host.records,host.research)==(root==id),"one independent choice")
+		test.check((root in host.research)==(root==id),"one independent choice")
 	var engine := "ibis" if id=="ibis" else "swift"
 	var d := host.design
 	test.act("insert",{"slot":3,"kind":"engine","motor":engine,"revision":d.revision})
@@ -116,8 +130,48 @@ func experiment(id: String) -> void:
 	test.recover("hop")
 	test.check(absf(test.f.s.training.peak-plan.peak)<15.0,"rehearsed and achieved height with "+id)
 	test.act("hangar")
-	test.check(Program.available("edge",host.records) and host.research==[id] and Technology.balance(host.records,host.research)==3,"same next flight and reward with "+id)
+	test.check(Program.available("edge",host.records) and host.research==[id] and Technology.balance(host.records,host.research)==4,"same next flight and reward with "+id)
 	test.folder = parent
+
+
+func program_hangar() -> void:
+	var folder := test.folder.path_join("program-hangar")
+	var sandbox := Session.new(folder)
+	test.check(sandbox.command(1, {"op":"save_design"}) == "", "Save an unrestricted sample")
+	test.check(sandbox.command(1, {"op":"pin_design","slot":"A","revision":1}) == "", "Pin sandbox vehicle")
+	var host := Session.new(folder, false, true)
+	host.join()
+	test.host = host
+	var initial := host.design.duplicate(true)
+	test.check(host.assignment == "hop" and initial == Assembly.pod() and not host.guided, "Fresh program starts with a single command pod")
+	test.check(Program.hardware_issue(initial,host.research) == "", "Only earned parts before selecting a lesson")
+	for player in [1,2]:
+		for cmd in [{"op":"load_design"}, {"op":"recall_design","slot":"A","revision":1},
+				{"op":"attach","kind":"radial","revision":1}, {"op":"insert","kind":"engine","slot":3,"motor":"heron","revision":1}]:
+			test.check(host.command(player,cmd) != "" and host.design == initial and host.assignment == "hop", "Reject unearned hardware without replacing the shared design")
+	test.assemble()
+	var built := host.design.duplicate(true)
+	test.act("reserve", {"id":built.parts[2].id}, 2)
+	test.check(host.command(1, {"op":"empty","revision":built.revision}) != "" and host.design == built, "Guest reservation protects the build")
+	test.act("resize", {"id":built.parts[2].id,"length":1.3,"diameter":1.2}, 2)
+	test.act("release", {}, 2)
+	test.check(host.command(1, {"op":"empty","revision":built.revision}) != "" and host.design.parts.size()==3, "Guest edits invalidate stale confirmation")
+	test.act("save_design")
+	test.act("reserve", {"id":initial.parts[0].id})
+	test.act("empty", {"revision":host.design.revision})
+	test.check(host.design.parts.is_empty() and host.locks.is_empty() and host.assignment == "hop" and host.saved_revision==0, "Clear removes the vehicle and keeps the mission")
+	test.check(host.snapshot().has_design and "A" in host.shelf.slots, "Clear preserves design saves")
+	test.act("load_design")
+	test.check(host.assignment=="hop" and host.design.parts[2].length==1.3 and host.saved_revision==host.design.revision, "Load compatible design into the same mission")
+	test.check(host.design.parts[0].id>=initial.next_id and host.command(2,{"op":"reserve","id":initial.parts[0].id})!="","Delayed edits cannot address replacement parts")
+	test.act("starter")
+	test.check(host.design.parts.size()==1 and host.design.parts[0].kind=="command" and host.assignment=="hop" and host.design.kits.is_empty(), "Reset restores just the pod")
+	test.act("assignment", {"id":""})
+	test.act("recall_design", {"slot":"A","revision":host.design.revision})
+	test.check(not Assembly.kit(host.design, "radial").is_empty() and host.research.is_empty(), "Unrestricted sandbox without a research purchase")
+	test.check(host.command(1,{"op":"assignment","id":"hop","keep":true,"revision":host.design.revision})!="" and host.assignment=="", "Sandbox hardware cannot be carried back into a mission")
+	test.act("assignment", {"id":"hop"})
+	test.check(host.design.parts.size()==1 and host.records.is_empty() and host.research.is_empty(), "Reenter program with only the initial hardware")
 
 
 func validation() -> void:
@@ -156,6 +210,47 @@ func validation() -> void:
 	test.check(reload.damaged_program and host.archive.read(Archive.PROGRAM)==saved,"only legacy programs can omit research")
 
 
+func migrate_research() -> void:
+	# A 0.11.2 pilot bought a ring before it became standard, then used
+	# issued equipment to qualify for three specialist upgrades.
+	var old := Session.new("",true)
+	var folder := test.folder.path_join("legacy")
+	var archive := Archive.new(folder)
+	var records := old.records.duplicate(true)
+	records.hop.erase("prior_rp")
+	var saved := {"format":7,"outpost":old.outpost,"records":records,
+			"research":["decoupler","petrel","swath","crossfeed"]}
+	var wallet := 1+2*records.size()+Technology.bonuses(records)-6-4-5
+	test.check(archive.write(Archive.PROGRAM,saved)=="","seed 0.11.2 program")
+	var source := folder.path_join(Archive.PROGRAM)
+	var backup := folder.path_join(Archive.PRE_RESEARCH)
+	var original := FileAccess.get_file_as_bytes(source)
+	var upgraded := Session.new(folder,false,true)
+	test.check(not upgraded.damaged_program and upgraded.research.size()==Technology.NODES.size()-1,"historical gear and prerequisites converted")
+	test.check(Technology.balance(upgraded.records,upgraded.research)==wallet,"keep the old unspent budget including refunds")
+	test.check(not archive.exists(Archive.PRE_RESEARCH) and FileAccess.get_file_as_bytes(source)==original,"opening alone changes no files")
+	test.host = upgraded
+	test.act("research",{"node":"composite","revision":upgraded.research.size()})
+	test.check(archive.read(Archive.PROGRAM).format==Program.FORMAT and FileAccess.get_file_as_bytes(backup)==original,"first write preserves exact source")
+	var current := Session.new(folder,false,true)
+	test.check(not current.damaged_program and current.research==upgraded.research and Technology.balance(current.records,current.research)==wallet-5,"no extra points on reopening")
+	current.store_program()
+	test.check(FileAccess.get_file_as_bytes(backup)==original,"a later save leaves the backup intact")
+	for invalid in [["guidance"],["ibis","ibis"],["petrel"],["ibis","osprey"]]:
+		var bad := {"format":7,"outpost":Session.Outpost.initial(),"records":{},"research":invalid}
+		test.check(archive.write(Archive.PROGRAM,bad)=="","seed bad earlier ledger")
+		var protected := Session.new(folder)
+		protected.store_program()
+		test.check(protected.damaged_program and archive.read(Archive.PROGRAM).research==invalid,"never rewrite a broken or overdrawn earlier ledger")
+	for bad in [-1,0,1.5,2147483648,"2",true]:
+		var lesson := Program.initial("hop")
+		lesson.replay = bad
+		test.check(not Program.valid_training(lesson),"invalid replay number rejected")
+		var broken := records.duplicate(true)
+		broken.hop.replays = bad
+		test.check(not Program.valid_records(broken),"invalid reward count rejected")
+
+
 func specializations() -> void:
 	var host := Session.new()
 	host.join()
@@ -182,7 +277,7 @@ func specializations() -> void:
 	test.act("reserve",{"id":d.parts[3].id})
 	test.act("motor",{"id":d.parts[3].id,"motor":"petrel"})
 	test.check(Assembly.decode(JSON.parse_string(JSON.stringify(d,"",false,true)))==d,"all options survive design encoding")
-	test.check(Program.hardware_issue(d,{},[])!="","no borrowed upgrades")
+	test.check(Program.hardware_issue(d,[])!="","no borrowed upgrades")
 	var units := Assembly.stages(d)
 	var launch: Dictionary = units[0]
 	test.check(launch.engines==3 and launch.thrust==2*28000+220000 and launch.crossfeed,"combined thrust")
@@ -241,9 +336,11 @@ func established_crew() -> void:
 	host.join()
 	test.host = host
 	var completed := host.records.duplicate(true)
-	var initial := Technology.balance(completed,[])
+	var legacy := host.research.duplicate()
+	var initial := Technology.balance(completed,legacy)
 	test.check(not Technology.valid(["radial"],completed),"historical purchase without its prerequisite")
 	test.act("assignment",{"id":"polar"})
+	test.assemble()
 	test.act("attach",{"kind":"mapper","revision":host.design.revision})
 	test.act("release")
 	var d := host.design
@@ -262,11 +359,16 @@ func established_crew() -> void:
 	var again := Session.new(path,true)
 	again.join()
 	test.host = again
-	test.check(again.records==completed and again.research==["composite","crossfeed","swath","petrel"],"persistent distinct progression")
+	test.check(again.records==completed,"research leaves the converted record intact")
+	test.check(again.research==legacy+["composite","crossfeed","swath","petrel"],"persistent distinct progression")
 	test.check(Technology.balance(again.records,again.research)==initial-20,"retain specialist cost on reload")
 	test.act("assignment",{"id":"polar"})
 	test.act("recall_design",{"slot":"C","revision":again.design.revision})
 	test.check(Assembly.stages(again.design)==Assembly.stages(d),"specialist build survives recall")
+	var adapted := again.design.duplicate(true)
+	test.act("assignment",{"id":"relay","keep":true,"revision":adapted.revision})
+	test.check(again.assignment=="relay" and again.design==adapted,"Adapt a specialist rocket across mission branches")
+	test.act("assignment",{"id":"polar","keep":true,"revision":adapted.revision})
 	test.check(Link.valid_snapshot(again.snapshot()),"late program valid on both seats")
 	test.act("launch",{"guided":false,"revision":again.design.revision})
 	test.check(again.flight!=null and again.flight.wide_radar and again.flight.stages[0].crossfeed,"upgraded mission stack reaches pad")
@@ -274,9 +376,13 @@ func established_crew() -> void:
 
 func _initialize() -> void:
 	graph()
+	program_hangar()
 	validation()
+	migrate_research()
 	specializations()
 	established_crew()
-	for id in ["ibis","decoupler","stretch","sensors"]: experiment(id)
+	for id in ["ibis","decoupler","stretch","sensors"]:
+		if test.failures: break
+		experiment(id)
 	print(test.count," technology checks: ",test.failures," failures")
 	quit(1 if test.failures else 0)

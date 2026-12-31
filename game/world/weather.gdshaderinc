@@ -65,10 +65,16 @@ float cloud_sample(vec3 p, vec3 axis, float sample_span) {
 	vec3 n = p / radius;
 	float water = column_water(n, axis, h, epoch);
 	vec2 cells = density_noise(p * 38.0 + vec3(1.0,0.16,0.3) * epoch * 0.00048);
+	cells = mix(cells,vec2(0.5),smoothstep(0.009,0.030,sample_span));
 	float rise = smoothstep(0.51,0.84,water + 0.12*(cells.y-0.5));
 	vec3 drift = EDDY * p + vec3(0.28,-1.0,0.19) * epoch * 0.000006;
 	vec2 billow = density_noise(drift * 159.0 + vec3(cells,cells.y-cells.x)*1.42);
-	vec2 wisp = density_noise(EDDY * drift * 412.0 + vec3(billow,billow.y-billow.x)*1.17);
+	billow = mix(billow,vec2(0.5),smoothstep(0.003,0.009,sample_span));
+	vec2 wisp = vec2(0.5);
+	if (sample_span < 0.0052) {
+		wisp = density_noise(EDDY * drift * 412.0 + vec3(billow,billow.y-billow.x)*1.17);
+		wisp = mix(wisp,vec2(0.5),smoothstep(0.0012,0.0052,sample_span));
+	}
 	// Denser curl at the edge of a cell breaks up the big smooth blobs.
 	// Integrate the unresolved frequencies out along long horizon rays.
 	vec2 turbulent = vec2(0.0);
@@ -79,7 +85,7 @@ float cloud_sample(vec3 p, vec3 axis, float sample_span) {
 			turbulent += 0.54*(density_noise(EDDY*curls*2.53)-0.5) * (1.0-smoothstep(0.00016,0.0011,sample_span));
 		}
 	}
-	float erosion = mix(0.0, wisp.x-0.5, 1.0-smoothstep(0.0013,0.006,sample_span));
+	float erosion = wisp.x-0.5;
 	float maximum = clamp(0.19 + 0.69 * rise + 0.23 * (cells.x-0.5) + 0.16*(billow.y-0.5) + 0.12*(wisp.y-0.5) + 0.115*turbulent.y, 0.08,0.98);
 	float base = 0.012 + 0.044 * cells.y;
 	float column = smoothstep(base,base + 0.113,h) * (1.0-smoothstep(maximum-0.17,maximum,h));

@@ -84,9 +84,9 @@ static func flying(b: Dictionary, suit: Dictionary, paired: bool) -> Dictionary:
 	if delta.length()<Beam.CAPTURE:
 		if suit.angle>Beam.TILT: return cue("Align both shoes","Both press Z to cancel the tilt.","index_unit" if not own.level else "","Level   Z")
 		return cue("Settle the beam","Brake until the catch turns green.","brake","Brake   X")
-	var key: String = (["D right","W up","E out"] if delta[axis]>0 else ["A left","S down","Q in"])[axis]
-	if b.pin>=0: return cue("Pivot   ·   "+key,"Use short Shift pulses to swing into the last shoe.")
-	if delta.length()<1.2: return cue("Trim   ·   "+key,"Shift for fine jets. X to brake, F to catch within 18 cm.")
+	var key: String = (["D right","Space up","S out"] if delta[axis]>0 else ["A left","Shift down","W in"])[axis]
+	if b.pin>=0: return cue("Pivot   ·   "+key,"Use short pulses with Alt / Option to swing into the last shoe.")
+	if delta.length()<1.2: return cue("Trim   ·   "+key,"Alt / Option for fine jets. X to brake, F to catch within 18 cm.")
 	return cue("Match thrust   ·   "+key,"Call the burn together. Release to coast. X brakes.")
 
 
@@ -125,8 +125,8 @@ static func overlay(c: UI, suit: Dictionary, f: Dictionary, paired: bool) -> voi
 		var gap := Motion.target(suit.pad)-Motion.point(f.beam.body,suit.pad)
 		c.line(29,183,262,183)
 		for j in 3:
-			var key: String = (["D","W","E"] if gap[j]>0 else ["A","S","Q"])[j]
-			c.label(30+j*79,208,"%s  %.0f cm" % [key,absf(gap[j])*100],13,UI.SEA if absf(gap[j])<0.1 else UI.PAPER,true)
+			var key: String = (["D","Space","S"] if gap[j]>0 else ["A","Shift","W"])[j]
+			c.label(27+[0,70,170][j],208,"%s  %.0f cm" % [key,absf(gap[j])*100],12,UI.SEA if absf(gap[j])<0.1 else UI.PAPER,true)
 		c.button("index_unit",Rect2(143,y,139,36),"Level   Z",UI.SEA if f.beam.ends[suit.end_id].level else UI.FIELD,true,14)
 		c.button("yard_lens",Rect2(290,y,139,36),"Both ends   R" if c.scene.view_mode!="joint" else "Suit   R",UI.FIELD,true,14)
 	if suit.coupled and f.beam.phase!="lock":
@@ -144,12 +144,12 @@ static func guide(c: UI, f: Dictionary, x: float, y: float) -> void:
 	var left := ["Press F to fly to your pair of grips.",
 		"G takes the end. Take both to free it.",
 		"Both press Z to help level the beam.",
-		"Count in together. W lifts, S lowers.",
-		"A and D shift left and right. Q flies",
-		"in to the station. E flies back out."]
+		"Space lifts, Shift lowers. A/D strafe.",
+		"W moves toward the station, S away.",
+		"Both packs use the same station axes."]
 	var right := ["Matched thrust moves the beam.",
 		"Opposed thrust turns it. Call X to brake.",
-		"Shift makes fine pulses. Catch with F",
+		"Alt / Option trims jets. Catch with F",
 		"within 18 cm and under 0.22 m/s.",
 		"First catch becomes a pivot. Swing in",
 		"the free end. Press F there too."]

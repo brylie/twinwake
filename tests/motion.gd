@@ -9,6 +9,7 @@ const Ground := Hiker.Ground
 const Suit := preload("res://game/world/surface_suit.gd")
 const Trail := preload("res://game/world/trail.gd")
 const Tracks := preload("res://game/world/wheel_tracks.gd")
+const Patch := preload("res://game/world/lunar_patch.gd")
 const DT := 1.0/60
 var checks := 0
 var failures := 0
@@ -202,7 +203,34 @@ func furrows() -> void:
 		track.free()
 
 
+func moving_terrain() -> void:
+	var patch := Patch.new()
+	var field := Ground.new()
+	patch.follow(field,Vector2.ZERO,true)
+	check(patch.mesh!=null and patch.rows==Patch.WIDTH,"Terrain ready at deployment")
+	var original := patch.mesh
+	var moved := Vector2(32,-32)
+	patch.follow(field,moved,true)
+	check(patch.mesh==original and patch.rows>0 and patch.rows<Patch.WIDTH,"Keep a complete mesh while sampling")
+	for i in 50: patch.follow(field,moved,true)
+	check(patch.mesh!=original and patch.centre==Vector2i(moved),"Swap the entire terrain without a blank frame")
+	for p: Vector2 in [moved,Vector2(-1071.25,411.25),Vector2(350.0,-3128.3),Vector2.ZERO]:
+		patch.follow(field,p,true)
+		var delta := Vector2i(p.floor())-patch.centre
+		check(absi(delta.x)<Patch.FINE and absi(delta.y)<Patch.FINE,"Local crew gets metre grid after a jump")
+		var i := (Patch.STEPS+delta.y)*Patch.WIDTH+Patch.STEPS+delta.x
+		var a := patch.heights[i]
+		var b := patch.heights[i+1]
+		var c := patch.heights[i+Patch.WIDTH]
+		check(a.distance_to(field.point(p.floor()))<0.00002,"Shared terrain corner "+str(p))
+		var inside := p.floor()+Vector2(0.32,0.48)
+		check(absf(a.y*0.2+b.y*0.32+c.y*0.48-field.elevation(inside))<0.00002,"Rendered triangle under the axle "+str(p))
+		check(is_equal_approx(patch.normals[i].length(),1) and patch.normals[i].y>0,"Upright smooth normal")
+	patch.free()
+
+
 func exercise() -> void:
+	moving_terrain()
 	furrows()
 	var normal := lope(false,false,false)
 	var fast := lope(true,false,false)

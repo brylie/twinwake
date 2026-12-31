@@ -25,7 +25,7 @@ static func instrument(name: String, units: String, limit: float, goal: float) -
 
 
 static func dials(e: Dictionary) -> Array:
-	var site: Dictionary = Ground.SITES[e.site]
+	var site: Dictionary = Ground.site(e.site,e)
 	match e.get("project",e.job):
 		"grid":
 			return [instrument("Array tilt","°",90.0,site.tilt),instrument("Drill depth"," m",2.0,site.depth)]
@@ -34,7 +34,8 @@ static func dials(e: Dictionary) -> Array:
 		"garden":
 			return [instrument("Water"," L",1.20,Outpost.CROPS.greens.water),instrument("Lights"," kWh",2.50,Outpost.CROPS.greens.power)]
 		"annex":
-			return [instrument("Oven"," °C",300.0,105.0),instrument("Reference"," nm",900.0,589.0)]
+			var temperature := roundf(86.0+site.ice*0.70) if "region" in e else 105.0
+			return [instrument("Oven"," °C",300.0,temperature),instrument("Reference"," nm",900.0,589.0)]
 	return []
 
 

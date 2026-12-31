@@ -26,6 +26,7 @@ const GUARD := 5.0
 const RATES := [1, 10, 50, 200]
 const APPROACH := {
 	"join":"Lunar rendezvous burn approaching.",
+	"landing":"Lunar ground track burn approaching.",
 	"air": "Entering the atmosphere.",
 	"impact": "Surface impact ahead.",
 	"enter": "Approaching Oru’s gravity.",
@@ -66,6 +67,7 @@ func _init(design: Dictionary, guided: bool = true, assignment: String = "", out
 	ports = geometry.ports
 	debris = StageDrift.new(design,geometry)
 	s = Vehicle.on_pad(stages, design, guided)
+	if "lander" in s.ops.kits: s.oru = {"target":{}}
 	s.training = Program.initial(assignment)
 	recording_climb = assignment in TestRange.TARGETS
 	recording_profile = assignment in Program.SUBORBITAL
@@ -80,6 +82,8 @@ func _init(design: Dictionary, guided: bool = true, assignment: String = "", out
 		if assignment=="courier":
 			s.ops.collect = mini(2,s.expedition.get("stock",{}).get("cold",0))
 			s.ops.cases = 0
+	if "rover_kit" in s.ops and Expedition.scouting(s.expedition):
+		s.expedition.rover_kit = s.ops.rover_kit.duplicate()
 	if assignment == "hop":
 		s.recovery.auto = false
 	radar = not Assembly.kit(design, "mapper").is_empty()
@@ -95,9 +99,15 @@ func normal(reason: String = "") -> void:
 	last_stop = reason
 
 
+static func hand_climb(v: Dictionary) -> bool:
+	return v.training.id!="" and not v.training.insert and v.mode=="manual" and v.body==Orbit.HOME \
+		and v.recovery.phase=="stowed" and not v.impacted and v.plan.is_empty() and Orbit.dot_rv(v)>0 \
+		and (not v.guided or v.training.id in TestRange.TARGETS) and not Orbit.stable(v)
+
+
 func prediction() -> float:
 	if Assembly.solid(stages[s.stage]) and s.fuel[s.stage]>0.0: return 0.0
-	if s.training.id not in TestRange.TARGETS or s.mode!="manual" or s.body!=Orbit.HOME or s.impacted or Recovery.capsule(s) or Orbit.dot_rv(s)<=0.0:
+	if not hand_climb(s):
 		return 0.0
 	if s.time-estimate_at>=0.1:
 		estimate = minf(1e9,TestRange.coast_peak(s,stages))
@@ -153,7 +163,7 @@ func measure() -> void:
 	if t.peak < Orbit.AIR and h >= Orbit.AIR:
 		mark("clear_air")
 	t.peak = maxf(t.peak,h)
-	if t.id in ["arc","orbit"] and not t.turn and h>200 and s.mode=="manual" and s.throttle>0 and s.vy>5.0 and Orbit.dot_rv(s)>0:
+	if TestRange.profile(t.id) in ["arc","orbit"] and not t.turn and h>200 and s.mode=="manual" and s.throttle>0 and Orbit.metrics(s).vt>5.0 and Orbit.dot_rv(s)>0:
 		t.turn = true
 		mark("tip")
 	t.range = Orbit.R*acos(clampf(s.x/r,-1.0,1.0))
@@ -214,7 +224,7 @@ func restriction() -> String:
 		if s.lander.phase not in Lander.COAST:
 			return "Lander operations run at 1×."
 		if s.lander.date>=0.0 and s.lander.date-s.time<=GUARD+STEP:
-			return APPROACH.join
+			return APPROACH.landing if s.lander.phase in Lander.Course.COAST else APPROACH.join
 	if Payload.busy(s):
 		return "Equipment moving. Wait for it to clear."
 	if s.ops.state!="":
@@ -360,9 +370,9 @@ func spacewalk(player: int, cmd: Dictionary, paired: bool=false, pilot: int=1) -
 		return Yard.command(s,events,eva,player,cmd,paired)
 	var w: Dictionary = s.work
 	var place := Maintenance.station(w,player,paired)
-	if cmd.op in ["move","board","brake","spin"]:
+	if cmd.op in Spacewalk.PACK_COMMANDS:
 		var issue := eva.move(player,cmd)
-		if issue=="" and (cmd.op=="board" or (cmd.op in ["move","spin"] and not Vector3(cmd.x,cmd.y,cmd.z).is_zero_approx())):
+		if issue=="" and Spacewalk.interrupts_work(cmd):
 			Maintenance.interrupt(w,place)
 		return issue
 	if cmd.op=="meet":
@@ -428,8 +438,8 @@ static func landing_issue(vessel: Dictionary) -> String:
 func control(cmd: Dictionary) -> String:
 	if s.mode == "pad":
 		if cmd.op == "course":
-			if not s.guided or not Assembly.whole(cmd.get("value"), -60, 90) or int(cmd.value) not in Vehicle.COURSES:
-				return "Choose a listed flight path with ascent assist."
+			if not Assembly.whole(cmd.get("value"), -60, 90) or int(cmd.value) not in Vehicle.COURSES:
+				return "Choose a listed launch course."
 			s.course = int(cmd.value)
 			return ""
 		if cmd.op != "ignite":
@@ -464,6 +474,10 @@ func control(cmd: Dictionary) -> String:
 		if Attitude.turning(s):
 			return "Wait for the collars to align."
 		return Rendezvous.command(s,events,cmd.op)
+	if cmd.op in ["aim_landing","clear_landing"]:
+		if not s.plan.is_empty() or s.throttle>0 or s.mode!="manual":
+			return "Finish the maneuver before selecting a destination."
+		return Lander.Course.command(s,cmd)
 	if cmd.op in Expedition.ENGINEER+Expedition.PILOT:
 		if rate!=1 or s.mode!="manual" or not s.plan.is_empty() or s.throttle>0 or s.time<s.cool_until:
 			return "Settle at 1× before field operations."
@@ -522,17 +536,17 @@ func control(cmd: Dictionary) -> String:
 			s.ops.target = cmd.target
 			s.plan = proposed
 		"call_cut":
-			if s.training.id not in TestRange.TARGETS or s.training.insert or s.mode!="manual" or s.throttle<=0.0 or Orbit.dot_rv(s)<=0.0:
+			if not hand_climb(s) or s.throttle<=0.0:
 				return "Call cutoff while the pilot is climbing under power."
 			if cutoff_called(s,events): return "Cutoff already called."
 			log_climb("call_cut","Engineer called cutoff")
 		"tip":
-			var hand: bool = s.mode=="manual" and s.training.id in ["arc","orbit"] and s.throttle>0.0
+			var hand: bool = hand_climb(s) and TestRange.profile(s.training.id) in ["arc","orbit"] and s.throttle>0.0
 			if (not hand and (s.training.id!="arc" or s.mode!="ascent")) or s.training.turn or Orbit.distance(s)<Orbit.R+200.0 or Orbit.dot_rv(s)<=0.0:
 				return "Call the turn while climbing under power above 200 m."
 			s.training.turn = true
 			if hand:
-				Attitude.target(s,TestRange.turn_pitch(s.training.id),0.0)
+				Attitude.target(s,TestRange.turn_pitch(s.training.id),Vehicle.ascent_heading(s),"ascent")
 			mark("tip")
 		"queue":
 			if can_queue(s):
@@ -622,23 +636,25 @@ func log_climb(key: String, title: String) -> void:
 
 
 func set_power(power: float) -> void:
-	if power==0 and s.throttle>0 and s.training.id in TestRange.TARGETS and not s.training.insert and Orbit.dot_rv(s)>0:
+	if power==0 and s.throttle>0 and hand_climb(s):
 		log_climb("cutoff","Pilot cutoff at %.0f m" % (Orbit.distance(s)-Orbit.R))
-	manual()
+	# Trimming thrust during a hand-flown pitch-over leaves the target
+	# alone. Cutting, steering or taking over from guidance cancels it.
+	manual(s.mode=="manual" and power>0.0)
 	s.throttle = power
 
 
 static func can_queue(vessel: Dictionary) -> bool:
-	if vessel.training.id!="orbit" or vessel.training.insert or vessel.mode!="manual" or vessel.throttle>0 or not vessel.plan.is_empty():
+	if TestRange.profile(vessel.training.id)!="orbit" or not hand_climb(vessel) or vessel.throttle>0:
 		return false
 	var a := Orbit.metrics(vessel)
-	return vessel.body==Orbit.HOME and vessel.recovery.phase=="stowed" and a.bound and a.vr>0 and a.ap>Orbit.HOME_CLEAR and vessel.fuel[vessel.stage]>0
+	return a.bound and a.ap>Orbit.HOME_CLEAR and vessel.fuel[vessel.stage]>0
 
 
-func manual() -> void:
+func manual(keep_turn: bool = false) -> void:
 	normal()
 	watch = {}
-	if s.rcs.mode in ["burn", "ascent"]:
+	if s.rcs.mode == "burn" or (s.rcs.mode == "ascent" and not keep_turn):
 		Attitude.target(s, s.pitch, s.heading)
 	s.mode = "manual"
 	s.ascent = "complete"
@@ -728,7 +744,9 @@ func tick(dt: float) -> void:
 			Attitude.advance(s,dt)
 			drift(dt)
 		else:
+			var descending: bool = s.lander.phase=="descent"
 			Lander.step(s,events,dt)
+			if descending and s.lander.get("phase")=="surface": field.touchdown(s)
 			if Expedition.active(s): field.step(s,events,dt)
 		return
 	if s.ops.state!="":
@@ -742,6 +760,10 @@ func tick(dt: float) -> void:
 		if s.release_at - s.time <= 1e-10:
 			s.time = s.release_at
 			s.mode = "ascent" if s.guided else "manual"
+			if not s.guided and s.course!=0:
+				# Roll onto the crew's selected azimuth while still vertical.
+				# The pilot decides when to pitch over and cut thrust.
+				Attitude.target(s,PI/2,Vehicle.ascent_heading(s),"ascent")
 			Objectives.record(events, s, "liftoff", "Clamps released")
 			if dt - held > 1e-10:
 				tick(dt - held)
@@ -769,7 +791,6 @@ func tick(dt: float) -> void:
 				changes.turn = "Turning for a %d° survey orbit" % absi(s.course)
 			if s.ascent in changes:
 				Objectives.record(events, s, "ascent", changes[s.ascent])
-	Attitude.advance(s, dt)
 	if Recovery.capsule(s) and Recovery.auto_deploy(s):
 		deploy()
 	var in_air: bool = s.body == Orbit.HOME and Orbit.distance(s) <= Orbit.R + Orbit.AIR
@@ -781,6 +802,9 @@ func tick(dt: float) -> void:
 			step = minf(step, s.plan.start + s.plan.duration - s.time)
 		if s.throttle > 0.0:
 			step = minf(step, s.fuel[s.stage] / (s.throttle * Vehicle.flow(s, stages)))
+		# A burnout splits this tick between two stages. The next tick
+		# consumes the remainder, including its share of steering.
+		Attitude.advance(s,step)
 		powered(step)
 		if s.mode == "burn" and s.time >= s.plan.start + s.plan.duration - 1e-9:
 			complete_burn()
@@ -795,6 +819,7 @@ func tick(dt: float) -> void:
 			Objectives.evaluate(events, s)
 			tick(dt - step)
 	else:
+		Attitude.advance(s,dt)
 		drift(dt)
 	Objectives.evaluate(events, s)
 	if radar:
@@ -840,7 +865,7 @@ func drift(real_dt: float) -> void:
 	if s.lander.get("date",-1.0)>=0.0:
 		var wait := maxf(0.0,s.lander.date-s.time)
 		if wait<=seconds+GUARD and wait<event.dt:
-			event = {"kind":"join","dt":wait}
+			event = {"kind":"landing" if s.lander.phase in Lander.Course.COAST else "join","dt":wait}
 	# A viewing stop changes only the clock. It never ignites, changes
 	# attitude or teleports the vehicle, even if a vote arrives very late.
 	if not watch.is_empty() and (rate > 1 or not votes.is_empty()):
@@ -878,7 +903,7 @@ func drift(real_dt: float) -> void:
 func encounter(kind: String) -> void:
 	normal()
 	match kind:
-		"join":
+		"join","landing":
 			Lander.impulse(s,events)
 		"insert":
 			if s.training.id == "orbit" and not s.training.insert:

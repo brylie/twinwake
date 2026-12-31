@@ -36,19 +36,23 @@ func exercise() -> void:
 
 
 func set_keys(want: Array) -> void:
-	for code: int in [KEY_SHIFT,KEY_A,KEY_D,KEY_S,KEY_W]:
+	for code: int in [KEY_CTRL,KEY_A,KEY_D,KEY_S,KEY_W]:
 		if Input.is_key_pressed(code)==(code in want): continue
 		var event := InputEventKey.new()
 		event.keycode = code
 		event.pressed = code in want
-		event.shift_pressed = KEY_SHIFT in want
+		event.ctrl_pressed = KEY_CTRL in want
 		Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
 
 func step_keys(buttons: Array) -> void:
 	set_keys(buttons)
+	# Deliver held keys as a focused seat even on the minimized renderer.
+	game.view.set_process(false)
+	game.view.present(1.0/30,true)
 	await draw_frames(1)
+	game.view.set_process(true)
 	exchange()
 	advance(1.0/30)
 	exchange()
@@ -68,7 +72,7 @@ func interact(seat: int, op: String) -> void:
 
 
 func directions(delta: Vector2, dead_zone: float) -> Array:
-	var result := [KEY_SHIFT]
+	var result := [KEY_CTRL]
 	if absf(delta.x)>dead_zone: result.append(KEY_D if delta.x>0 else KEY_A)
 	if absf(delta.y)>dead_zone: result.append(KEY_W if delta.y>0 else KEY_S)
 	return result
@@ -89,7 +93,7 @@ func work_together(kind: String) -> void:
 	if kite:
 		for i in range(60):
 			if w.routed: break
-			await step_keys([KEY_SHIFT,KEY_W])
+			await step_keys([KEY_CTRL,KEY_W])
 		await step_keys([])
 		check(w.routed,"Keyboard cable clip")
 	await choose(1)
@@ -110,7 +114,7 @@ func work_together(kind: String) -> void:
 		else:
 			# One viewport handles keys. The other seat follows the load.
 			if i%2==0: game.link.send(ServicePilot.pulse(w))
-			await step_keys([KEY_SHIFT,KEY_D])
+			await step_keys([KEY_CTRL,KEY_D])
 	await step_keys([])
 	check(w.fastened and w.fitted,"Connection seated for "+kind)
 	if failures: return
@@ -118,14 +122,14 @@ func work_together(kind: String) -> void:
 	if kite:
 		for i in range(84):
 			if absf(w.aim-w.bearing)<0.054: break
-			await step_keys([KEY_SHIFT,KEY_A if w.bearing<w.aim else KEY_D])
+			await step_keys([KEY_CTRL,KEY_A if w.bearing<w.aim else KEY_D])
 		await step_keys([])
 		advance(2)
 		exchange()
 		check(Work.aimed(w),"Aim dish")
 	await interact(1,"restore_power")
 	check(w.packed and w.tested and not w.fitted,"Stow tool and test "+kind)
-	check(spots==[Spacewalk.position(f.eva.suits["1"]),Spacewalk.position(f.eva.suits["2"])],"Shift does not thrust")
+	check(spots==[Spacewalk.position(f.eva.suits["1"]),Spacewalk.position(f.eva.suits["2"])],"Tool controls do not thrust")
 	await push("board",0.2,1)
 	await push("board",8,2)
 	check(f.eva.suits.is_empty(),"Both boarded")

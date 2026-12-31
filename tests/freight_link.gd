@@ -146,8 +146,11 @@ class Team extends Pilot:
 		host = server.authority
 		var desk := preload("res://game/model/freight_plan.gd").new()
 		desk.start(server.state,"fuel")
+		desk.stack = "pod"
 		server.send(desk.command())
 		poll()
+		check(guest.state.pending_freight==desk.plan and guest.state.design.parts.size()==1, "Guest receives the order before construction: "+str(guest.state.pending_freight)+" "+guest.notice+" "+server.notice)
+		assemble(Program.freighter(1,desk.plan,"standard"))
 		var kit := Assembly.kit(guest.state.design,"lander")
 		check(not kit.is_empty() and kit.manifest.slots[0].kind=="fuel","original load")
 		if failures: return
@@ -185,6 +188,8 @@ class Team extends Pilot:
 
 	func yard_recovery() -> void:
 		var before := host.outpost.duplicate(true)
+		check("loft" in host.practice_options() and "truss" not in host.practice_options(),"Only the installed station module is available for training")
+		host.debug_shortcuts = true
 		act("eva_lab",{"kind":"truss"},1)
 		f = host.flight
 		if failures: return

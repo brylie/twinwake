@@ -26,13 +26,25 @@ var driver := 0
 var headlights: SpotLight3D
 var last_steer := INF
 var last_gaze := INF
+var kit := Rover.Kit.STOCK
+var battery: Node3D
+var hubs: Array[Node3D] = []
 
 
-func build(load: String="empty", crew: bool=true) -> void:
+func build(load: String="empty", crew: bool=true, equipment: Dictionary=Rover.Kit.STOCK) -> void:
+	kit = equipment.duplicate()
 	deck = pivot(self)
-	# Fuel cells, electronics, foot pans and the two longitudinal rails.
-	var cell := plate(deck,Vector3(0,-0.119,0.07),Vector3(1.09,0.20,2.38),BRASS,0.055)
-	insulate(cell)
+	if "battery" in kit:
+		battery = pivot(deck)
+		var long_range: bool = kit.battery=="reserve"
+		var length_m := 2.38 if long_range else 1.77
+		var cell := plate(battery,Vector3(0,-0.119,0.07),Vector3(1.09,0.20,length_m),BRASS,0.055)
+		insulate(cell)
+		for i in (4 if long_range else 2):
+			var z := (i-(1.5 if long_range else 0.5))*0.56+0.07
+			plate(battery,Vector3(0,-0.14,z),Vector3(1.14,0.225,0.052),STEEL,0.017)
+		for d: float in [-1,1]:
+			block(battery,Vector3(0,-0.115,0.07+d*length_m*0.5),Vector3(0.69,0.058,0.028),MINT if long_range else HONEY)
 	plate(deck,Vector3(0,-0.027,0),Vector3(1.358,0.063,2.55),STEEL,0.025)
 	for d: float in [-1,1]:
 		var x := d*Size.SEAT_PITCH*0.5
@@ -134,6 +146,8 @@ func seat(x: float, d: float) -> void:
 func instruments() -> void:
 	strut(deck,Vector3(-0.673,1.424,0.414),Vector3(-0.729,2.118,0.441),0.014,ALLOY)
 	light_capsule(deck,Vector3(-0.729,2.118,0.441),0.029,HONEY)
+	receive_dish(deck,Vector3(0.714,1.486,0.416),0.389,0.643)
+	if not "scanner" in kit: return
 	var post := pivot(deck,Vector3(0,1.511,0.416))
 	ring(post,0.173,0.366,0.039,ALLOY)
 	ring(post,0.344,0.091,0.09,CARBON)
@@ -147,8 +161,12 @@ func instruments() -> void:
 		ring(tube,0.064,0.024,0.071,SHADOW)
 		ring(tube,0.077,0.012,0.048,Color("19394f"))
 		belt(tube,0.062,0.022,0.079,ALLOY)
+		if kit.scanner=="range":
+			ring(tube,0.14,0.128,0.076,CARBON)
+			belt(tube,0.174,0.016,0.078,HONEY)
+			ring(tube,0.215,0.032,0.086,ALLOY)
+			ring(tube,0.233,0.011,0.065,Color("184d63"))
 	eye = block(mast,Vector3(0,0,0.107),Vector3(0.269,0.052,0.023),MINT,true)
-	receive_dish(deck,Vector3(0.714,1.486,0.416),0.389,0.643)
 
 
 func build_wheel(wheel: Vector2) -> void:
@@ -157,6 +175,25 @@ func build_wheel(wheel: Vector2) -> void:
 	uprights.append(upright)
 	var rim := pivot(upright)
 	rims.append(rim)
+	if "drive" in kit:
+		var hub := pivot(upright)
+		hubs.append(hub)
+		hub.rotation.z = -d*PI/2
+		var finish: Color = {"hauler":HONEY,"standard":OXIDE,"sprint":MINT}[kit.drive]
+		ring(hub,0,0.186,0.20,CARBON)
+		ring(hub,0.082,0.153,0.103,STEEL)
+		ring(hub,0.167,0.022,0.069,BRASS)
+		belt(hub,0.139,0.027,0.114,finish)
+		if kit.drive=="hauler":
+			ring(hub,0.193,0.068,0.084,STEEL)
+			belt(hub,0.219,0.017,0.086,finish)
+		instance_fittings(hub)
+	if "wheels" in kit: build_tyre(rim,d)
+	for i in range(3):
+		rods.append(cylinder(self,0,1.0,0.027 if i<2 else 0.038,0.027 if i<2 else 0.038,ALLOY if i<2 else HONEY,false,10))
+
+
+func build_tyre(rim: Node3D, d: float) -> void:
 	var axle := pivot(rim)
 	axle.rotation.z = -d*PI/2
 	var bead := Size.TYRE_WIDTH*0.5
@@ -167,22 +204,20 @@ func build_wheel(wheel: Vector2) -> void:
 	belt(axle,0.138,0.016,0.27,STEEL,0,0.009)
 	belt(axle,0.14,0.023,0.223,ALLOY,0,0.017)
 	belt(axle,0.141,0.021,0.205,OXIDE)
-	ring(axle,0,0.186,0.20,CARBON)
-	ring(axle,0.082,0.153,0.103,STEEL)
-	ring(axle,0.167,0.022,0.069,BRASS)
 	for i in range(10):
 		radial(axle,i*TAU/10,0.114,0.139,Vector3(0.031,0.044,0.14),ALLOY)
 		var pin := pivot(axle,Vector3(0.081*sin(i*TAU/10),0.164,0.081*cos(i*TAU/10)))
 		cylinder(pin,0,0.013,0.011,0.011,SHADOW,false,6)
-	for i in range(36):
-		var rib := pivot(axle,Vector3.ZERO,i*TAU/36)
+	var lugged: bool = kit.wheels=="cleats"
+	var rows := 24 if lugged else 36
+	for i in rows:
+		var rib := pivot(axle,Vector3.ZERO,i*TAU/rows)
 		for side: float in [-1,1]:
-			var cleat := block(rib,Vector3(0,side*0.052,radius),Vector3(0.023,0.121,0.019),Color("52545a"))
-			cleat.rotation.z = side*0.40
+			var tread := Vector3(0.039,0.147,0.035) if lugged else Vector3(0.023,0.121,0.019)
+			var cleat := block(rib,Vector3(0,side*0.052,radius),tread,STEEL if lugged else Color("52545a"))
+			cleat.rotation.z = side*(0.62 if lugged else 0.40)
 			block(rib,Vector3(0,side*0.113,radius-0.016),Vector3(0.031,0.026,0.018),CARBON)
 	instance_fittings(rim)
-	for i in range(3):
-		rods.append(cylinder(self,0,1.0,0.027 if i<2 else 0.038,0.027 if i<2 else 0.038,ALLOY if i<2 else HONEY,false,10))
 
 
 func update(ground: Ground, r: Dictionary, aboard: bool, working: bool, pilot: int=1, mining: bool=false, time: float=0.0) -> void:
@@ -194,8 +229,9 @@ func update(ground: Ground, r: Dictionary, aboard: bool, working: bool, pilot: i
 	yoke.rotation.z = -0.424*r.steer if active==1 else 0.0
 	for stick in sticks:
 		stick.rotation = Vector3(0.345,0,-0.493*r.steer if active==2 else 0.0)
-	mast.rotation.y = r.yaw-r.angle
-	eye.material_override = material(MINT if working else HONEY,true)
+	if mast:
+		mast.rotation.y = r.yaw-r.angle
+		eye.material_override = material(MINT if working else HONEY,true)
 	for lamp: MeshInstance3D in lights:
 		lamp.material_override = material(Color("ed4527") if r.brake else Color("632b20"),r.brake)
 	if r.cargo!="empty" and (not cargo or cargo.load_kind!=r.cargo):
@@ -208,7 +244,7 @@ func update(ground: Ground, r: Dictionary, aboard: bool, working: bool, pilot: i
 	if mining and not collector:
 		collector = Collector.new()
 		deck.add_child(collector)
-		collector.build()
+		collector.build(kit.get("drums")=="sieve")
 	if collector:
 		collector.visible = mining
 		if mining: collector.update(ground,r,time)
@@ -226,7 +262,7 @@ func update(ground: Ground, r: Dictionary, aboard: bool, working: bool, pilot: i
 	for i in range(4):
 		var wheel: Vector2 = Rover.WHEELS[i]
 		var point := Rover.axle(r,wheel)
-		var height: float = ground.elevation(point)-r.h
+		var height: float = ground.tyre_height(point)-r.h
 		var offset := Vector3(wheel.x*Size.TRACK*0.5,height+Size.TYRE,wheel.y*Size.WHEELBASE*0.5)
 		var droop: float = heights[i]+Size.TYRE-r.spring
 		# Wheels hang at full droop in flight, then compress on contact.

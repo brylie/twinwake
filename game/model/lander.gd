@@ -4,6 +4,8 @@ extends RefCounted
 ## state keeps the orbiter on its own Kepler trajectory in the same frame.
 ## All dynamics, including the plane basis, use GDScript scalar doubles.
 const Orbit := preload("res://game/model/orbit.gd")
+const Atlas := preload("res://game/model/lunar_atlas.gd")
+const Course := preload("res://game/model/landing_course.gd")
 const Assembly := preload("res://game/model/assembly.gd")
 const Cargo := Assembly.Cargo
 const Logistics := preload("res://game/model/logistics.gd")
@@ -24,8 +26,11 @@ const HANDOVER := 3.2
 const SPRING_SPEED := 1.28
 const PLUME_CLEARANCE := 18.0
 const SPEED_LIMIT := 2.5
+const JOIN_RESERVE := 75.0
+const CLIMB_DV := 353.0
+const MIN_ASCENT := 530.0
 const SAMPLE_TIME := 2.75
-const COAST := ["parking","window","transfer"]
+const COAST := ["parking","window","transfer"]+Course.COAST
 const PHASES := ["descent","surface","ascending","berth","docking","handover"]+COAST
 
 
@@ -61,6 +66,57 @@ static func budget(l: Dictionary) -> float:
 	return EXHAUST*log((dry(l)+l.fuel)/dry(l))
 
 
+static func payload_kg(ops: Dictionary) -> float:
+	if "manifest" in ops: return Cargo.mass(Cargo.ground(ops.manifest))
+	return Assembly.freight_kg(ops.get("freight","empty"),ops)
+
+
+static func margin(s: Dictionary, pin: Dictionary) -> float:
+	# A conservative preflight card, independent of undiscovered terrain.
+	# The steepest powered approaches measured at 5, 15 and 26 km cost
+	# 454, 592 and 694 m/s before the plane change. Allow for the high
+	# point and the fastest node. Do not rely on fuel from a surface tank.
+	var orbit := Orbit.metrics(s)
+	var high := maxf(PARK,orbit.ap)
+	var node_speed: float = orbit.r*orbit.vt/(Orbit.LUNAR_R+maxf(0,orbit.pe))
+	var turn := 0.0 if pin.is_empty() else 2.0*sin(0.5*Course.inclination(orbital_normal(s),pin))
+	var descent := 269.0+84.0*sqrt(high*0.001)+node_speed*turn
+	var plan: Dictionary = s.ops.get("manifest",{})
+	var l := {"xl":Cargo.wide(plan),"cargo_kg":payload_kg(s.ops)}
+	l.fuel = capacity(l)
+	consume(l,descent)
+	return budget(return_vehicle(s,l))-return_requirement(high,turn)
+
+
+static func return_vehicle(s: Dictionary, l: Dictionary) -> Dictionary:
+	# Cargo carried as ballast on an unrelated mission remains aboard.
+	# Predict the return only for a scheduled delivery. Once complete,
+	# use actual cases, crew and any fuel pumped on the surface.
+	var e: Dictionary = s.get("expedition",{})
+	if e.get("phase")!="packed" or e.get("job")=="platform": return l
+	var projected := l.duplicate()
+	projected.cargo_kg = s.ops.get("manifest",{}).get("back",0)*Cargo.CASE_KG
+	projected.remote = e.get("job")=="crew"
+	return projected
+
+
+static func return_requirement(high: float, turn: float) -> float:
+	# Turn is the chord between unit plane normals. The velocity change
+	# at the return node is the parking speed times this chord.
+	var low := Orbit.LUNAR_R+PARK
+	var top := Orbit.LUNAR_R+high
+	var circular := sqrt(Orbit.LUNAR_MU/low)
+	var depart := circular*(sqrt(2.0*top/(low+top))-1.0)
+	return maxf(MIN_ASCENT,CLIMB_DV+circular*turn+depart+JOIN_RESERVE)
+
+
+static func surface_margin(s: Dictionary) -> float:
+	var l: Dictionary = s.lander
+	var turn := 0.0
+	if "original" in l: turn = sqrt(maxf(0.0,2.0-2.0*Course.dot(l.original,l.normal)))
+	return budget(return_vehicle(s,l))-return_requirement(Orbit.metrics(l.parked).ap,turn)
+
+
 static func hold_distance(l: Dictionary) -> float:
 	return maxf(MEET,l.contact+9.0)
 
@@ -85,13 +141,12 @@ static func command(s: Dictionary, events: Array, op: String, orbiter_port: floa
 		var issue := release_issue(s)
 		if issue!="": return issue
 		s.lander = {"phase":"descent","parked":Orbit.after(s,0.0),"normal":orbital_normal(s),"fuel":TANK,
-			"cargo_kg":Assembly.CARGO_KG[s.ops.get("freight","empty")],"remote":false,
+			"cargo_kg":payload_kg(s.ops),"remote":false,
 			"gear":false,"gear_at":-1.0,"sample":false,"sample_at":-1.0,"touch":0.0,"date":-1.0,"arrival":-1.0,
 			"dv":0.0,"gap":0.0,"closing":0.0,"burn_at":-1.0,"contact":orbiter_port+PORT}
 		if "manifest" in s.ops:
 			s.lander.xl = Cargo.wide(s.ops.manifest)
 			s.lander.fuel = capacity(s.lander)
-			s.lander.cargo_kg = Cargo.mass(Cargo.ground(s.ops.manifest))
 		s.ops.lander_gone = true
 		s.rcs = Attitude.initial(s.pitch,s.heading)
 		begin_release(s,orbiter_port)
@@ -108,7 +163,7 @@ static func command(s: Dictionary, events: Array, op: String, orbiter_port: floa
 		return Rendezvous.command(s,events,op)
 	match op:
 		"gear":
-			if l.phase!="descent" or l.gear:
+			if l.phase not in ["descent"]+Course.OUTBOUND or l.gear:
 				return "Extend the legs once during descent."
 			l.gear = true
 			l.gear_at = s.time
@@ -120,7 +175,7 @@ static func command(s: Dictionary, events: Array, op: String, orbiter_port: floa
 		"ascend":
 			if l.phase!="surface" or not l.sample:
 				return "Secure a lunar sample before ascent."
-			if budget(l)<530.0:
+			if budget(l)<MIN_ASCENT:
 				return "Insufficient ascent reserve. Restore the orbiter checkpoint."
 			l.phase = "ascending"
 			Objectives.record(events,s,"ascend","Lifted off from Oru")
@@ -128,6 +183,8 @@ static func command(s: Dictionary, events: Array, op: String, orbiter_port: floa
 			if l.phase!="parking" or not Orbit.stable(s):
 				return "Settle into the lower parking orbit first."
 			if not find_window(s):
+				if budget(l)<=l.dv+JOIN_RESERVE:
+					return "Short %.0f m/s for reunion. Reload the orbiter save and try a lower orbit or a closer track." % ceilf(l.dv+JOIN_RESERVE-budget(l))
 				return "No safe rendezvous window. Try again after a short coast."
 			l.phase = "window"
 			Objectives.record(events,s,"join_window","Return window computed")
@@ -201,6 +258,12 @@ static func separate(s: Dictionary, events: Array, dt: float) -> void:
 	Attitude.advance(s,dt)
 	if age>=RELEASE_TIME-1e-8:
 		l.erase("release")
+		if not s.get("oru",{}).get("target",{}).is_empty():
+			l.erase("depart_pitch")
+			l.erase("depart_heading")
+			Course.schedule(s)
+			Objectives.record(events,s,"clear_orbiter","Lark clear. Coasting to the landing burn.")
+			return
 		Objectives.record(events,s,"clear_orbiter","Lark clear. Starting the braking burn.")
 
 
@@ -229,7 +292,19 @@ static func step(s: Dictionary, events: Array, dt: float) -> void:
 		# First cancel sideways motion. Fall freely until the braking
 		# envelope intersects our speed, then ease onto the feet.
 		along = -clampf(vt*1.05,-10.0,10.0) if absf(vt)>0.001 else 0.0
-		var goal := -minf(sqrt(maxf(0.0,8.0*m.alt)),maxf(0.72,m.alt*0.215))
+		var caution := 0.0
+		if m.alt<115.0 and "seed" in s.get("oru",{}):
+			var grade := Atlas.slope(Atlas.surface(s))
+			caution = smoothstep(1.0,8.0,grade)*(1.0-smoothstep(12.0,115.0,m.alt))
+		var goal := -minf(sqrt(maxf(0.0,8.0*m.alt)),maxf(lerpf(0.72,0.38,caution),m.alt*lerpf(0.215,0.123,caution)))
+		if not s.get("oru",{}).get("target",{}).is_empty():
+			# Track a falling sideways speed limit. Keep the legs clear of
+			# the terrain while correcting any residual overshoot.
+			var distance := Course.range_m(s)
+			var speed := signf(distance)*minf(sqrt(8.8*absf(distance)),0.72*absf(distance))
+			along = clampf((speed-vt)*1.28+m.vr*vt/m.r,-10.0,10.0)
+			if absf(distance)>0.08:
+				goal = maxf(goal,(minf(24.0,absf(distance)*0.45)-m.alt)*0.75)
 		lift = maxf(0.0,hold+(goal-m.vr)*1.44)
 	else:
 		var error: float = PARK-m.alt
@@ -281,13 +356,29 @@ static func step(s: Dictionary, events: Array, dt: float) -> void:
 		s.pitch = PI/2.0
 		s.heading = 0.0
 		s.rcs = Attitude.initial(s.pitch,s.heading)
-		Objectives.record(events,s,"landed","Oru touchdown at %.2f m/s" % l.touch)
+		var location := "Oru"
+		if "seed" in s.get("oru",{}):
+			# A pin is a request. Contact is credited only where the physics
+			# actually put the feet, and never after a hard landing.
+			s.oru.landed = Course.at(s)
+			if not s.oru.target.is_empty() and not Course.same(s.oru.landed,s.oru.target):
+				var p := Course.direction(s.oru.target)
+				if Course.dot(s,p)>0 and Orbit.distance(Course.cross(s,p))<0.125:
+					s.oru.landed = s.oru.target.duplicate()
+				else:
+					s.oru.target = {}
+			location = Atlas.name_for(Atlas.surface(s))
+		Objectives.record(events,s,"landed",location+" · touchdown at %.2f m/s" % l.touch)
 	elif l.phase=="ascending" and absf(m.alt-PARK)<0.6 and absf(m.vr)<0.15 and absf(m.vt-m.circular)<0.05:
 		s.throttle = 0.0
 		l.phase = "parking"
 		l.gear = false
 		l.gear_at = s.time
 		Attitude.target(s,0.0,Orbit.attitude(s,s.vx,s.vy,s.vz).heading)
+		if "original" in l:
+			Course.schedule(s,true)
+			Objectives.record(events,s,"climbed","Coasting to the crossing with the orbiter’s plane")
+			return
 		Objectives.record(events,s,"parking","Reached 3.1 km lunar parking orbit")
 
 
@@ -332,7 +423,7 @@ static func find_window(s: Dictionary) -> bool:
 	l.arrival = launch.time+coast
 	l.dv = dv
 	l.lane = HIGH_LANE
-	return dv+75.0<budget(l)
+	return dv+JOIN_RESERVE<budget(l)
 
 
 static func impulse(s: Dictionary, events: Array) -> void:
@@ -340,6 +431,32 @@ static func impulse(s: Dictionary, events: Array) -> void:
 	# Compute the velocity change at each event and charge the rocket
 	# equation. Neither impulse moves the craft to another position.
 	var l: Dictionary = s.lander
+	if l.phase=="brake_point":
+		l.phase = "descent"
+		l.date = -1.0
+		l.depart_pitch = s.pitch
+		l.depart_heading = s.heading
+		Objectives.record(events,s,"approach_site","Braking over the selected ground track")
+		return
+	if l.phase in ["plane_out","plane_home"]:
+		var turn := Course.plane_change(s)
+		var dv := Orbit.distance(turn.delta)
+		if not consume(l,dv):
+			fail(s,events,"Insufficient fuel to change orbital planes")
+			return
+		if l.phase=="plane_out": l.original = l.normal
+		else: l.erase("original")
+		l.normal = turn.normal
+		for k: String in Course.AXES: s["v"+k] += turn.delta[k]
+		l.burn_at = s.time
+		if l.phase=="plane_out":
+			Course.braking(s)
+			Objectives.record(events,s,"plane_out","Lined up with the landing site · %.1f m/s" % dv)
+		else:
+			l.phase = "parking"
+			l.date = -1.0
+			Objectives.record(events,s,"parking","Matched orbital planes · %.1f m/s" % dv)
+		return
 	var start: bool = l.phase=="window"
 	var parked := orbiter(s,l.arrival)
 	var r := Orbit.distance(s)
@@ -454,6 +571,7 @@ static func approach(s: Dictionary, events: Array, dt: float) -> void:
 
 
 static func valid(l: Variant, s: Dictionary) -> bool:
+	if not Atlas.valid_nav(s): return false
 	if not l is Dictionary:
 		return false
 	if l.is_empty():
@@ -466,7 +584,7 @@ static func valid(l: Variant, s: Dictionary) -> bool:
 	if "manifest" in s.ops:
 		if not Logistics.valid_trip(s.expedition,s) or l.get("xl")!=Cargo.wide(s.ops.manifest): return false
 		if l.get("cargo_kg")!=Logistics.expected_cargo(s.expedition) or s.ops.cases!=0: return false
-	elif "xl" in l or l.get("cargo_kg")!=(Assembly.CARGO_KG[s.ops.freight] if packed else 0.0): return false
+	elif "xl" in l or l.get("cargo_kg")!=(payload_kg(s.ops) if packed else 0.0): return false
 	for k: String in ["fuel","gear_at","touch","date","arrival","dv","gap","closing","burn_at","sample_at"]:
 		if not Assembly.number(l.get(k),-1,1e12):
 			return false
@@ -476,8 +594,19 @@ static func valid(l: Variant, s: Dictionary) -> bool:
 		return false
 	if l.gear_at>s.time or (l.gear and l.gear_at<0.0) or l.burn_at>s.time:
 		return false
-	if l.phase not in ["descent","surface"] and not l.sample:
+	if l.phase not in ["descent","surface"]+Course.OUTBOUND and not l.sample:
 		return false
+	if l.phase in Course.COAST:
+		if l.phase in Course.OUTBOUND and s.get("oru",{}).get("target",{}).is_empty(): return false
+		if l.date<s.time-0.01 or l.date>s.time+2200: return false
+		if (l.phase=="plane_home")!=l.sample or (l.phase=="plane_home" and "original" not in l): return false
+	if "original" in l:
+		if l.phase not in ["brake_point","descent","surface","ascending","plane_home"] or not l.original is Dictionary: return false
+		if s.get("oru",{}).get("target",{}).is_empty():
+			if l.phase in ["brake_point","descent"] or not Course.valid(s.get("oru",{}).get("landed")): return false
+		for k: String in Course.AXES:
+			if not Assembly.number(l.original.get(k),-1,1): return false
+		if absf(Orbit.distance(l.original)-1.0)>1e-6: return false
 	if l.phase in ["berth","docking","handover"] and not Assembly.number(l.gap,l.contact,hold_distance(l)+0.5):
 		return false
 	if "lane" in l and not Assembly.number(l.lane,-2,2): return false
@@ -512,6 +641,9 @@ static func valid(l: Variant, s: Dictionary) -> bool:
 			return false
 	if Orbit.distance(l.parked)<Orbit.LUNAR_R or not Orbit.stable(l.parked) or absf(Orbit.distance(l.normal)-1.0)>1e-6:
 		return false
+	if "original" in l:
+		if Course.dot(l.original,orbital_normal(l.parked))<0.999999: return false
+		if Orbit.distance(Course.cross(l.normal,l.original))<1e-12: return false
 	if l.phase in ["window","transfer"] and (l.date<s.time-0.01 or l.date>l.arrival or l.arrival>s.time+9000):
 		return false
 	return true

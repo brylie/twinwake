@@ -10,6 +10,8 @@ const Lark := preload("res://game/world/lunar_module.gd")
 const Fairing := preload("res://game/world/lunar_fairing.gd")
 const Station := preload("res://game/world/service_station.gd")
 const Work := preload("res://game/model/maintenance.gd")
+const BOOSTER_ENGINE_M := 1.15
+const BOOSTER_NOSE_M := 1.08
 var switchboard: Station
 var equipment: Modules
 var lander: Lark
@@ -121,7 +123,7 @@ func build(design: Dictionary, count: int, with_pair: bool = true) -> void:
 		var shape := Assembly.geometry(design)
 		for side: int in [-1, 1]:
 			var unit := side_unit(pair, side)
-			unit.position = Vector3(side * shape.offset, -height / 2, 0)
+			unit.position = booster_base(side, shape.offset)
 			var core_r := Assembly.width_m(Assembly.lookup(design, Assembly.anchor(design.parts, "radial"))) / 2.0
 			var gap: float = shape.offset - core_r - pair.diameter * 0.5
 			if crossfeed:
@@ -424,13 +426,17 @@ func build_capsule(design: Dictionary) -> void:
 	instance_fittings(piece)
 
 
+func booster_base(side: int, offset: float) -> Vector3:
+	return Vector3(side * offset, -height * 0.5, 0)
+
+
 func side_unit(pair: Dictionary, side: int) -> Node3D:
 	coating = COATINGS[pair.get("finish","Porcelain")]
 	var unit := pivot(self)
 	var r: float = pair.diameter*0.5
-	var motor := pivot(unit,Vector3.UP*1.15)
-	engine(motor,r,1.15,pair)
-	var casing := pivot(unit,Vector3.UP*(1.15+pair.length))
+	var motor := pivot(unit,Vector3.UP*BOOSTER_ENGINE_M)
+	engine(motor,r,BOOSTER_ENGINE_M,pair)
+	var casing := pivot(unit,Vector3.UP*(BOOSTER_ENGINE_M+pair.length))
 	tank(casing,r,pair.length,"R  /  01" if side < 0 else "R  /  02")
 	if Assembly.solid(pair):
 		var bands := maxi(2,roundi(pair.length/0.55))
@@ -439,8 +445,8 @@ func side_unit(pair: Dictionary, side: int) -> Node3D:
 			belt(casing,y,0.124,r+0.009,CARBON)
 			belt(casing,y,0.067,r+0.014,HONEY)
 			fasteners(casing,20,y,r+0.018,0.021,STEEL,true)
-	var cap := pivot(unit,Vector3.UP*(casing.position.y+1.08))
-	nose(cap,r,1.08)
+	var cap := pivot(unit,Vector3.UP*(casing.position.y+BOOSTER_NOSE_M))
+	nose(cap,r,BOOSTER_NOSE_M)
 	for edge: float in [1.32,casing.position.y-0.21]:
 		belt(unit,edge,0.081,r+0.035,STEEL,0,0.042)
 		block(unit,Vector3(-side*r,edge,0),Vector3(0.14,0.33,0.29),INCONEL)

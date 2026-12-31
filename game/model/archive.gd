@@ -12,7 +12,9 @@ const COAST := "campaign.json"
 const RECORD := "oru.json"
 const FINISH := "recovery.json"
 const SURVEY := "ardin.json"
+const FREE_MOON := "free-oru.json"
 const PROGRAM := "program.json"
+const PRE_RESEARCH := "program-before-0.11.3.json"
 const BUILDER := "building-lab.json"
 const WORKSHOP := "workshop.json"
 const MAX_BYTES := 1024 * 1024
@@ -28,11 +30,28 @@ func exists(name: String) -> bool:
 	return root != "" and FileAccess.file_exists(root.path_join(name))
 
 
+# Preserve the original bytes only when committing a converted program.
+# A failed backup must leave the playable older program in place.
+func preserve_program() -> String:
+	var source := root.path_join(PROGRAM)
+	var backup := root.path_join(PRE_RESEARCH)
+	if exists(PRE_RESEARCH):
+		if FileAccess.get_sha256(source)==FileAccess.get_sha256(backup): return ""
+		backup = backup.get_basename()+"-%d.json" % int(Time.get_unix_time_from_system())
+	if FileAccess.file_exists(backup) or DirAccess.copy_absolute(source,backup+".tmp")!=OK \
+			or DirAccess.rename_absolute(backup+".tmp",backup)!=OK:
+		return "Cannot back up the older program. Progress stays in memory."
+	return ""
+
+
 func write(name: String, data: Dictionary) -> String:
 	if root.is_empty() or DirAccess.make_dir_recursive_absolute(root) != OK:
 		return "Cannot create the host save folder."
 	var path := root.path_join(name)
 	var serialized := JSON.stringify(data, "  ", false, true)
+	# Large atlases spend more space on indentation than measurements.
+	if "moon" in data or name==FREE_MOON:
+		if serialized.to_utf8_buffer().size()>MAX_BYTES: serialized = JSON.stringify(data,"",false,true)
 	if serialized.to_utf8_buffer().size() > MAX_BYTES:
 		return "Save file too large."
 	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)

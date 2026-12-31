@@ -213,7 +213,7 @@ func track_crank(c) -> void:
 	if goal>0.982: goal = 1.0
 
 
-func advance(c, _dt: float) -> void:
+func advance(c, _dt: float, focused: bool=true) -> void:
 	if not c.outside or c.clean or c.drawer!="" or c.mapping or c.atlas.visible:
 		if drag!="" or driver: stop(c)
 		return
@@ -225,7 +225,7 @@ func advance(c, _dt: float) -> void:
 		if drag!="" or driver: stop(c)
 		return
 	var mode := action(state,c.link.seat)
-	var keyboard := Input.is_key_pressed(KEY_SHIFT)
+	var keyboard := focused and Input.is_key_pressed(KEY_CTRL)
 	keys = Vector2.ZERO
 	if keyboard:
 		keys = Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),

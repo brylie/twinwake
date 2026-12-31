@@ -30,69 +30,51 @@ func connect_guest() -> bool:
 	return false
 
 
-func fitted() -> bool:
-	# All edits are temporary. Load Kite into the carrier and two
-	# pallets on an axial Lark stage in the exported game.
-	var revision: int = guest.state.design.revision
-	var bay_id: int = guest.state.design.next_id
-	for kit: String in ["bay","port","radio","solar","lander"]:
-		guest.send({"op":"attach","kind":kit,"revision":revision})
-		revision += 1
-		if kit=="bay":
-			guest.send({"op":"load_bay","id":bay_id,"payload":"relay"})
-			revision += 1
-	var plan := Assembly.Cargo.plan("loft","fuel")
-	plan.slots[0].route = "store"
-	guest.send({"op":"dispatch","id":"","stack":"keep","plan":plan,"revision":revision,"base":guest.state.outpost.revision})
+func expect(ok: bool, label: String) -> bool:
+	if not ok:
+		printerr("FAIL ",label,"   ",guest.notice)
+		guest.stop()
+		quit(1)
+	else:
+		print("PASS ",label)
+	return ok
+
+
+func arrival(condition: Callable) -> bool:
 	var start := Time.get_ticks_msec()
-	while guest.agreed and Time.get_ticks_msec()-start<STARTUP_MS:
+	while guest.agreed and Time.get_ticks_msec()-start < 3400:
 		guest.tick(0.01)
-		if guest.state.get("design",{}).get("revision")==revision+1:
-			var design: Dictionary = guest.state.design
-			if Assembly.check(design)!="" or not "lander" in design: return false
-			if design.lander.get("manifest")!=plan or Assembly.kit(design,"bay").get("payload")!="relay": return false
-			return {"bottom_of":design.lander.id,"top_of":design.parts[0].id} in design.connections
+		if condition.call(): return true
 		OS.delay_msec(10)
 	return false
 
 
 func exercise() -> void:
-	if not connect_guest() or guest.state.phase != "hangar" or guest.state.design.revision != 1:
-		printerr("No fresh exported host: ", guest.notice)
-		quit(1)
-		return
-	if not guest.state.get("lunar_start",false) or not guest.show_program or "platform" not in guest.state.records or guest.state.outpost.site!=2:
-		printerr("Missing the packaged lunar checkpoint")
-		quit(1)
-		return
-	print("Release lunar chapter PASS")
-	guest.send({"op": "reserve", "id": 6})
-	guest.send({"op": "resize", "id": 6, "length": 4.1, "diameter": 2.0})
-	# The first hangar frame can still be building its meshes when the
-	# welcome snapshot arrives. Wait for the authoritative revision.
-	var sent := Time.get_ticks_msec()
-	while guest.agreed and Time.get_ticks_msec() - sent < STARTUP_MS:
-		guest.tick(0.01)
-		if guest.state.get("design", {}).get("revision") == 2:
-			break
-		OS.delay_msec(10)
-	var revision: int = guest.state.get("design", {}).get("revision", -1)
-	if revision != 2 or guest.state.get("locks", {}).get("6") != 2 or guest.state.design.parts[5].length != 4.1:
-		printerr("Release edit failed at revision ",revision,". ",guest.notice)
-		quit(1)
-		return
-	print("First edited design received after ",Time.get_ticks_msec()-sent," ms")
+	if not expect(connect_guest(), "connected to the fresh release host"): return
+	if not expect(not guest.state.lunar_start and guest.state.practices.is_empty() and guest.state.phase=="hangar","release ignores developer shortcuts"): return
+	print("Release program gates PASS")
+	if not expect(guest.state.assignment=="hop" and guest.state.records.is_empty() and guest.state.research.is_empty() and guest.state.design==Assembly.pod(), "first snapshot has a command pod only"): return
+	guest.send({"op":"attach","kind":"radial","revision":1})
+	if not expect(arrival(func():return guest.notice.contains("locked")) and guest.state.design==Assembly.pod(), "pair unavailable to guest before unlock"): return
+	guest.send({"op":"insert","kind":"engine","motor":"heron","revision":1,"slot":1})
+	if not expect(arrival(func():return guest.notice.contains("Research Heron")) and guest.state.design==Assembly.pod(), "missing engine research named without changing rocket"): return
+	guest.send({"op":"propose","node":"shield","revision":0})
+	if not expect(arrival(func():return guest.state.proposal=="shield") and guest.state.research.is_empty(), "guest can suggest the shield for Edge of space"): return
+	guest.send({"op":"research","node":"shield","revision":0})
+	if not expect(arrival(func():return guest.notice.contains("Only the host spends")) and guest.state.research.is_empty(), "guest cannot spend the shared RP"): return
+	guest.send({"op":"assignment","id":"","revision":1})
+	if not expect(arrival(func():return guest.notice.contains("host chooses")) and guest.state.assignment=="hop", "guest cannot switch the program to sandbox"): return
+	guest.send({"op":"insert","kind":"nose","slot":0,"revision":1})
+	guest.send({"op":"insert","kind":"tank","slot":2,"revision":2})
+	guest.send({"op":"fill","id":3,"fill":25})
+	guest.send({"op":"insert","kind":"engine","slot":3,"motor":"swift","revision":4})
+	guest.send({"op":"attach","kind":"chute","revision":5})
+	if not expect(arrival(func():return guest.state.get("design",{}).get("revision")==6), "guest assembled and adjusted a rocket from the pod"): return
+	var original: Dictionary=guest.state.design.duplicate(true)
+	if not expect(Assembly.check(original)=="" and original.parts[2].fill==25 and original.parts[3].motor=="swift" and Link.Session.Program.preflight("hop",original,guest.state.records,guest.state.outpost,guest.state.research)=="","ready for the launch pad"): return
 	guest.stop()
-	OS.delay_msec(150)
-	if not connect_guest() or not guest.state.locks.is_empty() or guest.state.design.revision != 2 or guest.state.design.parts[5].length != 4.1:
-		printerr("Release host did not restore fresh state")
-		quit(1)
-		return
-	if not fitted():
-		printerr("Exported host did not load Lark and the orbiter bay independently. ",guest.notice)
-		quit(1)
-		return
-	print("Release guest lunar stage and cargo bay PASS")
+	OS.delay_msec(210)
+	if not expect(connect_guest() and guest.state.design==original and guest.state.locks.is_empty() and guest.state.assignment=="hop" and guest.state.proposal=="" and guest.state.research.is_empty(),"rejoined the same vehicle with released reservations and no purchase"): return
 	guest.stop()
 	print("Release TCP edit and reconnect PASS")
 	quit()

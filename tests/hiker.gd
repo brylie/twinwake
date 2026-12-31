@@ -63,7 +63,7 @@ static func work(host: Session, seat: int, tool: String, index: int, seconds: fl
 		seconds = Tools.SECONDS[tool]+0.08
 		if tool=="driver": seconds = 1.48
 		if tool in Tools.TARGET: seconds = Tools.mark(tool,index)
-		if tool=="sinter": seconds *= 93.0/Ground.SITES[e.site].sun
+		if tool=="sinter": seconds *= 93.0/Ground.site(e.site,e).sun
 	for i in range(ceili(seconds*10)):
 		var reason := host.command(seat,{"op":"use_tool","tool":tool,"index":index})
 		if reason!="":
@@ -159,6 +159,9 @@ static func assemble(host: Session, seat: int=1, return_to_seat: bool=true) -> b
 		var target := Tools.point(e,job[0],job[1],true)
 		if not go(host,seat,target) or not work(host,seat,job[0],job[1]): return false
 	if e.build.stage!="ready": return false
+	if Tools.needs_core(e):
+		if host.command(seat,{"op":"test_kit"})=="": return false
+		if not go(host,seat,Walk.rock(e.site,e)+Vector2.RIGHT*1.52) or not work(host,seat,"core",e.site): return false
 	if return_to_seat and not board(host,seat): return false
 	var reason := host.command(seat,{"op":"test_kit"})
 	if reason!="": print("Test start refused ",reason)

@@ -26,12 +26,21 @@ static func steer(r: Dictionary, goal: Vector2, pace: float=5.6) -> Dictionary:
 	return {"op":"drive_rover","gas":gas,"turn":turn,"brake":brake}
 
 
-static func aim(r: Dictionary, site: int) -> Dictionary:
-	var error := Expedition.error_angle(r,site)
+static func aim(r: Dictionary, site: int, e: Dictionary={}) -> Dictionary:
+	var error := Expedition.error_angle(r,site,e)
 	return {"op":"pan","value":clampf(4.0*error,-1.0,1.0)}
 
 
 static func travel(host: Session, goal: Vector2, timeout: int=450) -> bool:
+	var e: Dictionary = host.flight.s.expedition
+	if "region" in e and e.site>=0 and not Expedition.scouting(e):
+		var centre := Ground.site_at(e.site,e)
+		if goal==centre or goal==Ground.HOME:
+			if not travel_leg(host,Expedition.approach(e),timeout): return false
+	return travel_leg(host,goal,timeout)
+
+
+static func travel_leg(host: Session, goal: Vector2, timeout: int) -> bool:
 	var r: Dictionary = host.flight.s.expedition.rover
 	for i in range(timeout):
 		var cmd := steer(r,goal)
@@ -49,9 +58,9 @@ static func scan(host: Session, index: int, commission: bool=true) -> bool:
 	var e: Dictionary = host.flight.s.expedition
 	var who := 3-host.pilot if host.crew.size()==2 else host.pilot
 	for i in range(55):
-		if host.command(who,aim(e.rover,index))!="": return false
+		if host.command(who,aim(e.rover,index,e))!="": return false
 		host.advance(0.1)
-		if absf(Expedition.error_angle(e.rover,index))<0.03: break
+		if absf(Expedition.error_angle(e.rover,index,e))<0.03: break
 	host.command(who,{"op":"pan","value":0.0})
 	var issue := host.command(who,{"op":"field_work"})
 	if issue!="":

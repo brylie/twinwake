@@ -5,6 +5,8 @@ extends RefCounted
 const Orbit := preload("res://game/model/orbit.gd")
 const TORQUE := 1.65 # rad/s², normalized by rotational inertia
 const RATE := 1.03 # rad/s
+const CLIMB_RATE := PI/25.0 # 7.2°/s
+const CLIMB_ACCEL := PI/45.0 # 4°/s²
 
 
 static func initial(pitch: float, heading: float) -> Dictionary:
@@ -43,12 +45,15 @@ static func advance(s: Dictionary, dt: float) -> void:
 		var delta := angle_difference(s[axis], s.rcs[axis])
 		var max_rate := RATE
 		var acceleration := TORQUE
-		if s.mode == "ascent":
-			# Thrust vector control adds steering authority during launch.
-			max_rate *= 2.2
-			acceleration *= 4.0
+		var response := 9.0
+		if s.mode == "ascent" or s.rcs.mode == "ascent":
+			# The full stack pitches slowly under engine gimbal control.
+			# Rolling onto a launch azimuth is quicker about the long axis.
+			max_rate = CLIMB_RATE if axis=="pitch" else deg_to_rad(20.0)
+			acceleration = CLIMB_ACCEL if axis=="pitch" else deg_to_rad(12.0)
+			response = 1.5
 		var braking := sqrt(2.0 * acceleration * absf(delta))
-		var desired := clampf(delta * 9.0, -minf(max_rate, braking), minf(max_rate, braking))
+		var desired := clampf(delta * response, -minf(max_rate, braking), minf(max_rate, braking))
 		var next := move_toward(old, desired, acceleration * dt)
 		s.rcs["jet_" + axis] = (next - old) / maxf(acceleration * dt, 1e-12)
 		var step := 0.5 * (old + next) * dt

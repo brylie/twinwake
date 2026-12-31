@@ -37,24 +37,85 @@ func act(op: String, data: Dictionary = {}, seat: int = 0) -> void:
 	check(problem == "",str(cmd)+"  "+problem)
 
 
+func buy(nodes: Array) -> void:
+	for node: String in Program.Technology.missing(nodes,host.research):
+		act("research",{"node":node,"revision":host.research.size()},1)
+		if failures: return
+
+
+func research_for(id: String) -> void:
+	# The test crew chooses the legacy two-stage carrier and assisted
+	# ascent. Manual and single-stage careers spend differently.
+	if id=="": return
+	buy(["guidance"]+Program.required(id))
+	if id not in Program.SUBORBITAL: buy(["heron","decoupler","wide"])
+	if id not in Program.SUBORBITAL+["orbit"]: buy(["radial"])
+
+
+func assemble(target: Dictionary = {}) -> void:
+	# Reproduce the reference flight profiles using the same operations as
+	# two players. The mission selector supplies only the command pod.
+	var d := host.design
+	check(d.parts.size() == 1 and d.parts[0].kind == "command" and Assembly.fittings(d).is_empty(), "Begin with just a pod")
+	if target.is_empty(): target = Program.blueprint(host.assignment, 1, host.outpost)
+	for slot in target.parts.size():
+		var part: Dictionary = target.parts[slot]
+		if part.kind == "command": continue
+		var data := {"slot":slot, "revision":d.revision, "kind":part.kind}
+		if "motor" in part: data.motor = part.motor
+		act("insert",data,1)
+		if failures: return
+		if part.kind == "tank":
+			act("resize",{"id":d.parts[slot].id,"length":part.length,"diameter":part.diameter},1)
+	act("release",{},1)
+	var engineer := 2 if 2 in host.crew else 1
+	for kit: Dictionary in Assembly.fittings(target):
+		act("attach",{"revision":d.revision,"kind":kit.kind},engineer)
+		if failures: return
+		var item := Assembly.kit(d,kit.kind)
+		if kit.kind == "radial":
+			act("resize",{"id":item.id,"length":kit.length,"diameter":kit.diameter},engineer)
+		if kit.get("payload","empty") != "empty":
+			act("load_"+kit.kind,{"id":item.id,"payload":kit.payload},engineer)
+			if kit.payload=="scout" and "rover_kit" in item:
+				var plan: Dictionary = kit.get("rover_kit",Assembly.TrailKit.STOCK)
+				for slot: String in plan:
+					act("rover_part",{"id":item.id,"revision":d.revision,"slot":slot,"part":plan[slot]},engineer)
+	act("release",{},engineer)
+	check(Program.hardware_issue(d,host.research)=="","Assembled with earned hardware")
+
+
 func prepare(id: String) -> void:
 	host = Session.new(folder)
+	# Exercise a reproducible world in long flight chains. Geography tests
+	# cover many seeds independently of the test driver's approach route.
+	if host.program_moon.places.is_empty(): host.program_moon.seed = 734051
+	if host.free_moon.places.is_empty(): host.free_moon.seed = 159373
 	host.join()
+	research_for(id)
+	if failures: return
 	act("assignment",{"id":id})
 	check(host.assignment == id,"assignment "+id)
+	assemble()
+	if failures: return
 	var d := host.design
 	check(Link.valid_snapshot(host.snapshot()),"two-seat hangar")
 	if id=="hop":
 		check(Assembly.check(d)!="","choose the first motor")
 		act("insert",{"revision":d.revision,"kind":"engine","slot":d.parts.size(),"motor":"swift"})
 		act("release")
+		# Earn the light-load bonus. This funds the test crew's extra
+		# boosters on its very first satellite launch.
+		act("reserve",{"id":d.parts[2].id},2)
+		act("fill",{"id":d.parts[2].id,"fill":25},2)
+		act("release",{},2)
 	for kit: String in Program.FLIGHTS[id].parts:
 		if Assembly.kit(d,kit).is_empty():
 			act("attach",{"kind":kit,"revision":d.revision},2)
 			act("release",{},2)
 	if id == "edge":
 		var tank: Dictionary = d.parts[2]
-		check(Program.preflight(id,d,host.records)=="" and Flight.TestRange.rehearse(d,id).peak<Orbit.AIR,"short tank can fly and miss")
+		check(Program.preflight(id,d,host.records,host.outpost,host.research)=="" and Flight.TestRange.rehearse(d,id).peak<Orbit.AIR,"short tank can fly and miss")
 		act("reserve",{"id":tank.id},2)
 		act("resize",{"id":tank.id,"length":1.6,"diameter":1.2},2)
 		act("release",{},2)
@@ -469,9 +530,11 @@ func landing(field_job: Callable=Callable()) -> void:
 	check(host.command(2,{"op":"ascend"})!="","pilot and sample required")
 	host.advance(4.0)
 	act("gear",{},2)
-	for i in range(500):
+	for i in range(650):
+		if l.phase in Flight.Lander.Course.OUTBOUND and f.restriction()=="" and f.rate==1:
+			for who in host.crew: act("warp",{"rate":200},who)
 		host.advance(1.0)
-		if f.s.impacted or l.phase!="descent":
+		if f.s.impacted or l.phase not in ["descent"]+Flight.Lander.Course.OUTBOUND:
 			break
 	print("  Feet ",l.phase," ",l.touch," m/s  fuel ",l.fuel,"  altitude ",Orbit.metrics(f.s).alt)
 	check(l.phase=="surface" and not f.s.impacted and l.touch<=2.5,"lunar touchdown")
@@ -490,9 +553,11 @@ func landing(field_job: Callable=Callable()) -> void:
 		field_job.call()
 		if failures: return
 	act("ascend")
-	for i in range(240):
+	for i in range(280):
+		if l.phase=="plane_home" and f.restriction()=="" and f.rate==1:
+			for who in host.crew: act("warp",{"rate":200},who)
 		host.advance(1)
-		if f.s.impacted or l.phase!="ascending":
+		if f.s.impacted or l.phase not in ["ascending","plane_home"]:
 			break
 	host.advance(6)
 	print("  Return ",l.phase," ",Orbit.metrics(f.s)," fuel ",l.fuel)

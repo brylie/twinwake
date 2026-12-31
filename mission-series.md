@@ -7,24 +7,24 @@ the pilot seat between flights so both players practise each job.
 
 ## Pick a route
 
-| Milestone | First recover | What you earn or practice |
+| Milestone | First recover | What to bring or practice |
 | --- | --- | --- |
-| First splash | Start here | 2.4 × 1.6 m tanks and heat shield |
-| Edge of space | First splash | 3.0 × 1.8 m tanks, inline staging and downrange guidance |
-| Across the bay | Edge of space | 4.0 × 2.0 m tanks, Heron and orbit guidance |
-| Close the orbit | Across the bay | 5.0 × 2.6 m tanks, liquid side boosters, sensors and payload equipment |
-| Pole to pole | Close the orbit | Polar surveying |
-| First signal | Close the orbit | Docking collar and cargo arm |
-| Outside the hatch | Close the orbit | Orbital repairs and the route to Oru |
-| Eyes on Ardin | Pole to pole and First signal | Polar observation satellite |
-| Meet Harbor | First signal | Station visits and rescue seats |
-| Repair Kite | First signal and Outside the hatch | Satellite servicing |
-| Supply run | Meet Harbor | Standby rescue assignment |
-| Lifeboat | Supply run | Four-seat recovery |
-| Around Oru | Outside the hatch | Lark stage |
-| Oru and back | Meet Harbor and Around Oru | Return a lunar sample |
-| First tracks | Oru and back | Land Trail, compare sites and choose a beacon |
-| Waystation core | Oru and back and First signal | Deploy the relay and unlock 5.8 × 3.0 m tanks |
+| First splash | Start here | Parachutes, a light fuel load and a hand cutoff |
+| Edge of space | First splash | Research the heat shield for 1 RP and fit it for this and all later returns |
+| Across the bay | Edge of space | Turn east while climbing and measure the distance home |
+| Close the orbit | Across the bay | Queue circularization, then plan a retrograde return |
+| Pole to pole | Close the orbit | Fit surface radar and fly north |
+| First signal | Close the orbit | Fit wings, radio and a cargo bay for Kite |
+| Outside the hatch | Close the orbit | Bring a gravimeter and solar wings for a spacewalk |
+| Eyes on Ardin | Pole to pole and First signal | Place an observation satellite in polar orbit |
+| Meet Harbor | First signal | Fit a docking collar and match the station’s orbit |
+| Repair Kite | First signal and Outside the hatch | Bring a cargo arm to service the relay |
+| Supply run | Meet Harbor | Use a cargo arm to unload supplies |
+| Lifeboat | Supply run | Add rescue seats for a four-person return |
+| Around Oru | Outside the hatch | Record gravity and light during a lunar round trip |
+| Oru and back | Meet Harbor and Around Oru | Take Lark down to collect a lunar sample |
+| First tracks | Oru and back | Research Trail for 2 RP, land it, compare sites and choose a beacon |
+| Waystation core | Oru and back and First signal | Place a relay in lunar orbit |
 | Power and ice | First tracks and Waystation core | Set panel tilt and drill depth |
 | Room to breathe | Power and ice | Expand a two-person pressure habitat |
 | First residents | Room to breathe | Move in and fly the empty craft home |
@@ -52,10 +52,11 @@ move the selection in the direction you press. A milestone can appear
 on two maps where the branches meet. Recovering it once counts on both.
 
 Press **P** in the hangar to inspect any mission, including those still
-locked. Select an earlier requirement to see its briefing. The host chooses
-**Prepare flight** for an editable starter design. On the first four
-flights, **Use rocket** keeps the current design if the program allows
-its hardware. Fit any missing equipment before going to the pad.
+locked. Select an earlier requirement to see its briefing. The host can
+choose **Use our rocket** to adapt the current vehicle or start with one
+command pod. Fit any missing equipment before going to the pad. Both
+players can build at once. Release the part you’re editing with **Esc**
+before your partner works on its mounting point.
 
 In flight each player can open **P** independently, read the reason for
 a step or make a prediction. Try again with tips off once you can explain
@@ -70,10 +71,27 @@ rockets. Work along any branch, or switch between branches. The host
 confirms purchases for both seats. The other player can suggest a part,
 change that suggestion or withdraw it.
 
-Each program starts with 1 RP. A new milestone adds 2 RP, even if several
-milestones finish on one flight. Each optional challenge adds 1 RP once
-you bring the crew home. You can earn the bonuses on different attempts.
-A heavier launch later leaves your lightest successful record intact.
+Each program starts with **1 RP**. A successful return brings **3 RP per
+new milestone**, including flights that finish several projects. A
+successful repeat of a completed mission earns **1 RP**. Each new
+challenge earns **1 RP** once, even on a replay. Set your records on
+different flights. A heavier launch later leaves your lightest successful
+record intact. Resuming a saved coast and finishing the flight pays once.
+
+Look under **Required equipment** before committing to a mission. Both
+seats see the parts to fit, all missing research and the price including
+prerequisites. Wings and a radio share a single purchase. Open **Review**
+to see the required nodes marked in gold. After each purchase you can
+review the next one or go back to the same briefing. Research allows
+you to install equipment. The crew still builds the rocket.
+
+For example, First splash needs no purchases. A single recovery covers
+a Stage ring, Long tanks and Guidance at 1 RP each if you want all three.
+Save 1 RP for the Heat shield to fly Edge of space. If you have spent
+everything, choose **Replay First splash** and return safely. You can
+revisit any other completed mission too. You can cover the listed
+requirements along every branch without replays if you budget for them
+first. More ambitious vehicle designs may need additional research.
 
 | Bonus | Assignment | What to try |
 | --- | --- | --- |
@@ -82,17 +100,18 @@ A heavier launch later leaves your lightest successful record intact.
 | Tank train | Edge of space | Use at least two inline tanks. |
 | High science | Across the bay | Fit a gravimeter. Record gravity above 6.5 km while coasting at 1×. |
 
-The costs below are per purchase. Read each row from left to right.
-A part marked **Standard** is already available. If you bought it early,
-its cost has returned to your balance. Every required flight can be
-completed without spending a point. Use **Free flight** to try any build.
+Each arrow shows a prerequisite. You can start at any item without an
+incoming arrow. Costs are per purchase, in RP. Try a design with any
+combination of parts in **Free flight** before you spend.
 
-| Branch | First choice | Next | Next | Specialist equipment |
-| --- | --- | --- | --- | --- |
-| Propulsion | Ibis · 1 RP | Osprey · 2 RP | Heron · 3 RP | Petrel · 6 RP |
-| Staging | Stage ring · 1 RP | Pipit · 1 RP | Liquid pair · 2 RP | Crossfeed · 5 RP |
-| Tank tooling | Long tanks · 1 RP | Wide tanks · 2 RP | Heavy tanks · 3 RP | Composite · 5 RP |
-| Instruments | Science kit · 1 RP | Power & radio · 1 RP | Surface radar · 2 RP | Wide radar · 4 RP |
+| Branch | Research paths |
+| --- | --- |
+| Propulsion | Ibis 1 → Osprey 1 → Heron 2 → Petrel 6 |
+| Staging | Stage ring 1 → Pipit 1 → Liquid pair 1 → Crossfeed 5 |
+| Tank tooling | Long tanks 1 → Wide tanks 1 → Heavy tanks 3 → Composite 5 |
+| Instruments | Science kit 1 → Power & radio 1 → Surface radar 1 → Wide radar 4 |
+| Flight systems | Heat shield 1 · Guidance 1 · Docking collar 1 → Rescue seats 2 |
+| Cargo & exploration | Cargo bay 1 → Cargo arm 2 · Lark stage 3 → Trail rover 2 |
 
 <details>
 <summary>Four ways to fly First splash with one research point</summary>
@@ -111,7 +130,8 @@ the example time. The clock starts when the clamps release.
 
 These are hand flights at full thrust. Timing the stage separation
 and engine cutoff changes the result. Recover the pod safely in the
-precision band and all four routes open **Edge of space** with 3 RP.
+precision band on any of these routes for 4 RP. Research the Heat shield
+for 1 RP to fly **Edge of space**.
 
 </details>
 
@@ -139,7 +159,11 @@ choose where to fit it.
 
 ## Learn to leave and return
 
-**First splash.** Pick an engine and fit parachutes. Hand flight is on
+**First splash.** Fit a nose cone above your pod and a fuel tank below
+it. Choose a part from the assembly checklist or the parts palette, then
+click a **+** on the drawing. The teal socket is a suggestion. Release
+the tank to see the engine choices. Fit an engine below the tank and
+add parachutes to the pod. Hand flight is on
 by default for this and the next two assignments. In the hangar try **R**
 before launch. The line at 1.5 km is the minimum height. The shaded band
 is a precision challenge. Click a time on the graph, then try ← or →
@@ -167,7 +191,8 @@ and deploys the mains below 1.3 km and 155 m/s. Recover at 12 m/s or
 less. Solo, handle both jobs. **Refit & retry** keeps the stack and
 shows your recorded climb in blue the next time you open **R**.
 
-**Edge of space.** Add a shield and clear 6.5 km. The starter can
+**Edge of space.** Open **Review Heat shield**, confirm the 1 RP purchase
+and return to the mission. Keep your rocket, fit the shield and clear 6.5 km. You can
 launch even when the predicted peak falls short. Try lengthening the
 tank or copying it. The two stock tanks at 30% with Swift can make the
 trip with a 31 s burn. Watch your peak and cut by hand. Compare the dry
@@ -178,7 +203,8 @@ at clamp release and burn until empty. Stage with **Space** and press
 In a pair, the engineer handles both chutes on each suborbital flight.
 
 **Across the bay.** Reach space and recover at least 10 km away. Try
-the starter, turn east near 250 m and test a 26 s cutoff. Compare this
+Kestrel with a 2.0 × 1.6 m tank at 50% fuel. Turn east near 250 m and
+test a 23.5 s cutoff. Compare this
 with turning at 750 m. An earlier turn builds sideways speed sooner
 but leaves less thrust for climbing. The pilot can use **Turn east**
 from 200 m or steer with **A/D**. The test chart shows distance at the
@@ -191,14 +217,25 @@ the other engine and its fuel. Which order gives more Δv? Which can
 actually lift the stack? Use **Y** to compare without replacing the
 working rocket.
 
-**Close the orbit.** Ascent assist starts on for this flight. For a
-manual ascent with the supplied kit, switch it off, turn east near
-250 m, then try cutting at 22 s. Check the predicted high point and
-leave fuel for insertion. On the rising coast, with a bound trajectory
+**Close the orbit.** The same heat shield and parachutes can take you
+through your first orbit. Try either of these designs with an ogive nose.
+
+- **One stage.** Mount a Kestrel under a full 2.4 × 1.6 m starter tank.
+  Turn east at 250 m and try cutting at 55.5 s after release. This
+  test flight reached an 11.8 km high point. Save fuel for insertion.
+- **Two stages.** Research Heron, Wide tanks and a Stage ring. From
+  the pod down, fit a 2.4 × 1.6 m tank, Heron, ring, 3.8 × 2.0 m tank
+  and another Heron. Fill both tanks. Press **F** to fit the taller
+  rocket in view. Turn east near 250 m and try cutting at 18.5 s.
+  If you researched Guidance, you can leave Ascent assist on to help
+  with the climb and staging.
+
+On the rising coast, with a bound trajectory
 that reaches above 8 km, the engineer queues circularization. The engine
 relights near the high point. Burning prograde here increases sideways
 speed and raises the opposite low point. Check that the engine is off
-and the low point clears 8 km. Drop the core, then plan the return.
+and the low point clears 8 km. Drop the spent core if you have one,
+then plan the return.
 
 1. The pilot turns **retrograde** with the attitude jets. Watch the ship
    rotate while the orbit stays put.
@@ -212,8 +249,10 @@ and the low point clears 8 km. Drop the core, then plan the return.
 
 ## Explore the planet and its orbit
 
-**Pole to pole.** Fit surface radar. In **G** the engineer sets 90°
-north before ignition. Check the inclination after insertion. Aim the beam
+**Pole to pole.** Research Science kit, Power & radio and Surface radar
+for 3 RP in total. Fit the radar. In **G** the engineer sets 90° north
+before ignition. With the single Kestrel design above, turn north at
+250 m and try a 56 s cutoff. Check the inclination after insertion. Aim the beam
 to either side in **G**. Accelerate together on a clear coast. Slow to
 1× above 70° latitude and add a pin on a revealed area. Discuss where
 you would land. Deorbit and recover. The host keeps surveyed terrain and
@@ -226,9 +265,11 @@ requesting a downlink. The relay inherited the ship's orbital speed. Close
 the bay, plot the return burn and bring the crew home.
 
 **Outside the hatch.** Fit the gravimeter. Extend the wings once in
-orbit. Step outside separately with **V**. Tap a direction, coast and
-brake before using **Fly to work** with **F**. Each suit has its own
-line to the hull. Turn with the arrows and roll with comma and period.
+orbit. Step outside separately with **V**. Press **S** to back away and
+release to coast. Move the mouse to aim while drifting. Press **X** to brake,
+then **Y** to face the capsule. Use **F** to fly to work. Each suit has
+its own line to the hull. Hold the right button to look around. **Tab**
+frees the pointer and **C** resumes mouse flight.
 The pilot at first exit runs the pod controls. The other player works
 at the outer solar hinge.
 
@@ -244,8 +285,8 @@ A bent wing loads its hinge. The motor relieves that force so the pin
 can slide back in. As it seats, the spring relaxes. Turning too quickly
 loads the hinge again. The operator can ease it back into the band.
 The ratchet holds progress if you let go. To use the keyboard, **F**
-activates the highlighted action. **Shift + A/D** steers the motor and
-**Shift + D** winds the crank.
+activates the highlighted action. **Ctrl + A/D** steers the motor and
+**Ctrl + D** winds the crank.
 
 If you drift away the tool comes with you. Press **F** to return, face
 the socket and refit the tool. Solo, inspect first, fly to the motor
@@ -331,17 +372,25 @@ to land and climb back.
 2. Launch east. The cover splits above 6.5 km. Keep Lark attached.
    Power the radio and fly the transfer and capture from **Around Oru**. Aim for
    a circular orbit near 15 km. Check both high and low points in **I**.
+   Press **G** to choose a landing. Pick a point near the blue track for a
+   cheaper trip. Compare the extra Δv with a polar landing. The engineer
+   sets the course, or chooses **Fly direct** to land downrange.
 3. At 1× the pilot chooses **Separate Lark** or presses **Space**.
    Springs open the joint. Small jets move the lander sideways so the
    exhaust will miss the ship. The engineer selects **Extend legs**.
-   The main engines start after nine seconds.
+   After nine seconds Lark can brake directly or coast to the next
+   burn. For a selected landing, watch the countdown and agree on warp.
+   A change of plane turns the orbit when the two paths cross.
 4. Check **O** together. First lose sideways speed to avoid skidding.
    With no air on Oru, only thrust can slow the fall. The landing computer
    lets gravity pull you down before braking. The feet must lock at least
-   two seconds before touchdown. Aim for 2.5 m/s or less.
+   two seconds before touchdown. Aim for 2.5 m/s or less. Below 115 m
+   check the slope on radar. A steep approach costs more fuel. Only a
+   safe touchdown adds the landing to **Tracking → Surface**.
 5. The engineer chooses **Take sample**. Wait for the drill to retract.
    The pilot selects **Lift off**. Lark climbs to a 3.1 km parking orbit.
    It circles faster down here, so you can catch up with the orbiter.
+   Lark may need to coast to the next crossing to turn back into its plane.
 6. **Plan reunion** and compare paths in **M**. Agree on fast coasts
    between the two timed burns. The first raises the high point. The
    second matches velocity. The ships hold about 23 m apart. The port
@@ -366,7 +415,14 @@ Open the Oru page in Mission Control. **First tracks** and **Waystation core**
 can fly in either order. The first finds a site on the ground. The
 second establishes a radio link for the later deliveries.
 
-**First tracks.** Check that Lark carries Trail. Fly the lunar
+**First tracks.** Select Lark in assembly and choose **Load Trail frame**.
+Open [Build Trail](README.md#build-trail). Choose a drive, wheels, battery,
+survey mast and collector. Try a light, fast survey vehicle. Then change
+the drive and test it with a habitat on the rack. Which would you rather
+have waiting for you when you start construction? Compare the carrier’s
+Δv before launch and the estimated return margin in Oru orbit.
+
+Fly the lunar
 landing from **Oru and back** and seal a rock sample. The engineer selects **Board
 Trail**. On the first flight you unload the rover itself. Later flights
 find it parked beside the landing pad.
@@ -375,7 +431,8 @@ find it parked beside the landing pad.
   the displayed stopping distance as the slope changes. At speed, a
   sharp corner can demand more sideways force than the tyres can supply.
   Slow down before turning. T gives a view from above.
-- **Engineer** · Select A, B or C with 1–3. Once parked within 8 m,
+- **Engineer** · Select A, B or C with 1–3. Once parked within 8 m
+  with stereo optics or 12 m with telephoto,
   turn the mast with Q/E to centre the dot. Shift slows the movement.
   Press F and keep the instrument steady for 2.4 s. The mast holds its
   compass heading as the rover turns. Measure at least two separate sites.
@@ -385,8 +442,11 @@ find it parked beside the landing pad.
   A second hold at the nearby instrument point installs a seismometer.
   Try comparing two passes at different speeds. The outcrop at Lark
   is for practice and does not qualify as one of the three sites.
-- **Together** · Compare sunlight and ice in **M**. Which resource will
-  run short if you grow food here? Park at a measured site and press
+- **Together** · Compare sunlight, ice and ore in **M**. Each new
+  measurement gives a place its name. Which resource will run short
+  after four days growing greens? Which soil will make foundations faster?
+  Stop and choose **Return without beacon** twice to fly another survey
+  before settling. To complete First tracks, park within 8 m of a measured site and press
   **F** to plant the beacon. On a replay the existing beacon stays put.
   You can still add readings for the third site.
 
@@ -520,8 +580,9 @@ yield 5.36 kg. Which leaves more days in reserve at your site?
 
 **Supply line.** Choose mixed stores, water tanks, rations or battery
 packs. Compare the expected days after delivery with the freight mass.
-Full tanks cap what you can keep. **Prepare supply flight** loads the
-chosen pallet. Verify the cargo on Lark, fly it to the beacon and recover.
+Full tanks cap what you can keep. **Prepare supply flight** opens a
+plan with the chosen pallet. Keep the current rocket or start with
+one pod. Verify the cargo on Lark, fly it to the beacon and recover.
 Each delivery attempts one four-day shift using the last committed crop.
 Changing the preview alone never spends supplies or changes that crop.
 
@@ -532,12 +593,9 @@ shipment. The running totals track days, harvest, driving and supply runs.
 
 ## Lunar freight
 
-To begin here, select **Lunar start** on the title screen. You take over
-at Copper Ridge after the survey and relay flights. The first team left
-a seismometer and a suggested layout. To change it, open **Campus →
-Tracking → Site plan**. Each footprint stays movable until you set its
-foundation. You can keep playing this chapter in its own save or return
-to your original program through **Host a program**.
+After the crew recovers **First tracks** and **Waystation core**, open
+**Campus → Tracking → Site plan**. Each footprint stays movable until you
+set its foundation. Your program keeps the crew's progress between launches.
 
 **One flight can finish several objectives
 and one objective can take several flights.** Keep as many projects open
@@ -549,6 +607,12 @@ Press **J** in assembly or on campus. From the program map, select an
 available project and choose **Plan a shipment**. Pick a pallet for each
 Lark rack and decide where it gets on and off. The orbiter's cargo bay
 is separate. It can still carry a satellite or station supplies.
+
+Choose **Use our rocket** to keep your design or **Start with one pod**
+for a fresh build. The crew can plan the load first. Fit the Lark stage
+above the nose in **Modules** to load the order, then add a radio, solar
+wings and a docking collar. Press **J** to review the plan with your own
+vehicle's mass and fuel. Select Lark and **Unload** to clear its racks.
 
 | Route | On Ardin | At Waystation | At the outpost |
 | --- | --- | --- | --- |
@@ -569,7 +633,10 @@ The combined route earns **Power and ice**, **Room to breathe** and
 Bring the residents on a separate flight once the air system works.
 
 - In **Flight review**, compare the two rockets with exactly the same load.
-  The heavy preset uses a wider core and longer upper and side tanks.
+  The heavy example uses a wider core and longer upper and side tanks.
+  To build it, try full tanks, Heron engines, a 3.2 × 2.4 m upper tank,
+  a 4.1 × 2.8 m lower tank and 3.6 × 1.5 m side boosters. Compare
+  other sizes and engine choices in the hangar.
   **Two singles** compares launching the pallets separately. Mass adds
   across the two launches. The smaller of their two Δv budgets is the
   one to plan around. The stock forecast always describes your selected
@@ -665,10 +732,10 @@ unload B. Each unit still needs a spacewalk. You can also carry a
 
 ### Practise the two jobs
 
-Choose **EVA lab** on the title screen. You start docked at Oru. A
+After **Orbital harbour**, open **EVA lab** on campus. You start docked at Oru. A
 second player can join over LAN. **P** opens a pocket guide in the lab.
 **H** opens it during a Waystation installation on a regular flight.
-Use **Esc** to restart with the habitat, truss or pier. Practice leaves
+Use **Esc** to revisit a module you have installed. Practice leaves
 your project ledger and flight saves alone.
 
 1. **Inside**, the engineer selects **Lift module**. The boom takes the
@@ -678,7 +745,7 @@ your project ledger and flight saves alone.
 2. **Rigger**, fly to the rack on Lark. **F** helps you approach. Use
    **G** when you can reach both handles. Press **F** again to stop
    about half a metre from the socket. For a keyed connector, roll with
-   **comma** or **period** until the needle centres. **Z** uses the
+   **Q** or **E** until the needle centres. **Z** uses the
    suit jets to align it for you.
 3. **Mechanic**, while the rigger is in transit, fly to the **upper**
    fastener with **F**. Hold **F** or hold the driver button. Release
@@ -694,8 +761,10 @@ your project ledger and flight saves alone.
    Stay still until the instrument finishes. Moving away interrupts the
    reading. The next task depends on what you brought. Stay outside.
 
-Try flying without the approach aid. **WASD** and **Q/E** thrust relative
-to your view. Arrows turn your body. Hold **Shift** for smaller inputs.
+Try flying without the approach aid. **W/S** moves you forward and back
+along the sight as your suit turns. **A/D** slides sideways. **Space** lifts and
+**Shift** lowers. Use the mouse or arrows to turn, **Q/E** to roll and **Y**
+to face the ship. Hold **Option** or **Alt** for smaller inputs.
 Your reaction control system (RCS) changes your speed. Letting go of
 a thrust key leaves you coasting. Releasing a rotation key fires the
 opposing jets to settle your turn. Compare the same burst while carrying
@@ -726,16 +795,16 @@ one work point to the next.
 
 ### Fly the crossbeam together
 
-Choose **Beam lift** from the title screen to practise the truss
+After **Power truss**, choose **EVA lab → Esc → Beam lift** to practise
 without flying a shipment. Each suit approaches its end with **F**
 and takes the handle with **G**. Once both grip, try a short upward
 burst on one pack. Watch the far end. Now try the same burst on both.
 The offset between the force and the centre of mass determines how
 much the beam turns.
 
-Both tap **Z** to level. Use **W** to lift and **X** together to brake.
-**Q** closes the gap to the station. Make small corrections with
-**Shift**. Press **F** when your end is level, within 18 cm and below
+Both tap **Z** to level. Use **Space** to lift and **X** together to brake.
+**W** closes the gap to the station. Make small corrections with
+**Option** or **Alt**. Press **F** when your end is level, within 18 cm and below
 0.22 m/s. The first catch becomes a pivot. The second suit can swing
 the free end into its catch. Once both clamps pull home, use **F** to
 approach each bolt. Hold **F** to drive and release in the green band

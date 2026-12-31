@@ -6,6 +6,7 @@ extends RefCounted
 
 const Size := preload("res://game/model/dimensions.gd")
 const Cargo := preload("res://game/model/cargo.gd")
+const TrailKit := preload("res://game/model/rover_kit.gd")
 const FORMAT := 7
 const KINDS := ["nose", "command", "tank", "engine", "decoupler"]
 const STANDARD := ["radial", "chute", "shield", "gravity", "light", "mapper"]
@@ -77,8 +78,20 @@ const NOSES := {
 }
 
 
+static func freight_kg(load: String, holder: Dictionary) -> float:
+	if load=="scout" and "rover_kit" in holder: return TrailKit.mass(holder.rover_kit)
+	return CARGO_KG[load]
+
+
 static func empty(first_id: int = 1) -> Dictionary:
 	return {"version": FORMAT, "revision": 1, "next_id": first_id, "parts": [], "kits": [], "connections": []}
+
+
+static func pod(first_id: int = 1) -> Dictionary:
+	var design := empty(first_id)
+	insert(design, 0, "command")
+	design.revision = 1
+	return design
 
 
 static func starter(boosters: bool = true, first_id: int = 1) -> Dictionary:
@@ -264,7 +277,7 @@ static func dry_kg(part: Dictionary) -> float:
 		return KIT_MASS.bay + LOAD_MASS[part.payload]
 	if part.kind == "lander":
 		var manifest: Dictionary = part.get("manifest",{})
-		return LARK_DRY + (Cargo.XL_DRY if Cargo.wide(manifest) else 0.0) + CARGO_KG[part.payload] + Cargo.mass(Cargo.loaded(manifest))
+		return LARK_DRY + (Cargo.XL_DRY if Cargo.wide(manifest) else 0.0) + freight_kg(part.payload,part) + Cargo.mass(Cargo.loaded(manifest))
 	if part.kind in KIT_MASS:
 		return KIT_MASS[part.kind]
 	return FIXED[part.kind][2]
@@ -411,6 +424,9 @@ static func decode(raw: Variant) -> Dictionary:
 			if not lookup(design, entry.id).is_empty() or not entry.get("kind") in kinds:
 				return {}
 			var part := {"id": int(entry.id), "kind": str(entry.kind)}
+			if "rover_kit" in entry:
+				if raw.version<7 or part.kind!="lander" or entry.get("payload")!="scout" or not TrailKit.valid(entry.rover_kit,false): return {}
+				part.rover_kit = entry.rover_kit.duplicate()
 			if "profile" in entry:
 				if raw.version<7 or part.kind!="nose" or not entry.profile is String or entry.profile not in NOSES: return {}
 				part.profile = entry.profile
@@ -488,6 +504,10 @@ static func valid_fill(fill: Variant) -> bool:
 
 static func check(design: Dictionary, for_launch: bool=true) -> String:
 	var lark := kit(design,"lander")
+	if "rover_kit" in lark:
+		if lark.payload!="scout": return "Only Trail can carry rover parts."
+		var assembly := TrailKit.issue(lark.rover_kit)
+		if assembly!="": return assembly
 	if "manifest" in lark:
 		if lark.payload!="empty": return "Use the freight plan for both Lark racks."
 		var issue := Cargo.capacity_issue(lark.manifest)

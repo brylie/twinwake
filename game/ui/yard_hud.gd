@@ -27,7 +27,7 @@ static func advise(state: Dictionary, seat: int) -> Dictionary:
 	if suit.mode=="board": return cue("Returning to the hatch","Brake or use your jets to take over.")
 	if suit.mode=="rescue": return cue("Safety burn","Your pack is braking at the end of the line.")
 	if suit.station=="inspect":
-		if f.is_empty(): return cue("Station inspection","Fly with WASD and Q/E. Brake with X and board with V.","board","Board   V")
+		if f.is_empty(): return cue("Station inspection","WASD to fly. Space up, Shift down. Drag to turn.","board","Board   V")
 		return cue(Yard.TESTED[f.kind]+"   ·   Joint secure","Return to the ship to deploy the module.","board","Board   V")
 	if suit.station in ["beam","beam_bolt","install"]: return Team.advise(f,suit,state.crew.size()==2,s.time)
 	var rig: bool = suit.station=="rig"
@@ -59,7 +59,7 @@ static func advise(state: Dictionary, seat: int) -> Dictionary:
 		if error.z>0.88 or absf(error.x)>0.13 or absf(error.y)>0.13:
 			return cue("Carry the "+part.to_lower(),"Fly to the marked socket. The pack stops 52 cm out.","approach","Approach   F")
 		if suit.angle>0.20 or Walk.angular(suit).length()>0.17:
-			var direction := "comma" if suit.roll>0 else "period"
+			var direction := "E" if suit.roll>0 else "Q"
 			return cue("Match the key   ·   %.0f°" % rad_to_deg(suit.angle),"Roll with "+direction+" or press Z for RCS alignment.","index_unit","Roll assist   Z")
 		if Walk.velocity(suit).length()>Yard.MAX_RATE:
 			return cue("Brake before contact","Slow below 0.24 m/s. Use one short pulse to close.","brake","Brake   X")
@@ -200,7 +200,7 @@ static func gauge(c: UI, suit: Dictionary, f: Dictionary) -> void:
 	c.line(needle,y+32,needle,y+57,UI.BG,5)
 	c.line(needle,y+32,needle,y+57,UI.PAPER,2.5)
 	if indexing:
-		c.label(x+14,y+77,"Roll , / .    ·    Hold Shift for fine jets",14,UI.PAPER)
+		c.label(x+14,y+77,"Roll Q/E   ·   Hold Alt / Option for fine jets",14,UI.PAPER)
 	elif rig:
 		c.label(x+14,y+77,"Closing %+.2f m/s    ·    Limit 0.24" % (-suit.vz),14,UI.SEA if absf(suit.vz)<=Yard.MAX_RATE else UI.RED)
 	else:
@@ -267,7 +267,7 @@ static func guide(c: UI) -> void:
 		c.label(left,y+119,title,16,UI.GOLD if col==0 else UI.SEA,true,348)
 		var rig := ["F to approach the rack. G to grip or let go.",
 			"F again stops you 52 cm from the socket.",
-			"Roll with , or . to line up the key. Z assists.",
+			"Roll with Q/E to line up the key. Z assists.",
 			"Tap J once to coast in. K pulses back out.",
 			"F within 15 cm to latch. T recalls a lost unit.",
 			"After both bolts, press F to test. Stay still."]
@@ -281,7 +281,7 @@ static func guide(c: UI) -> void:
 			c.label(left,y+145+row*23,rig[row] if col==0 else bolt[row],15,UI.PAPER,false,345)
 	c.line(x+18,y+277,x+748,y+277)
 	c.label(x+20,y+301,"RCS",15,UI.SKY,true)
-	c.label(x+102,y+301,"WASD and Q/E thrust. Arrows turn. Shift trims. Release to coast or X to brake.",15)
+	c.label(x+102,y+301,"WASD to fly. Space up, Shift down. Drag or arrows to turn, Q/E to roll. X brakes.",15)
 	c.label(x+20,y+329,"Crew",15,UI.SKY,true)
 	c.label(x+102,y+329,"B changes jobs with hands free. R shows the joint. Solo suits switch tools for you.",15)
 	c.label(x+20,y+357,"Finish",15,UI.SKY,true)

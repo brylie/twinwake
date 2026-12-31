@@ -116,7 +116,10 @@ func draw(c: UI) -> void:
 		c.button("program:"+key,Rect2(31+tab*169,83,160,36),TABS[key],UI.SEA if page==key else UI.FIELD,true,15)
 		tab += 1
 	c.button("campus",Rect2(708,83,138,36),"Campus    K",UI.FIELD,true,15)
-	c.button("free_flight",Rect2(878,24,179,44),"Free flight",UI.FIELD,c.link.seat==1,16,"Open the unrestricted hangar.")
+	if state.assignment=="":
+		c.button("return_program",Rect2(878,24,179,44),"Program hangar",UI.FIELD,c.link.seat==1,16,"Return to the crew’s program rocket and earned hardware.")
+	else:
+		c.button("free_flight",Rect2(878,24,179,44),"Free flight",UI.FIELD,c.link.seat==1,16,"Set this build aside and try any part in the sandbox.")
 	c.button("hangar_view",Rect2(1068,24,184,44),"Back to hangar",UI.FIELD,true,16)
 	c.line(873,87,873,726,Color("2a425baa"))
 	var hover := ""
@@ -141,7 +144,7 @@ func draw(c: UI) -> void:
 		c.paragraph(622,620,207,"Optional branches stay open as the base grows.",14,MIST,20)
 	elif page=="oru":
 		var o: Dictionary = state.outpost
-		var place: String = Program.Outpost.Ground.SITES[o.site].name if o.site>=0 else "Site not selected"
+		var place: String = Program.Outpost.Ground.title(o.site,o) if o.site>=0 else "Site not selected"
 		c.box(Rect2(36,465,246,199),Color("0c1c33ec"),12,UI.EDGE)
 		c.label(55,497,"FIELD REPORT",13,UI.SKY,true)
 		c.label(55,530,place,19,UI.PAPER,true)
@@ -155,7 +158,7 @@ func draw(c: UI) -> void:
 		c.label(spec[0]+14,726,spec[2],14,MIST)
 	if state.assignment!="":
 		c.label(600,726,"Current    "+Program.FLIGHTS[state.assignment].name,14,UI.GOLD,true,245,HORIZONTAL_ALIGNMENT_RIGHT)
-	c.footer(state.program_error if state.program_error!="" else "Both seats can browse. The host chooses the flight. Earn each award by returning safely.")
+	c.footer(state.program_error if state.program_error!="" else "Recover safely for RP. Buy equipment in Technology or save up. Re-fly a completed mission for +1 RP.")
 
 
 func terminal(c: UI, state: Dictionary) -> void:
@@ -166,9 +169,14 @@ func terminal(c: UI, state: Dictionary) -> void:
 	var cargo := "%d / %d berths" % [d.rack.size(),Program.Cargo.RACK]
 	if d.pier: cargo += "     ·     %d / %d cold lockers" % [d.cold,Program.Cargo.COLD]
 	elif d.depot: cargo += "     ·     Next up, "+("Ferry pier" if d.truss else "Power truss")
-	c.label(59,654,cargo if d.depot else "Practise building in orbit with either seat.",15,UI.SEA)
+	c.label(59,654,cargo if d.depot else "Recover your flights to open station services.",15,UI.SEA)
 	c.button("logistics:stock",Rect2(444,614,160,43),"Station stores",UI.FIELD,true,15)
-	c.button("eva_lab",Rect2(615,614,200,43),"EVA lab    E",UI.SEA,c.link.seat==1,16,"Start docked in a simulator. Career progress is safe.")
+	if exercise() in state.practices:
+		c.button("eva_lab",Rect2(615,614,200,43),"EVA lab    E",UI.SEA,c.link.seat==1,16,"Practise the completed assembly in orbit.")
+
+
+func exercise() -> String:
+	return {"truss":"truss","pier":"pier"}.get(selected,"loft")
 
 
 func path(c: UI, before: String, after: String, records: Dictionary) -> void:
@@ -210,7 +218,7 @@ func path(c: UI, before: String, after: String, records: Dictionary) -> void:
 func badge(c: UI, id: String, records: Dictionary, hovered: bool) -> void:
 	var p: Vector2 = locations[id]
 	var earned := id in records
-	var ready := Program.available(id,records)
+	var ready := Program.ready(id,records,c.link.state.research)
 	var chosen := selected==id
 	var tint := UI.SEA if earned else (READY if ready else MUTED_LINE)
 	if chosen:
@@ -365,54 +373,93 @@ func insignia(c: UI, at: Vector2, id: String) -> void:
 	c.draw_set_transform(Vector2.ZERO)
 
 
+static func equipment(id: String) -> String:
+	var parts := PackedStringArray()
+	for kind: String in Program.FLIGHTS[id].parts: parts.append(Program.Assembly.NAMES[kind])
+	if id=="scout": parts.append("Trail rover")
+	return ", ".join(parts)
+
+
+static func research_list(nodes: Array) -> String:
+	var names := PackedStringArray()
+	for id: String in nodes: names.append(Technology.NODES[id].name)
+	return ", ".join(names)
+
+
 func info(c: UI, records: Dictionary) -> void:
 	var item: Dictionary = Program.FLIGHTS[selected]
 	var shipping := selected in Program.Cargo.PROJECTS
 	var ready := Program.available(selected,records)
 	var host := c.link.seat==1
 	var x := 899.0
+	var state := c.link.state
+	var pending := Program.pending(selected,state.research)
+	var cost := Technology.cost(pending)
+	var short := cost-Technology.balance(records,state.research)
 	var status := "RECOVERED" if selected in records else ("AVAILABLE" if ready else "LOCKED")
-	var reward := "PROJECT" if shipping else "MISSION"
-	if selected not in records: reward += "    ·    +%d RP" % Technology.PER_MILESTONE
-	c.label(x,119,reward,15,UI.GOLD,true)
-	c.label(x,119,status,14,UI.SEA if selected in records else UI.MUTED,true,343,HORIZONTAL_ALIGNMENT_RIGHT)
-	c.label(x,167,item.name,29,UI.PAPER,true)
-	c.paragraph(x,202,342,item.goal,17,UI.PAPER,23)
-	c.label(x,293,"WHY IT WORKS",13,UI.SKY,true)
-	c.paragraph(x,319,342,item.why,16,MIST,21)
-	c.label(x,420,"FLY TOGETHER",13,UI.SKY,true)
-	c.paragraph(x,447,342,item.crew,16,MIST,21)
-	c.line(x,512,x+343,512)
-	c.label(x,540,"OPTIONAL CHALLENGES" if selected=="hop" else "BEFORE THIS FLIGHT",13,UI.MUTED,true)
+	if cost>0 and ready: status = "RESEARCH NEEDED"
+	var reward := "REPEAT     +%d RP" % Technology.REPEAT if selected in records else "RECOVERY     +%d RP" % Technology.PER_MILESTONE
+	if shipping and selected not in records: reward = "MILESTONE     +%d RP" % Technology.PER_MILESTONE
+	c.label(x,110,reward,14,UI.GOLD,true)
+	c.label(x,110,status,13,UI.SEA if selected in records else UI.MUTED,true,343,HORIZONTAL_ALIGNMENT_RIGHT)
+	c.label(x,149,item.name,28,UI.PAPER,true)
+	c.paragraph(x,180,344,item.goal,16,UI.PAPER,20)
+	c.label(x,261,"WHY IT WORKS",13,UI.SKY,true)
+	c.paragraph(x,284,344,item.why,15,MIST,19)
+	c.label(x,365,"FLY TOGETHER",13,UI.SKY,true)
+	c.paragraph(x,388,344,item.crew,15,MIST,19)
+	c.line(x,452,x+343,452)
+	c.label(x,472,"OPTIONAL CHALLENGES" if selected=="hop" else "BEFORE THIS FLIGHT",13,UI.MUTED,true)
 	if item.needs.is_empty():
-		challenge(c,"light",records,569)
-		challenge(c,"precision",records,593)
+		challenge(c,"light",records,496)
+		challenge(c,"precision",records,518)
 	else:
 		for i in range(item.needs.size()):
 			var id: String = item.needs[i]
-			var rect := Rect2(x,549+i*24,342,24)
+			var rect := Rect2(x,478+i*22,342,22)
 			var hover := c.hot("need:"+id,rect)
 			c.label(x,rect.position.y+18,Program.FLIGHTS[id].name,15,UI.GOLD if hover else UI.PAPER,true)
 			c.label(x,rect.position.y+18,"Done" if id in records else "View  ›",14,UI.SEA if id in records else UI.MUTED,true,342,HORIZONTAL_ALIGNMENT_RIGHT)
-		if selected=="edge": challenge(c,"pair",records,593)
-		if selected=="arc": challenge(c,"survey",records,593)
-	c.label(x,624,Program.Logistics.progress(c.link.state.outpost.freight,selected) if shipping else "AFTER RECOVERY",13,UI.MUTED,true)
-	c.label(x,649,item.award,15,UI.SEA,true,348)
-	var title := "Fly again" if selected in records else "Prepare flight"
+		if selected=="edge": challenge(c,"pair",records,518)
+		if selected=="arc": challenge(c,"survey",records,518)
+	c.label(x,545,"REQUIRED EQUIPMENT",13,UI.SKY,true)
+	var budget := "%d RP to research" % cost if cost else "Available"
+	if short>0: budget = "%d RP   ·   %d short" % [cost,short]
+	c.label(x,545,budget,14,UI.GOLD if cost else UI.SEA,true,344,HORIZONTAL_ALIGNMENT_RIGHT)
+	c.paragraph(x,567,344,equipment(selected),14,UI.PAPER,18)
+	if cost>0:
+		var list := research_list(pending)
+		c.paragraph(x,628,344,"Research  ·  "+list,14,UI.GOLD,18)
+		if ready:
+			var first: String = pending.front()
+			var action := "bench:tech:"+first
+			var name: String = Technology.NODES[first].name
+			if short>0:
+				c.button("replay:hop",Rect2(x,673,165,52),"Replay First splash",UI.GOLD,true,15,"Review First splash. A successful repeat earns 1 RP plus any new bonuses.")
+				c.button(action,Rect2(x+175,673,171,52),"Technology   ›",UI.FIELD,true,16,"Review "+name+" and its cost.")
+			else:
+				c.button(action,Rect2(x,673,346,52),"Review "+name+"    ›",UI.GOLD,true,17,"Review your options in Technology. Only the host can confirm a purchase.")
+			return
+	elif shipping:
+		c.label(x,628,Program.Logistics.progress(state.outpost.freight,selected),14,UI.SEA,true,344)
+	else:
+		c.paragraph(x,628,344,"Tip  ·  "+item.hint,14,UI.SEA,18)
+	var title := "Start with one pod"
 	if selected=="courier" and ready:
 		if c.link.state.outpost.freight.cold==0:
 			c.button("logistics:courier",Rect2(x,673,346,52),"Send cases to the pier",UI.GOLD,true,18)
 			return
-		title = "Prepare courier"
 	elif shipping and ready:
 		title = "Plan a shipment"
 		c.button("logistics:"+selected,Rect2(x,673,346,52),title,UI.GOLD,true,18)
 		return
 	if not host: title = "Host selects the flight"
 	elif not ready: title = "Complete prerequisites"
-	if host and ready and selected in Program.SUBORBITAL+["orbit"] and not c.link.state.design.parts.is_empty() and Program.hardware_issue(c.link.state.design,records,c.link.state.research)=="":
-		c.button("prepare",Rect2(x,673,160,52),"New kit",UI.FIELD,true,16,"Replace the rocket with this mission’s starting parts.")
-		c.button("keep_rocket",Rect2(x+169,673,177,52),"Use rocket",UI.GOLD,true,16,"Keep the rocket in the bay and adapt it to this flight.")
+	var d: Dictionary = c.link.state.design
+	var pod_only: bool = d.parts.size()==1 and d.parts[0].kind=="command" and d.kits.is_empty()
+	if host and ready and not d.parts.is_empty() and not pod_only and Program.hardware_issue(d,c.link.state.research)=="":
+		c.button("prepare",Rect2(x,673,163,52),"Start with one pod",UI.FIELD,true,15,"Replace the shared rocket with a single command pod.")
+		c.button("keep_rocket",Rect2(x+172,673,174,52),"Use our rocket",UI.GOLD,true,16,"Keep the rocket in the bay and adapt it to this flight.")
 		return
 	c.button("prepare",Rect2(x,673,346,52),title,UI.GOLD,host and ready,18)
 

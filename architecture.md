@@ -8,7 +8,7 @@ send intentions through `Session.command`. Only the host advances `Flight`.
 A client renders a snapshot, controls its own camera, and has no separate
 physics simulation to reconcile.
 
-`Link` uses protocol 11 on TCP 42821 for one guest on a trusted LAN. `Channel`
+`Link` uses protocol 12 on TCP 42821 for one guest on a trusted LAN. `Channel`
 frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
 partial reads and writes and times out silent peers after eight seconds.
 Idle seats send a heartbeat every second of wall time. Each poll checks
@@ -32,8 +32,20 @@ clear votes and reset the clock to 1×. Rejoining gets a complete snapshot.
 
 `Program.FLIGHTS` defines named milestones, each with prerequisites,
 equipment, steps, a science question in `MissionPanel` and a reward.
-`Session` selects a blueprint and keeps the previous free-flight design
-while the group is in the program. It checks unlocks on edit and preflight.
+`Session` starts the program with one command pod and an eligible mission
+before the first snapshot. An empty assignment identifies the sandbox.
+The host can carry a vehicle forward or start from one pod. The program
+checks hardware on assignment, edit, refit, restore and preflight.
+Successful recovery stores the player's launch design as the optional
+`rocket` field in the program file. The next session validates that design
+against the current unlocks and falls back to one pod if needed.
+Switching to Free flight sets aside the program draft, assistance setting,
+active cutoff cue and cargo order in memory. Returning via Program hangar
+assigns fresh part IDs and binds the cue to the new revision. Closing the
+session drops these drafts. The crew can explicitly save unfinished work.
+Cargo orders can wait in `pending_freight` until the crew fits Lark.
+Removing the stage or clearing the rocket retains a valid order.
+Reference vehicles supply the comparison figures and Free flight rehearsals.
 `Flight.measure` and the command handlers record real thresholds and
 operations. `Program.remaining` checks this attempt's events and recovery.
 After splashdown, `Session.award` binds any completed milestones to that
@@ -48,6 +60,9 @@ Answers have no effect on access to later assignments.
 Ardin Space Centre is the 3D entry point for the program. Mission Control,
 Vehicle Assembly, Tracking, Life support and the technology tree all read
 the same host state.
+`Program.PRACTICE_MISSIONS` maps each exercise to a recovery. The host checks
+starts and restarts in both modes. The menu and hotkeys share the resulting
+list of allowed activities. Restart checks run before closing the current lab.
 The Rover Lab borrows the current seats and starts a temporary flight
 at the lunar surface. It uses the actual driving, work and commissioning
 rules. Leaving it restores the prior design and assignment without
@@ -95,7 +110,9 @@ The nose starts at zero. Each lower port adds the preceding length in metres.
 The radial pair attaches to opposite sides of the last tank, sensors to the
 first tank, and recovery gear to the pod. Connections are regenerated and
 checked on load. `Rig` builds meshes at runtime. The hangar orthographic
-camera keeps a fixed world scale across edits. Carrier height and diameter
+camera keeps a fixed world scale across edits. The hangar projects each
+booster from its base and nose, then registers the far booster, core and
+near booster in depth order. Both targets reserve one pair. Carrier height and diameter
 set the engine positions, booster spacing and EVA anchors. The launch
 envelope adds the fairing to height and accounts for booster span. While
 the cover is fitted, drag uses its projected area plus the two side
@@ -212,8 +229,10 @@ Lagrange coefficients.
 
 Each player can run `TestRange.rehearse` locally. It makes a new pad
 state, holds the clamps, applies the launch ramp, slews at the selected
-turn height and stages immediately on burnout. It uses `Vehicle.integrate`
-at the host's 60 Hz during the launch ramp, then steps by 0.05 s under
+turn height and stages immediately on burnout. As in manual flight, burnout
+ends a turn at the achieved attitude. It uses `Vehicle.integrate` at
+the host's 60 Hz during the launch ramp and through a planned turn.
+It otherwise steps by 0.05 s under
 power or in air and up to 0.5 s while coasting in vacuum. The plot
 ends at the apex, impact, 180 s or 40 km. Landing range, descent and
 circularization lie outside this approximation. A predicted shortfall
@@ -244,20 +263,30 @@ costs and capability prerequisites. `ProgramMap` and `TechnologyTree`
 keep independent local selections. Inspecting either graph leaves
 the shared assignment, airframe and locks unchanged.
 
-The program owns an ordered list of purchases. The host derives the
-balance from 1 starting point, 2 per unique milestone and 1 per bonus,
-less the cost of purchases still outside standard issue. The records
-hold each crew’s best fuel load, hand cutoff accuracy, tank count and
-high-altitude survey. These survive worse flights. Failed attempts,
-rehearsal and free flight earn no points. No mutable balance is sent or
-saved. A multi-milestone return earns credit for each new record.
+The program owns an ordered list of purchases. Both seats derive
+the balance from one starting point, three per unique milestone, one
+per successful repeat and one per challenge, plus any migration credit
+and less the full cost of purchased nodes. The records hold each crew’s
+best fuel load, hand cutoff accuracy, tank count and high-altitude
+survey. These survive worse flights. Failed attempts, rehearsal and
+Free flight earn no points. No mutable balance is sent or saved.
 
-`Technology.STANDARD` guarantees the equipment for the next compulsory
-vehicle. A prerequisite can come from the standard inventory or from
-a purchase. A paid item that enters standard issue remains in the list
-but stops costing points. This preserves the purchase revision and
-prevents two refunds for the same part. `Session` validates the revision,
-prerequisites, balance and host seat before committing a choice. A
+A new launch of a completed assignment carries the next repeat number
+in `training.replay`. The coast save retains that number. The host pays
+it only when the flight succeeds and the record is still one repeat
+behind. A first flight and older coasts lack that number. Restoring an
+already paid flight earns no further repeat points. Multi-project returns
+pay for every new milestone, with no repeat bonus on top.
+
+`Program.required` maps fittings to research and includes Trail on
+First tracks. `Technology.missing` walks prerequisites in purchase order,
+counting shared nodes once. The briefing, host assignment, restored
+flights, preflight and peer checks use the same requirements. The
+starter equipment can complete First splash. Every required purchase
+along each shortest mission path fits its budget before challenge or
+replay income. Guidance, larger tanks and staging remain optional.
+`Session` validates the revision, prerequisites, balance and host seat
+before committing a choice. A
 guest can send a suggestion. The host never spends on its receipt.
 Suggestions clear on disconnect, purchase or launch. Both peers validate
 the ordered list against the same records. The host checks restrictions
@@ -276,7 +305,10 @@ The pad waits for ignition. A liquid engine consumes propellant during
 the 2.8 s hold. Release power depends on loaded weight. Available thrust
 ramps up over another 6.5 s. Solids ignite at release after a cancellable
 countdown. They run at full thrust until empty. Hand flight starts on
-for the three suborbital lessons. Manual staging separates the next
+for the three suborbital lessons and stays available on all assignments.
+Only crews that research Guidance can enable program ascent assist.
+The manual turn follows the selected heading, including polar courses.
+Manual staging separates the next
 engine from the spent stage and waits for throttle input. Assisted
 orbital launch follows the selected course, coasts to a predicted apex
 and matches circular speed near 12 km. The introductory flights use
@@ -468,6 +500,25 @@ relative guidance arrest the separation speed, translate radially by
 and consumes Lark fuel. The craft slews to retrograde while moving
 clear. The camera follows the two origins through the change of frame.
 
+A pin in `LandingCourse` is a pair of integer millidegrees on the
+body-fixed sphere. The next node is the intersection of the current
+plane and the closest plane containing the target. Bracket the time
+on the Kepler ellipse. Rotate the transverse velocity there, retaining
+the radial component, and charge Lark for the impulse. Brake 0.175 radians
+before the pin and close the remaining distance with the engines.
+Keep the parked ship on its original path. After ascent any reverse
+plane change happens at an intersection before planning the rendezvous.
+Even if the lander misses the pin, the crew logs the actual landing fix
+and uses the two orbital planes to get home. Saving a direct descent
+keeps the pin clear when the crew resumes the flight.
+
+The chart uses a conservative estimate calibrated against the steepest
+landings from 5–26 km. Apply the rocket equation to the loaded descent,
+unload the pallet, add return cases and budget 353 m/s for ascent, the
+second plane change, the first rendezvous burn and 75 m/s in reserve.
+An estimate can warn the crew without ruling out a flight. The actual
+trajectory and any refuelling use the regular physical model.
+
 Assisted descent and ascent integrate thrust, fuel use and gravity.
 The two engines produce up to 19 kN combined with 2,240 m/s exhaust velocity. Landing
 requires deployed legs and speed ≤ 2.5 m/s. The drill takes 2.75 seconds.
@@ -493,26 +544,83 @@ conic and remains on the Oru chart. Both ships use the same clock.
 
 ## Oru field and research
 
-The driving field uses metres east and south of Lark. A 97 m radio
-boundary encloses three graded sites and a field of rocks. `LunarGround`
-interpolates the same 1 m triangles the player sees beneath each tyre.
-The four contact samples set the pitch, bank and mean ground height.
-At a crest, the vehicle can leave the surface and follow a ballistic
-path. Gravity is Oru's μ/R², about 3.06 m/s², for every load.
+Each host keeps a separate Oru seed for its program and sandbox.
+`LunarAtlas` groups nearby fixes using the rounded unit vector scaled
+by 240. This groups fixes on either side of the date line and near a
+pole. A surface region is a seed and an actual landing fix. Both seats
+derive the same terrain, inclined touchdown plane, three work areas,
+rocks and mineral deposits. A gentler final approach on steep slopes
+uses additional propellant. The landing chart estimates the two plane
+changes, descent, climb and rendezvous. After landing, Operations uses
+the measured fuel load and actual orbital planes to update the return
+margin. Only scheduled deliveries can leave their outbound cargo on
+the surface. A planned return load counts against the estimate.
+The log records only successful landings
+and the three-bit set of surveyed sites. Names come from the region and
+survey index. Recording a discovery is independent of mission rewards.
+The host retains up to 10,000 entries. The repeated LAN snapshot includes
+the 96 most recently visited regions. A revisit brings its original
+readings back into the shared log. The beacon and base remain in the
+outpost record.
+Crews with an earlier base retain their original terrain throughout the
+old driving range. Between 100 and 142 m it blends into the new highlands.
+
+The surface uses metres east and south of Lark. A 97 m circle marks
+nominal radio coverage. Crossing it has no effect on motion, control
+authority or the LAN connection. Beyond the three graded sites,
+seeded relief produces continuous ridges and crater fields. The host
+samples the same 1 m terrain triangles beneath the boots and tyres as
+the renderer. A bounded corner cache serves the suspension. Gravity
+is Oru's μ/R², about 3.06 m/s², for every load.
+
+Each seat streams a terrain mesh around the local walker or rover.
+`LunarPatch` keeps 1 m spacing within 64 m of the mesh centre and doubles
+the spacing in four bands toward the horizon. Each 32 m shift reuses
+overlapping rows and columns. The old mesh stays visible while new
+samples and normals build in batches. A tow or long-distance join builds
+the nearby mesh immediately. The shader bends the distant view beyond
+80 m. The surface model uses a local vertical throughout a traverse.
+
+Both field maps fit all actors and sample shaded relief from the same
+deterministic terrain. A camera-relative arrow points back to Lark.
+Mouse orbit uses lunar vertical for yaw and the camera's right axis for
+pitch. The walking camera pulls in at obstructions and eases back out
+after clearing them. The rover camera follows heading independently
+of pitch and bank.
+
+`RoverKit` stores five part IDs on Lark. A missing kit denotes the original
+226 kg Trail. An explicit empty dictionary denotes the bare 90 kg chassis.
+Partial kits survive design saves. Only complete kits fly. The host checks
+the Lark reservation, revision, technology and socket when an edit arrives.
+Both seats run local brake stands with the flight integrator on flat ground.
+Only part IDs cross the wire. `Assembly` and `Payload` calculate the actual
+launch and descent mass from those IDs. Unloading transfers that mass off
+Lark once. The outpost retains the kit after recovery. Later deliveries,
+tows and unlocked surface practice all use it. A survey elsewhere cannot
+replace a rover at the original beacon.
 
 Trail's wheelbase is 2.08 m and its track is 1.80 m. Each of four motors
-provides up to 75 N·m at a tyre radius of 0.365 m. Tractive force divided
+provides up to 57, 75 or 101 N·m at a tyre radius of 0.365 m. Tractive force divided
 by vehicle mass gives acceleration, limited by available grip and
 adjusted for slope and rolling resistance. Steering curvature uses
 tan(angle) / wheelbase and a lateral grip limit. Braking deceleration
-on level ground is the smaller of 1,280 N / mass and 0.88 g. Each
-7,600 N/m spring carries a quarter of the static load. The 496 kg
+on level ground is the smaller of 1,280 N / mass and 0.88 g times
+the tyre grip coefficient. Cleats multiply grip by 1.22 and rolling drag
+by 1.34. Each 7,600 N/m spring carries a quarter of the static load. The stock 496 kg
 crewed rover settles 50 mm. The habitat adds 285 kg, increasing sag to
 79 mm. The HUD estimates stopping distance from speed, load and grade.
-The delivery chart samples ground height and rover clearance every
-0.5 m or less along a straight line. The first obstruction is marked
-at the edge of the rover's clearance radius. The driver steers around
-it. Level braking tests compare the integrated distance to v²/(2a).
+Motor and collector work drain a 2.4 or 4.2 MJ battery. The optional
+sieve multiplies collector power by 1.48 and yield by 1.26. The 12 m
+telephoto mast extends the 8 m survey radius. Placing the beacon still
+requires the crew to approach within 8 m.
+The delivery chart samples ground height every 0.5 m out to 256 m
+and caps longer profiles at 512 intervals. A continuous path check
+locates the first solid obstruction independently of chart resolution.
+The rover slows on approach to a solid object or crew member. Glancing
+contacts slide along a boulder's tangent. Low outcrops add up to 22 cm
+at the individual tyre contacts. A beacon or seismometer has a collision
+footprint only after installation. Level braking tests compare the
+integrated distance to v²/(2a).
 Four terrain samples drive separate spring and damping forces. Their
 moments change deck pitch and roll. When the tyres unload at a crest,
 vertical velocity carries the vehicle into free fall. Acceleration,
@@ -577,8 +685,9 @@ while the driver makes another trip.
 
 The host and renderer use the same sprung deck transform and 398 mm
 fork. A depth follower samples the ground under the moving axle. Each
-drum earns up to 9 kg per metre of actual travel, depending on tooth
-penetration. This requires ground contact at both ends of the step and
+drum recovers a nominal 9 kg per metre of travel at full tooth penetration.
+A distance-weighted ore index and local noise multiply the recovery
+by 0.60–1.43. Local light controls solar recharge and press speed. This requires ground contact at both ends of the step and
 clearance from the apron, geology sites, buildings and landing area.
 There is a 2.15 m/s crawl setting. At capacity the drums lift, the brake
 applies and a held throttle cannot run away. The 180 kg hopper adds
@@ -708,8 +817,16 @@ game recipes. Converting in both directions costs resources overall.
 ## EVA, science and recovery
 
 `Spacewalk` integrates each suit's Cartesian displacement and velocity relative
-to the hatch. The camera converts input to ship axes once. Pack acceleration
-is 1.85 m/s², braking is 2.8 m/s² and speed is limited to 3.2 m/s. A thrust
+to the hatch. The visor faces local +Z, with −X to the astronaut's right.
+The over-shoulder view follows a local aim quaternion at render rate.
+The client sends a normalized absolute target at most 30 times per second
+and resolves the stick along those axes while the pack slews. Right-button
+free look only changes the lens. With a visible pointer the host resolves
+thrust from suit axes each physics step and a drag requests relative pitch
+and yaw. Docking pulses and coupled beam controls use common station axes.
+Menus, tools, boarding and focus loss release capture. Facing the ship requests an attitude
+toward the capsule while preserving velocity. Pack acceleration is
+1.85 m/s², braking is 2.8 m/s² and speed is limited to 3.2 m/s. A thrust
 command expires in 0.24 s. Release leaves the suit drifting. The hull and
 other astronaut provide collision clearance. Each pack integrates a unit quaternion and body-axis
 angular velocity, limited to 1.53 rad/s with 4.8 rad/s² counterthrust.
@@ -766,8 +883,9 @@ impacts end the flight. The model uses a spherical sea-level surface.
 ## Rendering and weather
 
 The origin of the 3D world follows the ship. Local axes are east, up and
-south. A viewer-relative orthonormal basis permits unrestricted camera roll
-and orbit. The flight viewport matches the window aspect, with the pixel
+south. Normal orbit drags rebuild a horizontal camera right axis in this
+frame. Option/Alt-drag uses viewer-relative axes for full rotations over
+either pole. The flight viewport matches the window aspect, with the pixel
 budget capped at 1920 × 1080. Overlays draw separately. The map projects
 sampled 3D conics, contacts and the globe through one orthographic camera
 per player. It can pivot at the ship. The close view shades just the
@@ -804,8 +922,12 @@ light. Optical path length, height and solar angle shape the atmospheric
 limb. A tilted auroral oval emits on the night side. A local wave mesh,
 wake and spray take over near the water.
 
-A half-width, half-height viewport budgets 22–96 samples along rays
-through a cloud shell from 400 to 3,500 m. A seeded 64³ noise texture,
+A half-width, half-height viewport marches through a cloud shell from
+400 to 3,500 m. Spacing grows with distance from the nearest possible
+cloud. Near the deck, grazing rays use 60% of the usual spacing to
+reduce shimmer without changing the eddy size. A 288-step limit covers
+the longest chord through the layer. Clipping the final step leaves
+the preceding samples in place across the horizon. A seeded 64³ noise texture,
 moisture, shear and four moving lows set the cloud base, height, density,
 eyewalls and rainbands. Samples concentrate near the camera inside a
 cloud bank. The projected pixel size and ray step set the finest visible
@@ -838,7 +960,11 @@ It reads no microphone, system audio or unrelated application data.
 
 ## Host archives
 
-**Lunar start** uses the same session and flight rules with an isolated
+Developer shortcuts require a debug build and an explicit launch option.
+`./scripts/godot -- --debug-start=beam` opens a loopback exercise with no
+save directory. Other choices are `loft`, `truss`, `pier`, `practice`, `grid`,
+`habitat`, `garden` and `builder`. A release export ignores these switches.
+The legacy `--debug-start=lunar` checkpoint instead uses an isolated
 `user://lunar-start/` root. The host chooses the root before reading any
 slot. Both seats can see the chapter flag. Only the host picks a folder.
 Without a program file, this chapter reads `game/lunar-start.json`, the
@@ -876,7 +1002,7 @@ loose material.
 
 New saves retain the assignment, repair progress, expedition, lander
 epoch and rendezvous when present. `ardin.json` and `program.json`
-are separate host files. Program format 7 imports version 1 records
+are separate host files. Program format 8 imports version 1 records
 with a fresh outpost and version 2 with the prior site, buildings,
 harvests and stores. Version 3 keeps the custom layout and science.
 These versions start with empty freight inventories. Version 4 keeps
@@ -884,8 +1010,13 @@ its existing habitat, pallets and sample ledger. It starts without the
 truss, pier, cold storage or ferry credits. Version 5 keeps the complete
 freight ledger. Versions 1–5 start with no regolith credit. Version 6
 retains regolith and installed pads. Earlier flights have no inferred
-challenge scores. Existing milestones supply research points on first
-load. Format 7 stores research alongside records and outpost state.
+challenge scores. Format 7 added research to records and outpost state.
+`legacy_research.gd` checks earlier prices and standard equipment before
+converting to a prerequisite-complete purchase list. It keeps existing
+gear and adds migration credit on the first flight record if needed
+to preserve the old spendable balance. Format 8 keeps that credit
+and repeat counts when a record changes. Only the first write makes a
+backup of a converted program. An unsuccessful backup blocks the write.
 A malformed purchase list leaves the original program untouched and keeps
 earned milestones readable in memory. `workshop.json` format 1 holds the last attempt and
 three designs separately from the program, flight and named design.

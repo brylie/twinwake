@@ -2,7 +2,9 @@
 extends "res://tests/views.gd"
 ## Real mouse / keyboard inputs, local throwaway campaign and native renderer.
 const Program := Flight.Program
+const Map := preload("res://game/ui/program_map.gd")
 const Lessons := preload("res://game/ui/mission_panel.gd")
+const Archive := Link.Session.Archive
 
 
 func check_spacing() -> void:
@@ -13,6 +15,13 @@ func check_spacing() -> void:
 	check(longest.size()==16,"Multistop checklist")
 	for id: String in Program.FLIGHTS:
 		var spec: Dictionary = Program.FLIGHTS[id]
+		for block: String in ["goal","why","crew"]:
+			check(game.view.wrap_lines(spec[block],344,16 if block=="goal" else 15).size()<=4,id+" briefing fits "+block)
+		check(game.view.wrap_lines(Map.equipment(id),344,14).size()<=3,id+" equipment fits")
+		var pending := Program.pending(id,[])
+		check(game.view.wrap_lines("Research  ·  "+Map.research_list(pending),344,14).size()<=2,id+" research fits")
+		check(game.view.heavy.get_string_size("Required for "+spec.name+".",HORIZONTAL_ALIGNMENT_LEFT,-1,15).x<=330,id+" fits in the Technology tree")
+		check(game.view.wrap_lines("Tip  ·  "+spec.hint,344,14).size()<=2,id+" optional tip fits")
 		var steps: Array = longest if id in ["heavy","depot","fuel","annex","returns"] else spec.steps
 		var top := 98.0+steps.size()*Lessons.row_pitch(steps.size())
 		var footer := Lessons.checklist_footer(steps.size())
@@ -23,7 +32,7 @@ func check_spacing() -> void:
 			var rows: int = game.view.wrap_lines(reason,359,15).size()
 			var bottom := top+47+19*rows+7+18*(crew_lines-1)
 			check(bottom<=footer-14,id+" checklist fits: "+reason)
-		var award_lines: int = game.view.wrap_lines(spec.award,359,15).size()
+		var award_lines: int = game.view.wrap_lines("+3 RP    ·    Spend in Technology or save for later.",359,15).size()
 		check(top+47+19*(award_lines-1)<=footer-70,id+" award clears metrics")
 		check(99+footer+53<699,id+" checklist clears clock")
 
@@ -95,6 +104,55 @@ func inspect_arc() -> void:
 	check(f.s==saved and not game.view.mapping,"No input to the live ship from any map camera")
 
 
+func buy(id: String) -> void:
+	click("bench:tech:"+id)
+	await draw_frames()
+	check(game.view.bench.tree.selected==id,"Linked technology "+id)
+	await capture("choose-"+id)
+	click("bench:research:"+id)
+	await draw_frames()
+	check(id not in game.link.state.research,"Review the cost before spending")
+	click("bench:research:"+id)
+	await draw_frames()
+	check(id in game.link.state.research,"Crew owns "+id)
+	click("bench:close")
+	await draw_frames()
+
+
+func alternate_budget(directory: String) -> void:
+	# Another crew starts from the same first recovery and invests the
+	# entire budget in optional parts before returning to the briefing.
+	game.link.stop()
+	game.change_page()
+	await draw_frames()
+	check(game.link.host(0,"127.0.0.1",directory,false,true),"Reopen independent first recovery")
+	game.link.show_program = true
+	game.change_page()
+	await draw_frames()
+	check(game.view.lessons.selected=="edge" and "bench:tech:shield" in game.view.regions,"Next mission explains research when returning")
+	click("bench:tech:shield")
+	await draw_frames()
+	for id in ["decoupler","stretch","ibis"]:
+		click("bench:node:"+id)
+		await draw_frames()
+		click("bench:research:"+id)
+		await draw_frames()
+		if id=="ibis": await capture("optional-spend")
+		click("bench:research:"+id)
+		await draw_frames()
+		check(id in game.link.state.research,"Optional choice remains possible for "+id)
+	check("bench:next:shield" in game.view.regions,"Keep a direct link to the missing equipment")
+	click("bench:next:shield")
+	await draw_frames()
+	check(game.view.bench.tree.selected=="shield" and "bench:research:shield" not in game.view.regions,"Review the unavailable shield without spending")
+	click("bench:close")
+	await capture("shortfall")
+	check("replay:hop" in game.view.regions and "keep_rocket" not in game.view.regions,"RP shortfall offers a skill-building replay")
+	click("replay:hop")
+	await capture("replay")
+	check(game.view.lessons.selected=="hop" and "keep_rocket" in game.view.regions,"Replay links to First splash and keeps the rocket")
+
+
 func exercise() -> void:
 	check(DirAccess.make_dir_recursive_absolute(output)==OK,"Temp view directory")
 	root.add_child(game)
@@ -113,10 +171,28 @@ func exercise() -> void:
 	await draw_frames()
 	click("prepare")
 	await capture("trainer")
+	check(game.link.state.design.parts.size()==1 and game.link.state.design.parts[0].kind=="command","A single starting pod")
+	click("build:nose")
+	await capture("nose-placement")
+	click("socket:0")
+	await draw_frames()
+	click("release")
+	await draw_frames()
+	click("build:tank")
+	await draw_frames()
+	click("socket:2")
+	await capture("first-tank")
+	click("release")
+	await draw_frames()
 	click("fit_motor:swift")
 	await draw_frames()
-	click("kit:chute")
+	click("release")
+	await capture("need-parachutes")
+	check("build:chute" in game.view.regions and "launch" not in game.view.regions,"Assembly checklist stays open until fitted")
+	click("build:chute")
 	await capture("fitted")
+	check("guidance" not in game.view.regions,"Research assist or keep hand flight")
+	await buy("guidance")
 	click("guidance")
 	await draw_frames()
 	click("launch")
@@ -164,9 +240,17 @@ func exercise() -> void:
 	click("flight_program")
 	game.change_page()
 	await capture("next-flight")
-	click("prepare")
+	var flown: Dictionary = game.link.state.design.duplicate(true)
+	check(game.link.state.research==["guidance"] and "keep_rocket" not in game.view.regions,"Recovery grants points only")
+	var branch := work.path_join("save-up")
+	check(Archive.new(branch).write(Archive.PROGRAM,game.link.authority.archive.read(Archive.PROGRAM))=="","Save same recovery for an alternate research path")
+	await buy("shield")
+	await capture("edge-ready")
+	check(game.view.browsing and game.view.lessons.selected=="edge","Back from Technology to the selected flight")
+	click("keep_rocket")
 	await capture("edge-kit")
-	click("kit:shield")
+	check(game.link.state.assignment=="edge" and game.link.state.design==flown, "Adapt the previous launch vehicle without changing its dimensions")
+	click("build:shield")
 	await capture("need-fuel")
 	click("part:"+str(game.link.state.design.parts[2].id))
 	await draw_frames()
@@ -186,5 +270,16 @@ func exercise() -> void:
 	click("cargo:relay")
 	await capture("load-kite")
 	check(Assembly.kit(game.link.state.design,"bay").payload=="relay","satellite loaded")
+	click("program")
+	await draw_frames()
+	click("return_program")
+	await capture("resume-build")
+	check(game.link.state.assignment=="edge" and "launch" in game.view.regions and Assembly.kit(game.link.state.design,"bay").is_empty(),"Return to the crew's own unfinished Edge of space design")
+	click("program")
+	await draw_frames()
+	click("free_flight")
+	await draw_frames()
+	check(Assembly.kit(game.link.state.design,"bay").payload=="relay","Free flight keeps its own draft")
+	await alternate_budget(branch)
 	print(shots," flight program views: ",failures," failures")
 	quit(1 if failures else 0)

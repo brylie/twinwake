@@ -38,10 +38,18 @@ func prepare(id: String) -> void:
 		return
 	host = Session.new(folder)
 	host.join()
+	research_for(id)
+	if id!="" and stack=="heavy": buy(["heavy_tank"])
 	previous = host.outpost.duplicate(true)
-	var cmd := {"op":"dispatch","id":id,"stack":stack,"plan":itinerary,"base":host.outpost.revision,"revision":host.design.revision}
+	var cmd := {"op":"dispatch","id":id,"stack":"pod" if id!="" else stack,"plan":itinerary,"base":host.outpost.revision,"revision":host.design.revision}
 	check(host.command(2,cmd)!="","guest cannot overwrite shared vehicle")
 	act("dispatch",cmd)
+	if id!="":
+		check(host.pending_freight==itinerary and host.design.parts.size()==1,"Planned cargo awaits assembly")
+		assemble(Program.freighter(1,itinerary,stack))
+	else:
+		check(host.assignment=="" and host.design.parts.size()>1,"Free flight rehearsal uses the requested reference rocket")
+	check(host.pending_freight.is_empty(),"Fitting Lark loads the order")
 	if failures: return
 	var d := host.design
 	print("Dispatch ",id," ",itinerary," ",stack,"  Δv ",snappedf(Assembly.ideal_delta_v(d),0.1))
@@ -150,7 +158,7 @@ func haul() -> void:
 		moment("start-"+kind)
 		check(Link.valid_snapshot(host.snapshot()),"surface load replicates")
 		check(e.rover.cargo==kind and s.lander.cargo_kg==Logistics.expected_cargo(e),"one pallet on Trail")
-		check(Driver.travel(host,Ground.site_at(e.site)),"drive to beacon")
+		check(Driver.travel(host,Ground.site_at(e.site,e)),"drive to beacon")
 		if failures: return
 		if kind!="empty":
 			moment("parked-"+kind)

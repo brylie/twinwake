@@ -20,6 +20,17 @@ static func cue(title: String, detail: String, op: String="", caption: String=""
 static func separate_lark(state: Dictionary, title: String, detail: String) -> Dictionary:
 	var issue := Flight.lark_issue(state)
 	if issue!="": return cue("Lark still coupled",issue)
+	var pin: Dictionary = state.vessel.get("oru",{}).get("target",{})
+	var fixed := Lander.Course.follows_beacon(state.vessel)
+	if not pin.is_empty():
+		detail = "Landing   "+Lander.Course.coordinates(pin)+"   ·   Review with G."
+		if Lander.margin(state.vessel,pin)<0.0:
+			title = "Low return margin"
+			detail = "Lower the orbit before descending to the beacon." if fixed else "Review G. Lower the orbit or pick a closer landing."
+	elif fixed:
+		detail = "Follow the outpost beacon. The orbiter keeps circling."
+	else:
+		detail = "Press G to pick a coordinate, or separate to brake on the current track."
 	return cue(title,detail,"detach","Separate Lark")
 
 
@@ -29,7 +40,9 @@ static func climb(state: Dictionary, a: Dictionary, seat: int) -> Dictionary:
 	var timing: Dictionary = state.get("timing",{})
 	var elapsed: float = s.time-s.release_at
 	var predicted: float = state.get("coast_peak",0.0)
-	var target: float = Flight.TestRange.TARGETS[id]/1000.0
+	var profile := Flight.TestRange.profile(id)
+	var bearing := "north" if id in Program.POLAR else "east"
+	var target: float = Flight.TestRange.TARGETS[profile]/1000.0
 	var engineer: bool = state.crew.size()==2 and state.pilot!=seat
 	var stage: Dictionary = state.stages[s.stage]
 	if s.throttle<=0.0:
@@ -38,19 +51,19 @@ static func climb(state: Dictionary, a: Dictionary, seat: int) -> Dictionary:
 		if s.stage>0 and s.fuel[s.stage]>=stage.fuel-1e-6:
 			return cue("Next engine ready   ·   "+Program.Assembly.motor(stage).name,"Ignite now to keep climbing. W / S adjusts thrust.","full","Full thrust   Z")
 		if Flight.can_queue(s):
-			return cue("Coast to the highest point","Burn east near the peak to lift the low side of the orbit.","queue","Queue burn")
+			return cue("Coast to the highest point","Burn forward near the peak to lift the low side of the orbit.","queue","Queue burn")
 		if predicted<Flight.TestRange.goal(id) and s.fuel[s.stage]>0:
 			return cue("Short of the target   ·   %.2f km" % (predicted/1000.0),"Another burst adds height. Cut again with X.","full","Relight   Z")
 		if s.fuel[s.stage]<=0.0 and predicted<Flight.TestRange.goal(id):
 			return cue("Out of fuel   ·   %.2f km peak" % (predicted/1000.0),"Try more fuel or a more efficient motor. Esc to refit.","menu","Flight menu")
 		return {}
-	var tip: bool = id in ["arc","orbit"] and not s.training.turn
+	var tip: bool = profile in ["arc","orbit"] and not s.training.turn
 	var at := maxi(200,int(timing.get("turn",250)))
 	if tip and a.alt<at:
-		return cue("Vertical climb   ·   %.0f m" % a.alt,"Plan to turn east at %d m. A / D trims pitch." % at)
+		return cue("Vertical climb   ·   %.0f m" % a.alt,"Plan to turn %s at %d m. A / D trims pitch." % [bearing,at])
 	var called := Flight.cutoff_called(s,state.events)
 	if tip and not called and not engineer:
-		return cue("Begin the turn   ·   %.0f m" % a.alt,"More sideways speed carries you farther. A / D trims pitch.","tip","Turn east")
+		return cue("Begin the turn   ·   %.0f m" % a.alt,"More sideways speed carries you farther. A / D trims pitch.","tip","Turn "+bearing)
 	if Program.Assembly.solid(stage):
 		return cue("Pipit   ·   %.1f s to burnout" % (s.fuel[s.stage]/stage.flow),"Fixed thrust. Drop both motors with Space when empty.")
 	var peak := "%.2f km" % (predicted/1000.0) if predicted<100000 else "over 100 km"
@@ -77,7 +90,8 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 		var text := "Review the missed steps and retry with the same design."
 		if passed:
 			title = Program.FLIGHTS[id].name+" complete   ·   %.1f m/s" % s.recovery.speed
-			text = Program.FLIGHTS[id].award
+			var points := Program.research_receipt(state.events)
+			text = points if points!="" else "Review the flight and choose your next mission."
 			if "trip" in s.expedition:
 				title = "Shipment recovered   ·   %.1f m/s" % s.recovery.speed
 				text = Program.feedback(state.events)
@@ -99,9 +113,9 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 			"arc":"Wait for 200 m. Then call the turn toward the east.",
 			"orbit":"After cutoff, queue a prograde burn at the high point."
 		}.get(id,"Reach orbit first. Open P for the flight checklist.")
-		if id in Program.SUBORBITAL+["orbit"] and not s.guided:
+		if not s.guided:
 			text = "Hand flight. Cut with X near a 2 km predicted peak." if id=="hop" else "Cut with X near an 8 km predicted peak."
-			if id in ["arc","orbit"]: text = "Turn east after 200 m. Cut with X near %d km." % (12 if id=="orbit" else 8)
+			if id not in ["hop","edge"]: text = "Turn %s above 200 m. Cut with X near %d km." % ["north" if id in Program.POLAR else "east",8 if id=="arc" else 12]
 			if not state.get("timing",{}).is_empty(): text = "Hand cutoff cue at %.1f s after release. Press X." % state.timing.seconds
 			if state.crew.size()==2 and seat!=state.pilot: text = "Call cutoff during the climb. The pilot cuts power."
 		if "lander" in s.ops.kits: text = "Lark rides above the pod. Its cover opens at 6.5 km."
@@ -110,7 +124,7 @@ static func lesson(state: Dictionary, seat: int) -> Dictionary:
 	if s.mode in ["pad","spool","burn"] or not s.plan.is_empty() or not state.suits.is_empty() or not state.watch.is_empty():
 		return {}
 	var a := Orbit.metrics(s)
-	if id in Program.SUBORBITAL+["orbit"] and s.mode=="manual" and not Recovery.capsule(s) and a.vr>0 and s.recovery.phase=="stowed" and (id!="orbit" or not s.training.insert):
+	if Flight.hand_climb(s):
 		var guidance := climb(state,a,seat)
 		if not guidance.is_empty(): return guidance
 	if id in Program.SUBORBITAL and not Recovery.capsule(s):
@@ -366,23 +380,37 @@ static func lunar(state: Dictionary) -> Dictionary:
 	var l: Dictionary = s.lander
 	var a := Orbit.metrics(s)
 	match l.phase:
+		"plane_out","brake_point","plane_home":
+			var burn: String = {"plane_out":"Turn toward the site","brake_point":"Brake for landing","plane_home":"Match the orbiter’s plane"}[l.phase]
+			var wait := maxf(0,l.date-s.time)
+			if not l.gear and l.phase!="plane_home":
+				return cue(burn+"   ·   T−%.1f s" % wait,"Extend the legs before braking over the selected site.","gear","Extend legs")
+			return cue(burn+"   ·   T−%.1f s" % wait,"Both seats can vote for warp. The clock slows before the burn." if wait>6.0 else "Watch the crossing. Guidance will burn at zero.")
 		"descent":
 			if "release" in l:
 				var remaining: float = Lander.RELEASE_TIME-(s.time-l.parked.time)
 				var text := "Jets move us clear so the exhaust misses the orbiter."
-				return cue("Lark free   ·   Braking in %.1f s" % remaining,text,"gear" if not l.gear else "","Extend legs" if not l.gear else "")
+				return cue("Lark free   ·   Clear in %.1f s" % remaining,text,"gear" if not l.gear else "","Extend legs" if not l.gear else "")
 			if not l.gear:
 				return cue("Lander free   ·   %.1f m/s sideways" % a.vt,"Extend the legs. Oru has no air to fill a parachute.","gear","Extend legs")
 			if a.vt>1:
 				return cue("Braking   ·   %.1f m/s sideways" % a.vt,"Cancel horizontal motion to keep the feet from sliding.")
 			if s.throttle<0.01:
 				return cue("Free fall   ·   %.1f m/s down" % -a.vr,"The landing computer waits to save fuel before braking.")
+			if a.alt<115.0 and "seed" in s.get("oru",{}):
+				var grade := Lander.Atlas.slope(Lander.Atlas.surface(s))
+				return cue("Radar   ·   %.1f° slope   ·   %.2f m/s down" % [grade,-a.vr],
+					"Sloped ground. A slower touchdown costs extra fuel." if grade>=3 else "Gentle ground. Watch the descent rate as the legs settle.")
 			return cue("Powered descent   ·   %.2f m/s down" % -a.vr,"Thrust slows the fall. Touch down below 2.5 m/s.")
 		"surface":
 			if not l.sample and l.sample_at>=0.0:
 				return cue("Sampling Oru","Wait for the drill to retract before lifting off.")
 			if not l.sample:
-				return cue("On Oru   ·   %.2f m/s touchdown" % l.touch,"Collect a rock while the parked ship continues around Oru.","sample_rock","Take sample")
+				var where := Lander.Atlas.name_for(Lander.Atlas.surface(s)) if "landed" in s.get("oru",{}) else "On Oru"
+				var tip := "Collect a rock while the parked ship continues around Oru."
+				if "landed" in s.get("oru",{}):
+					tip = "Collect a rock. Check O for slope and return margin."
+				return cue(where+"   ·   %.2f m/s touchdown" % l.touch,tip,"sample_rock","Take sample")
 			if s.get("expedition",{}).get("phase")=="packed":
 				var load: String = Program.Assembly.MANIFEST[s.expedition.cargo]
 				if "trip" in s.expedition and s.expedition.cargo=="empty": load = "Sample pickup"
@@ -392,6 +420,8 @@ static func lunar(state: Dictionary) -> Dictionary:
 				var msg := "%.0f kg in cases   ·   %.0f kg refuelled   ·   %.0f m/s Δv" % [pickup.back*Program.Cargo.CASE_KG,pickup.taken,Lander.budget(l)]
 				return cue("Trail parked   ·   Ready for ascent",msg,"ascend","Lift off")
 			if s.ops.remote: return cue("Researchers inside","Return Lark uncrewed using the relay.","ascend","Remote lift")
+			if "log_only" in s.expedition:
+				return cue("Readings logged   ·   No new beacon","Compare the landing log in Tracking before flying again.","ascend","Lift off")
 			return cue("Sample aboard   ·   %.0f m/s reserve" % Lander.budget(l),"Launch into a lower orbit to catch up with the ship.","ascend","Lift off")
 		"ascending":
 			return cue("Climbing   ·   %.0f m/s sideways" % a.vt,"Build horizontal speed to stay in a 3.1 km parking orbit.")

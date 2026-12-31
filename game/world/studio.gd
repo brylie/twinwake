@@ -55,6 +55,21 @@ func setup(dimensions: Vector2i, in_bay: bool = true) -> void:
 	add_child(fill)
 
 
+func measurement_floor(height: float, turntable: bool) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://game/world/assembly_floor.gdshader")
+	mat.set_shader_parameter("backdrop",world_3d.environment.background_color)
+	mat.set_shader_parameter("turntable",turntable)
+	var surface := PlaneMesh.new()
+	surface.size = Vector2(90,90)
+	var base := MeshInstance3D.new()
+	base.mesh = surface
+	base.material_override = mat
+	base.position.y = height
+	add_child(base)
+	return mat
+
+
 func show_design(design: Dictionary, count: int, with_pair: bool = true) -> void:
 	var key := hash([design.parts, design.get("kits", []), design.get("lander",{}), with_pair])
 	if key == design_key and part_count == count:
@@ -105,6 +120,16 @@ func pan_bay(dy: float) -> void:
 
 func socket(i: int) -> Vector2:
 	return camera.unproject_position(Vector3(0, craft.ports[i], 0))
+
+
+func booster_bounds(side: int, offset: float, pair: Dictionary) -> Rect2:
+	# Orthographic projection keeps the casings vertical even with the bay tilted.
+	var base := craft.booster_base(side, offset)
+	var tip: Vector3 = base + Vector3.UP * (Rig.BOOSTER_ENGINE_M + pair.length + Rig.BOOSTER_NOSE_M)
+	var a := camera.unproject_position(craft.to_global(tip))
+	var b := camera.unproject_position(craft.to_global(base))
+	var width: float = pair.diameter * size.y / camera.size
+	return Rect2(a.x - width * 0.5, a.y, width, b.y - a.y)
 
 
 func build_bay() -> void:

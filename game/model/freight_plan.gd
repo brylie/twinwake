@@ -50,7 +50,7 @@ func start(state: Dictionary, requested: String="") -> void:
 	var kit := Assembly.kit(state.design,"lander")
 	var active: String = state.assignment
 	var current: bool = active=="" or active in Cargo.DISPATCH
-	var keep: bool = current and not kit.is_empty() and (requested==active or requested=="")
+	var keep: bool = current and (active!="" or not kit.is_empty()) and (requested==active or requested=="")
 	bay = 0
 	if requested=="practice":
 		project = ""
@@ -82,9 +82,17 @@ func start(state: Dictionary, requested: String="") -> void:
 		stack = "keep"
 	else:
 		stack = "heavy" if Cargo.wide(plan) else "standard"
+	if project != "":
+		# The standard and heavy carriers are comparison examples. An
+		# actual program order goes onto a vehicle built by the players.
+		stack = "keep" if can_keep(state) else "pod"
+		if requested == "" and active == project and not state.get("pending_freight", {}).is_empty():
+			plan = state.pending_freight.duplicate(true)
 
 
 func can_keep(state: Dictionary) -> bool:
+	if project != "":
+		return not state.design.parts.is_empty() and Program.hardware_issue(state.design,state.research,plan) == ""
 	return not Assembly.kit(state.design,"lander").is_empty()
 
 
@@ -139,15 +147,21 @@ func comparison() -> Dictionary:
 func report(state: Dictionary) -> Dictionary:
 	var problem := ""
 	var d: Dictionary
-	if stack=="keep" and can_keep(state):
+	var example := ""
+	if project != "" and stack in ["pod", "keep"] and (stack=="pod" or "lander" not in state.design or Assembly.check(state.design)!=""):
+		example = "heavy" if Cargo.wide(plan) else "standard"
+		d = Program.freighter(state.design.next_id,plan,example)
+	elif stack=="keep" and can_keep(state):
 		d = state.design.duplicate(true)
 		Cargo.set_plan(Assembly.kit(d,"lander"),plan)
 	else:
 		d = Program.freighter(state.design.next_id,plan,stack)
 	if stale(state): problem = "The rocket or stores changed. Refresh this plan."
-	elif stack=="keep" and not can_keep(state): problem = "Fit Lark first or choose a rocket."
-	else: problem = Program.preflight(project,d,state.records,state.outpost,state.research)
-	if problem=="": problem = Assembly.check(d)
+	elif stack=="keep" and not can_keep(state): problem = "Start with a pod or use an unlocked rocket." if project!="" else "Fit Lark first or choose a rocket."
+	elif project!="": problem = Logistics.issue(state.outpost,plan)
+	else:
+		problem = Program.preflight(project,d,state.records,state.outpost,state.research)
+		if problem=="": problem = Assembly.check(d)
 	var geometry := Assembly.geometry(d)
 	var wet: float = geometry.dry+geometry.fuel
 	var thrust: float = Assembly.stages(d)[0].thrust
@@ -161,7 +175,7 @@ func report(state: Dictionary) -> Dictionary:
 	var l := {"xl":Cargo.wide(plan),"cargo_kg":Cargo.mass(Cargo.ground(plan))}
 	l.fuel = Lander.capacity(l)
 	var ledger := Outpost.rehearsal(plan) if project=="" else state.outpost as Dictionary
-	return {"problem":problem,"preview":Outpost.preview(ledger,plan),"compare":comparison(),
+	return {"problem":problem,"example":example,"preview":Outpost.preview(ledger,plan),"compare":comparison(),
 		"wet":wet,"fuel":geometry.fuel,"twr":thrust/(wet*Orbit.MU/(Orbit.R*Orbit.R)),
 		"dv":dv,"cost":cost,"pad":Cargo.mass(Cargo.loaded(plan)),"down":l.cargo_kg,
 		"lander":Lander.budget(l),"home":0.0 if plan.get("cache",false) else plan.back*Cargo.CASE_KG}

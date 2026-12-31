@@ -181,10 +181,14 @@ func key(_code: Key, _echo: bool) -> void:
 	pass
 
 
-func header(page: String) -> void:
+func header(page: String, title: String = "Twinwake", subtitle: String = "") -> void:
 	var s := link.state
 	Art.logo(self, Vector2(48, 39))
-	label(78, 48, "Twinwake", 26, PAPER, true)
+	if subtitle.is_empty():
+		label(78, 48, title, 26, PAPER, true)
+	else:
+		label(78, 37, title, 21, PAPER, true)
+		label(78, 57, subtitle, 12, SKY, true)
 	line(232, 24, 232, 55)
 	label(256, 46, page, 19, MUTED, true)
 	button("campus",Rect2(461,19,161,41),"Campus    K",FIELD,true,15,"Mission control, technology, rover lab, life support and the host LAN address.")

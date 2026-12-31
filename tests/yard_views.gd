@@ -171,7 +171,7 @@ func exercise() -> void:
 	root.add_child(game)
 	game.set_physics_process(false)
 	await draw_frames()
-	click("eva_lab")
+	check(game.start_debug("loft"),"Start a developer exercise explicitly")
 	game.change_page()
 	f = local.authority.flight
 	second.join("127.0.0.1",local.server.get_local_port())

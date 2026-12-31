@@ -40,15 +40,7 @@ func start() -> void:
 	fill.light_energy = 0.81
 	world_3d.environment.ambient_light_energy = 0.51
 	key_light.directional_shadow_max_distance = 132
-	var mat := room.material(Color("132433"))
-	mat.metallic = 0.0
-	mat.roughness = 1.0
-	mat.metallic_specular = 0.0
-	room.ring(room,-0.28,0.16,8,Color("132433"))
-	for i in range(-50,51):
-		var color := Color("365566") if i%5==0 else Color("20394a")
-		room.block(room,Vector3(i*0.1,-0.199,0),Vector3(0.002,0.002,10.0),color,true)
-		room.block(room,Vector3(0,-0.199,i*0.1),Vector3(10.0,0.002,0.002),color,true)
+	measurement_floor(-0.20,false)
 	plinth = room.pivot(room,STAND)
 	room.ring(plinth,-0.106,0.19,0.527,room.STEEL)
 	room.ring(plinth,-0.02,0.032,0.548,room.HONEY)
@@ -75,8 +67,8 @@ func toggle_overhead() -> void:
 	orbit_camera()
 
 
-func show_cabin(kind: String) -> void:
-	if kind==type: return
+func show_cabin(kind: String, parts: Dictionary=Rover.Kit.STOCK) -> void:
+	if kind==type and (kind!="rover" or vehicle.kit==parts): return
 	if shell:
 		shell.free()
 		crew.clear()
@@ -93,7 +85,7 @@ func show_cabin(kind: String) -> void:
 		elif absf(yaw)>1.2: yaw = -0.22
 	orbit_camera()
 	if kind=="rover":
-		show_rover()
+		show_rover(parts)
 		return
 	if kind=="habitat":
 		show_habitat()
@@ -117,7 +109,7 @@ func show_cabin(kind: String) -> void:
 	Rig.instance_fittings(shell)
 
 
-func show_rover() -> void:
+func show_rover(parts: Dictionary) -> void:
 	seats = 2
 	shell.rotation.y = PI
 	craft.ring(shell,-0.118,0.18,1.64,craft.STEEL)
@@ -125,10 +117,10 @@ func show_rover() -> void:
 	surface.material_override = room.material(Color("132433"))
 	vehicle = Trail.new()
 	shell.add_child(vehicle)
-	vehicle.build("habitat")
+	vehicle.build("habitat",true,parts)
 	vehicle.headlights.visible = false
 	crew.assign(vehicle.riders)
-	parked = Rover.initial("empty")
+	parked = Rover.initial("empty",parts)
 	parked.x = 0.0
 	parked.z = 0.0
 	parked.spring = Rover.sag(parked)
@@ -282,7 +274,20 @@ func ruler(c, point: Vector3, height: float, title: String, tint: Color) -> void
 	c.centered(rect,title,15,tint)
 
 
+static func crew_rover(state: Dictionary) -> Dictionary:
+	var lark: Dictionary = state.design.get("lander",{})
+	if lark.get("payload")!="scout": return state.outpost.get("rover_kit",Rover.Kit.STOCK)
+	var parts: Dictionary = lark.get("rover_kit",Rover.Kit.STOCK)
+	return parts if Rover.Kit.valid(parts) else Rover.Kit.STOCK
+
+
 func draw_section(c) -> void:
+	if type=="rover":
+		var parts := crew_rover(c.link.state)
+		if vehicle.kit!=parts:
+			var loaded: bool = parked.cargo!="empty"
+			show_cabin("rover",parts)
+			if loaded: preview_freight()
 	c.label(32,44,"Crew fit",26,c.PAPER,true)
 	c.label(32,71,"Assembly   /   Metres",15,c.MUTED)
 	var tabs := [["command","Command pod"],["cabin","Rescue seats"],["lander","Lark lander"],["rover","Trail rover"],["habitat","Habitat"]]
@@ -315,7 +320,11 @@ func draw_section(c) -> void:
 	var title := "CABIN DIMENSIONS"
 	var headline := "%d seats" % seats
 	if type=="rover":
-		title = "TRAIL    /    %.2f m/s²" % Trail.Ground.G
+		var on_board: bool = c.link.state.design.get("lander",{}).get("payload")=="scout"
+		var label := "TRAIL"
+		if on_board: label = "LAUNCH BUILD" if Rover.Kit.valid(c.link.state.design.lander.get("rover_kit",Rover.Kit.STOCK)) else "STOCK EXAMPLE"
+		elif "rover_kit" in c.link.state.outpost: label = "FIELD ROVER"
+		title = "%s    /    %.2f m/s²" % [label,Trail.Ground.G]
 		headline = "%d kg on Oru" % Rover.mass(parked)
 		rows = [["Length",Size.ROVER_LENGTH],["Across tyres",Size.ROVER_WIDTH],["Wheelbase",Size.WHEELBASE],
 			["Wheel track",Size.TRACK],["Seat spacing",Size.SEAT_PITCH],["Spring sag","%d mm" % roundi(1000*parked.spring)]]

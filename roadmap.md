@@ -54,7 +54,7 @@
 - One metre per local unit across the launch stack, suits, lander,
   rover and outpost. Inspect seat, hatch and pallet clearances in Crew Fit.
 - A coastal campus with a Vehicle Assembly Building, Mission Control,
-  Rover Lab, Research and Tracking. Enter the lab on day one to practise
+  Rover Lab, Research and Tracking. Enter the lab after First tracks to practise
   surveying, driving and setting up equipment.
 - [Seven more assignments](mission-series.md)
   after sample return. Fly First tracks and Waystation in either order,
@@ -88,8 +88,7 @@
 
 - Freight projects extend the lunar branch. One manually flown shipment
   can advance several goals. Partial inventories persist across flights.
-- Start the main program at first launch or take over Copper Ridge
-  after Waystation core with a separate set of saves in Lunar start.
+- Keep the earlier developer checkpoint separate from the main program.
 - Unlock longer and wider tanks, compare Standard and Heavy carriers,
   keep an edited design and load Lark XL. The freight desk compares
   launch, landing and return mass, research days and storage overflow.
@@ -208,6 +207,46 @@
 - Fail the visual test if the weather captures have the wrong dimensions
   for the terrain and cloud motion comparisons.
 
+## Added in 0.11.3
+
+- Earn 3 RP per new milestone, 1 RP per successful repeat and 1 RP per
+  new challenge. Spend points in six branches. The mission map shows
+  required parts, missing research and the price. Follow the gold dots
+  or choose a different upgrade and return later. Preserve older programs
+  and equipment when saving under format 8.
+- Fly to orbit with the starter engine, a single tank and the 1 RP
+  heat shield. Research Guidance to add optional ascent assist. Choose
+  a northward turn by hand for polar missions.
+- Start a program with one command pod. Build the first rocket together,
+  carry a recovered design into the next assignment or start over.
+  Enforce program unlocks in assembly and on load. Use **Free flight**
+  to try any hardware and **Program hangar** to resume a build in the
+  same session. Follow the checklist to fit mission equipment one part
+  at a time. Plan a shipment before fitting Lark.
+- Click either side booster or the pair label to edit or remove both.
+  The host can clear the whole vehicle without losing saved designs.
+- Ease into the ascent turn. Orbit the ship with a level horizon and use
+  Option or Alt to rotate freely. Reduce cloud ripples and flickering at
+  the horizon during ascent and entry.
+- Aim over each astronaut's shoulder with the mouse. Hold right to look
+  around, Tab to release the pointer and C to resume. Turn with arrows,
+  roll with Q/E and face the capsule with Y. Space rises, Shift
+  descends and X brakes. Hold Option or Alt for fine control. Use Ctrl
+  for repair tools. Both players need LAN protocol 12.
+- Keep the horizon level on foot and at the wheel, including when
+  orbiting with either mouse button. Relax the gloves toward the thighs.
+- Cross the old 97 m radio circle on foot or aboard Trail. Stream terrain
+  independently for each player, see a bearing home and use shaded maps
+  to find each other. Low outcrops ride under the wheels. Braking distance
+  and upcoming obstacles have separate readouts.
+- Assemble Trail from a chassis, drives, wheels, battery, survey mast
+  and collector. Test the brakes with two crew and an optional habitat.
+  Fly your build to a beacon and reuse it during construction and resupply.
+- Plot a course to any Oru coordinate and pay for both changes of
+  plane. Log landings, name measured outcrops, compare supply needs
+  and choose a beacon over one or several flights. Later missions
+  use the same local materials, topography and equipment.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
@@ -234,8 +273,10 @@ and ascent are assisted. Its two rendezvous burns are impulsive.
 The crew can fly the last approach. Fine centering and braking near
 the collar protect against an off-axis or fast contact.
 
-The three site choices share one local field with a 97 m radio radius.
-Later deliveries return to this field. Tracking shows the installed
+Every generated landing region has three local survey sites. A program
+supports one permanent outpost. Later deliveries return to that field.
+Traverses use a local terrain model. Driving to the coordinates of a
+distant landing does not link the two terrain meshes. Tracking shows the installed
 equipment. Each site has a 13 m construction radius and one kit per
 building type. Kits contain a fixed bill of materials. The collector
 cuts a shallow layer per metre of contact. The tracks are visual.
