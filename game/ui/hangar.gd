@@ -16,6 +16,16 @@ var bench := FlightWorkshop.new()
 var radial_engines := false
 var logistics := FreightDesk.new()
 const BAY := Rect2(286, 104, 604, 624)
+const WORKSPACE := Rect2(288, 150, 600, 526)
+const FIRST_PARTS := ["command","nose","tank","engine","chute"]
+const FIT_HINTS := {
+	"command":"Crew cabin", "nose":"Above the pod", "tank":"Below the pod",
+	"engine":"Below the tank", "chute":"On the pod", "shield":"Entry protection",
+	"gravity":"Measure gravity", "light":"Measure sunlight", "mapper":"Map the surface",
+	"radio":"Link to Ardin", "solar":"Generate power", "bay":"Stow a payload",
+	"arm":"Move cargo", "port":"Join two craft", "cabin":"Bring crew home",
+	"lander":"Land on Oru"
+}
 
 var scene := Studio.new()
 var dragging := false
@@ -23,6 +33,8 @@ var panning := false
 var drag_distance := 0.0
 var confirm := ""
 var confirm_at := 0.0
+var confirm_revision := -1
+var was_empty := false
 var choice := ""
 var selected := {}
 var sockets := {}
@@ -40,13 +52,13 @@ func _ready() -> void:
 	add_child(scene)
 	scene.setup(Vector2i(BAY.size))
 	current = link.state.assignment
+	if current!="":
+		prepare_hangar()
 	if link.show_program:
 		link.show_program = false
 		open_program(true)
-		if current=="" and link.state.get("lunar_start",false) and not link.state.outpost.grid:
+		if link.state.get("lunar_start",false) and not link.state.outpost.grid:
 			lessons.switch_page("freight",link.state.records)
-	if current!="":
-		prepare_hangar()
 	if link.show_campus:
 		link.show_campus = false
 		open_campus()
@@ -93,6 +105,8 @@ func prepare_hangar() -> void:
 	leave_campus()
 	close_section()
 	choice = ""
+	confirm = ""
+	radial_engines = false
 	current = link.state.assignment
 	modules = false
 	if current!="":
@@ -163,6 +177,16 @@ func _draw() -> void:
 	if current!=link.state.assignment:
 		prepare_hangar()
 		browsing = false
+	var design: Dictionary = link.state.design
+	if design.parts.is_empty() and not was_empty:
+		# A host clear also resets the guest's pending socket and old pan offset.
+		choice = ""
+		radial_engines = false
+		modules = false
+		focus_id = ""
+		scene.bay_offset = 0.0
+		scene.orbit_camera()
+	was_empty = design.parts.is_empty()
 	if bench.page!="":
 		bench.draw(self)
 		return
@@ -175,11 +199,13 @@ func _draw() -> void:
 	if section:
 		section.draw_section(self)
 		return
-	if clock - confirm_at > 4.0:
+	if clock - confirm_at > 4.0 or confirm_revision != design.revision:
 		confirm = ""
-	header("")
+	if current == "":
+		header("", "Free flight", "SANDBOX  ·  ALL PARTS")
+	else:
+		header("", "Program", "UNLOCKED PARTS")
 	button("program",Rect2(248,19,195,41),"Missions    %d / %d    P" % [link.state.records.size(),Program.FLIGHTS.size()],SEA,true,16)
-	var design: Dictionary = link.state.design
 	var shape := Assembly.geometry(design)
 	selected = {}
 	for p: Dictionary in design.parts + Assembly.fittings(design):
@@ -288,6 +314,33 @@ func description(kind: String) -> Array:
 	return []
 
 
+func booster_target(pair: Dictionary, side: int, bounds: Rect2) -> void:
+	if choice != "" or not bounds.has_area(): return
+	# Allow a little slack on a distant casing. The nearer part wins overlapping hits.
+	var margin := clampf((28.0 - bounds.size.x) * 0.5, 4.0, 10.0)
+	hot("booster:%d:%d" % [pair.id, side], bounds.grow(margin).intersection(WORKSPACE),
+		"Select both side boosters to resize, change engines or remove the pair.")
+
+
+func booster_label(pair: Dictionary, bounds: Dictionary) -> void:
+	var left: Rect2 = bounds[-1] if bounds[-1].position.x < bounds[1].position.x else bounds[1]
+	var y := clampf(left.get_center().y, 465.0, 645.0)
+	var caption := Rect2(299, y - 17, 143, 34)
+	var tag := "booster:%d:" % pair.id
+	hot(tag + "label", caption, "Select the matched pair, even when one booster is hidden.")
+	var focus := hit(get_local_mouse_position()).begins_with(tag) or focus_id.begins_with(tag)
+	var owner := int(link.state.locks.get(str(pair.id), 0))
+	var color := (GOLD if owner == 1 else SEA) if owner else (PAPER if focus else SKY)
+	if focus or owner:
+		for rect: Rect2 in bounds.values():
+			var outline := rect.grow(4.0).intersection(WORKSPACE)
+			if outline.has_area(): draw_rect(outline, color, false, 2.0)
+	if left.position.x > caption.end.x and left.intersects(WORKSPACE):
+		line(caption.end.x, y, left.position.x - 4, left.intersection(WORKSPACE).get_center().y, Color(color, 0.7))
+	box(caption, FIELD if focus or owner else PANEL, 7, color if focus or owner else EDGE)
+	centered(caption, "Side boosters ×2", 14, color)
+
+
 func blueprint(design: Dictionary, shape: Dictionary) -> void:
 	scene.show_design(design, design.parts.size())
 	var lark := "lander" in design
@@ -303,12 +356,15 @@ func blueprint(design: Dictionary, shape: Dictionary) -> void:
 	draw_rect(BAY, EDGE, false)
 	box(Rect2(287, 105, 602, 44), Color("081222db"), 2)
 	label(303, 134, "R%03d" % design.revision, 14, SKY, true)
-	button("fit", Rect2(361,111,65,32),"Fit  F",FIELD,true,14)
+	button("fit", Rect2(352,111,65,32),"Fit  F",FIELD,true,14)
 	button("section:open",Rect2(768,111,109,32),"Crew fit   U",FIELD,true,14)
 	button("logistics",Rect2(644,111,114,32),"Freight    J",FIELD,true,14)
-	if link.seat == 1:
-		button("empty",Rect2(435,111,95,32),"Confirm?" if confirm=="empty" else "Empty bay",FIELD,true,14)
-		button("starter",Rect2(539,111,95,32),"Confirm?" if confirm=="starter" else ("Starter" if current=="" else "Reset kit"),FIELD,true,14)
+	var host := link.seat == 1
+	var clear_hint := "Start from an empty rocket. Keeps saved designs and mission progress." if host else "The host can clear the shared rocket."
+	button("empty", Rect2(425,111,106,32), "Clear all?" if confirm=="empty" else "Clear rocket",
+		GOLD if confirm=="empty" else FIELD, host and not design.parts.is_empty(), 14, clear_hint)
+	button("starter",Rect2(539,111,95,32),"Confirm?" if confirm=="starter" else ("Starter" if current=="" else "New pod"),FIELD,host,14,
+		"Restore the sandbox example." if current=="" else "Start this mission again with just a command pod.")
 	var scale := BAY.size.y / scene.camera.size
 	var extra: float = shape.fore if cover or not lark else Assembly.Size.LARK_FORE
 	var top := scene.socket(0).y-extra*scale*cos(scene.elevation)
@@ -319,6 +375,16 @@ func blueprint(design: Dictionary, shape: Dictionary) -> void:
 	line(399, stop, 411, stop, MUTED)
 	label(315, 421, "%.1f m" % (shape.carrier+extra), 16, MUTED, true, 78, HORIZONTAL_ALIGNMENT_RIGHT)
 	var next_label := 169.0
+	var pair := Assembly.kit(design, "radial")
+	var bounds := {}
+	var front := 1 if sin(scene.yaw) >= 0 else -1
+	if not pair.is_empty():
+		for side: int in [-1, 1]:
+			var rect := scene.booster_bounds(side, shape.offset, pair)
+			rect.position += BAY.position
+			bounds[side] = rect
+		# Register the far booster, core and near booster in depth order.
+		booster_target(pair, -front, bounds[-front])
 	if lark:
 		button("fairing",Rect2(302,161,146,34),"Expose Lark" if cover else "Show fairing",FIELD,true,14)
 		label(308,218,"Launch cover" if cover else "Cruise view",13,SKY,true)
@@ -336,41 +402,59 @@ func blueprint(design: Dictionary, shape: Dictionary) -> void:
 		var color := (GOLD if owner == 1 else SEA) if owner else (SKY if i<0 else MUTED)
 		var text_y := clampf(center, next_label, 662.0 - 34.0 * (design.parts.size() - i - 1))
 		next_label = text_y + 34.0
-		var visible := Rect2(288, 150, 600, 526)
-		var hitbox := Rect2(490, y, 174, h).intersection(visible)
-		var caption := Rect2(678, text_y - 15, 194, 31)
+		var half := maxf(w * 0.5 + 4.0, 14.0)
+		var hitbox := Rect2(588 - half, y, 2 * half, h).intersection(WORKSPACE)
+		var caption_x := clampf(600.0 + w / 2.0, 678, 724)
+		var leader := 594 + w / 2
+		for rect: Rect2 in bounds.values():
+			if rect.end.x > 588 and rect.position.y < text_y + 15 and rect.end.y > text_y - 15:
+				caption_x = clampf(rect.end.x + 12, caption_x, 724)
+				leader = maxf(leader, rect.end.x + 4)
+		var caption := Rect2(caption_x, text_y - 15, 880 - caption_x, 31)
 		var focus := false
 		if choice == "":
 			focus = hot("part:%d" % p.id, hitbox)
 			focus = hot("label:%d" % p.id, caption) or focus
+			if not pair.is_empty() and bounds[front].has_point(get_local_mouse_position()):
+				focus = false
 		if focus or owner:
 			color = color if owner else PAPER
 			if hitbox.has_area():
-				draw_rect(Rect2(588 - w / 2 - 5, y - 2, w + 10, h + 4).intersection(visible), color, false, 2.0)
+				draw_rect(Rect2(588 - w / 2 - 5, y - 2, w + 10, h + 4).intersection(WORKSPACE), color, false, 2.0)
 			box(caption, Color(color, 0.14), 5)
-		line(594 + w / 2, center, 675, text_y, Color(color, 0.55))
+		if leader < caption_x - 3: line(leader, center, caption_x - 3, text_y, Color(color, 0.55))
 		var name_text: String = Assembly.NAMES[p.kind]
 		if p.kind=="engine": name_text = Assembly.motor(p).name+" engine"
 		if p.kind=="tank": name_text = "Tank  %d%%" % p.get("fill",100)
 		if p.kind=="nose": name_text = "Nose adapter" if lark else Assembly.nose_shape(p).name+" nose"
 		if owner:
 			name_text += " · " + ("You" if owner == link.seat else "Crew")
-		label(688, text_y + 6, name_text, 15, color, owner != 0 or focus)
+		label(caption_x + 7, text_y + 6, name_text, 15, color, owner != 0 or focus, caption.size.x - 7)
+	if not pair.is_empty() and choice == "":
+		booster_target(pair, front, bounds[front])
+		booster_label(pair, bounds)
 	sockets.clear()
 	if choice != "":
 		var next_y := 168.0
+		var suggested := suggested_socket(design, choice)
 		for i in range(shape.ports.size()):
 			var y := clampf(BAY.position.y + scene.socket(i).y, 151, 675)
 			var socket_y := clampf(y, next_y, 666.0 - 34.0 * (shape.ports.size() - 1 - i))
 			next_y = socket_y + 34
 			var id := "socket:%d" % i
-			line(470, socket_y, 581, y, GOLD, 1.5)
-			draw_circle(Vector2(588, y), 5, GOLD, true, -1.0, true)
+			var accent := SEA if suggested == i else GOLD
+			line(470, socket_y, 581, y, accent, 1.5)
+			draw_circle(Vector2(588, y), 5, accent, true, -1.0, true)
 			sockets[id] = {"op": "insert", "kind": choice, "revision": design.revision, "slot": i}
-			button(id, Rect2(437, socket_y - 15, 34, 30), "+", GOLD, true, 21)
-		centered(Rect2(301, 683, 574, 34), "Choose a + to snap in your " + Assembly.NAMES[choice].to_lower(), 16, GOLD)
+			button(id, Rect2(434, socket_y - 16, 37, 32), "+", accent, true, 21)
+			if i == suggested:
+				box(Rect2(430, socket_y - 20, 45, 40), Color.TRANSPARENT, 11, SEA)
+		var cue: String = "Choose a + to snap in your " + Assembly.NAMES[choice].to_lower()
+		if suggested >= 0: cue = "Try the teal + to fit the " + Assembly.NAMES[choice].to_lower()
+		centered(Rect2(301, 683, 574, 34), cue, 16, SEA if suggested >= 0 else GOLD)
 	elif design.parts.is_empty():
-		centered(Rect2(305, 443, 560, 36), "Choose a part to begin.", 18, SEA)
+		centered(Rect2(305, 377, 560, 36), "Build a new rocket", 21, PAPER)
+		centered(Rect2(305, 421, 560, 36), "Pick a core part on the left, then click + to place it.", 16, SEA)
 	if choice=="":
 		box(Rect2(287, 679, 602, 48), Color("081222d0"), 2)
 		var i := 0
@@ -384,6 +468,47 @@ func blueprint(design: Dictionary, shape: Dictionary) -> void:
 					accent = GOLD
 			button("bench:"+key_name,Rect2(300+i*194,686,187,35),caption,accent,true,15)
 			i += 1
+
+
+func suggested_socket(design: Dictionary, kind: String) -> int:
+	# A hint, never a constraint. Extra stages and experimental arrangements
+	# keep all of their sockets.
+	if current == "": return -1
+	var kinds: Array = design.parts.map(func(p: Dictionary) -> String: return p.kind)
+	if kind in kinds: return -1
+	match kind:
+		"nose": return 0
+		"command": return 1 if not kinds.is_empty() and kinds.front() == "nose" else 0
+		"tank": return kinds.find("command") + 1 if "command" in kinds else -1
+		"engine": return kinds.rfind("tank") + 1 if "tank" in kinds else -1
+	return -1
+
+
+func assembly_guide(steps: Array, fitted: Array) -> void:
+	var core := steps==FIRST_PARTS
+	label(930,174,"Build your rocket" if core else "Mission equipment",22,GOLD,true)
+	var pitch := minf(38.0,215.0/steps.size())
+	for i in steps.size():
+		var kind: String = steps[i]
+		var done := kind in fitted
+		var row := Rect2(927,190 + i*pitch,308,pitch-4)
+		var active := choice == kind
+		var hint: String = description(kind)[0] if kind in Assembly.KITS else "Select a + on the drawing to place this part."
+		var focus := not done and hot("build:"+kind, row, hint)
+		box(row, FIELD.lightened(0.13) if focus else FIELD, 6, SEA if active else EDGE)
+		var y := row.get_center().y+6
+		label(939,y,"✓" if done else ("×" if active else "+"),17,SEA if done or active else GOLD,true)
+		label(966,y,Assembly.NAMES[kind],15,SEA if done else PAPER,true)
+		label(1090,y,FIT_HINTS[kind],13,MUTED,false,133,HORIZONTAL_ALIGNMENT_RIGHT)
+	var help := "Choose a part, then a + on the rocket. The teal + suggests where it fits."
+	if choice == "": help = "Choose a part here or on the left. Release a part after editing so your partner can use it."
+	if not core:
+		help = "Select a row to fit that part."
+		if not link.state.get("pending_freight",{}).is_empty(): help = "Fit Lark to load the planned cargo."
+	paragraph(930,208+steps.size()*pitch,303,help,14,MUTED,19)
+	if not core and steps.size()<=3:
+		label(930,351,"FLIGHT GOAL",13,SKY,true)
+		paragraph(930,375,303,Program.FLIGHTS[current].goal,14,PAPER,19)
 
 
 func choose_engine() -> void:
@@ -473,10 +598,23 @@ func motors() -> void:
 func inspector(design: Dictionary, shape: Dictionary) -> void:
 	var color := GOLD if link.seat == 1 else SEA
 	box(Rect2(910, 104, 342, 342), PANEL, 12, EDGE)
-	label(930,136,"FLIGHT BRIEF" if selected.is_empty() and current!="" else "INSPECTOR",14,MUTED,true)
-	var waiting: bool = current=="hop" and design.parts.size()>=3 and design.parts[-1].kind=="tank"
+	var steps := []
+	var fitted_kinds: Array = []
+	if current!="":
+		fitted_kinds = (design.parts+Assembly.fittings(design)).map(func(p: Dictionary) -> String: return p.kind)
+		# Staging is the crew’s choice. A second tank or engine cannot tick
+		# off another item, and removing equipment brings its row back.
+		for group: Array in [FIRST_PARTS,Program.FLIGHTS[current].parts]:
+			if not group.all(func(kind: String) -> bool: return kind in fitted_kinds):
+				steps = group
+				break
+	var waiting: bool = current=="hop" and "command" in fitted_kinds and "nose" in fitted_kinds and "engine" not in fitted_kinds and design.parts[-1].kind=="tank"
+	var building := selected.is_empty() and not steps.is_empty()
+	label(930,136,Program.FLIGHTS[current].name.to_upper() if building else ("FLIGHT BRIEF" if selected.is_empty() and current!="" else "INSPECTOR"),14,MUTED,true)
 	if selected.is_empty() and waiting:
 		choose_engine()
+	elif building:
+		assembly_guide(steps,fitted_kinds)
 	elif selected.is_empty() and current!="":
 		var item: Dictionary = Program.FLIGHTS[current]
 		label(930,175,item.name,21,GOLD,true)
@@ -543,7 +681,8 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 				label(929,239+27*j,("A    " if j==0 else "B    ")+Program.Cargo.NAMES[item.kind],15,PAPER,true)
 				label(1104,239+27*j,destination,14,MUTED,false,127,HORIZONTAL_ALIGNMENT_RIGHT)
 			label(929,296,"%.0f kg out    ·    %.0f kg home" % [Program.Cargo.mass(Program.Cargo.loaded(plan)),plan.back*Program.Cargo.CASE_KG],15,MUTED)
-			button("logistics:edit",Rect2(927,309,305,36),"Edit freight plan    J",FIELD,true,15)
+			button("logistics:edit",Rect2(927,309,187,36),"Edit freight plan    J",FIELD,true,15)
+			button("freight:empty",Rect2(1122,309,110,36),"Unload",FIELD,true,15,"Clear Lark’s racks and keep the lander on your rocket.")
 		elif selected.kind=="lander":
 			var cargo: String = selected.payload
 			var idx := Assembly.FREIGHT.find(cargo)
@@ -592,7 +731,8 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 				if finish == coating:
 					box(swatch.grow(2), Color.TRANSPARENT, 7, GOLD)
 		button("release", Rect2(930, 378, 145, 46), "Release")
-		button("delete", Rect2(1087, 378, 145, 46), "Remove", Color("542e39"))
+		button("delete", Rect2(1087, 378, 145, 46), "Remove pair" if selected.kind == "radial" else "Remove", Color("542e39"),true,16,
+			"Remove both side boosters. You can also press Delete." if selected.kind=="radial" else "Remove this part or press Delete.")
 	label(912, 481, "Flight check", 22, PAPER, true)
 	var unit: Dictionary = Assembly.stages(design)[0]
 	if unit.thrust>0:
@@ -708,9 +848,13 @@ func press(id: String) -> void:
 		"crop","pack","run_shift":
 			desk.select(self,id)
 		"load_supply":
-			link.send({"op":"assignment","id":"sustain","payload":desk.load_choice})
-			if link.state.assignment=="sustain" and not 2 in link.state.locks.values():
-				prepare_hangar()
+			# The life-support desk selects the cargo. The crew still decides
+			# which rocket to use before committing the order.
+			logistics.open(self,"sustain")
+			logistics.draft.suggestion = ""
+			logistics.draft.plan = Assembly.Cargo.plan(desk.load_choice)
+			if desk.load_choice in link.state.outpost.freight.rack:
+				logistics.draft.plan.slots[0].route = "fetch"
 		"eva_lab":
 			var kind: String = {"truss":"truss","pier":"pier"}.get(lessons.selected,"loft") if browsing else "loft"
 			link.send({"op":"eva_lab","kind":kind})
@@ -728,6 +872,11 @@ func press(id: String) -> void:
 		"hangar_view","assembly_now":
 			leave_campus()
 			browsing = false
+		"return_program":
+			link.send({"op":"return_program","revision":link.state.design.revision})
+			if link.state.assignment!="":
+				prepare_hangar()
+				browsing = false
 		"prepare","keep_rocket","free_flight":
 			var intended := lessons.selected if id!="free_flight" else ""
 			link.send({"op":"assignment","id":intended,"keep":id=="keep_rocket","revision":link.state.design.revision})
@@ -750,14 +899,18 @@ func press(id: String) -> void:
 		"fairing":
 			cover = not cover
 		"load_design", "resume", "record", "finish", "empty", "starter":
-			if confirm != id:
+			if confirm != id or confirm_revision != link.state.design.revision or clock - confirm_at > 4.0:
 				confirm = id
 				confirm_at = clock
-				link.inform("Press again to replace the shared rocket. Unsaved changes will be lost.")
+				confirm_revision = link.state.design.revision
+				if id == "empty":
+					link.inform("Press Clear all to remove every part. Your saved designs and progress will stay.")
+				else:
+					link.inform("Press again to replace the shared rocket. Unsaved changes will be lost.")
 			else:
 				confirm = ""
 				choice = ""
-				link.send({"op": id})
+				link.send({"op": id, "revision": confirm_revision})
 		"save_design":
 			link.send({"op": id})
 		"guidance":
@@ -772,7 +925,8 @@ func press(id: String) -> void:
 			link.send({"op": "delete", "id": selected.id})
 		"paint":
 			link.send({"op": "finish_part", "id": selected.id, "finish": param})
-		"part", "label":
+		"part", "label", "booster":
+			radial_engines = false
 			link.send({"op": "reserve", "id": int(param)})
 		"minus", "plus":
 			var cmd := {"op": "resize", "id": selected.id, "length": selected.length, "diameter": selected.diameter}
@@ -788,6 +942,12 @@ func press(id: String) -> void:
 				link.send(cmd)
 			else:
 				link.send({"op": "reserve", "id": item.id})
+		"build":
+			if param in Assembly.KITS:
+				modules = param in Assembly.MODULES
+				press("kit:"+param)
+			else:
+				press("add:"+param)
 		"add":
 			choice = param if choice != param else ""
 		"cancel":
@@ -880,5 +1040,5 @@ func key(code: Key, echo: bool) -> void:
 			choice = ""
 		else:
 			press("release")
-	elif code == KEY_DELETE and not selected.is_empty():
+	elif code in [KEY_DELETE, KEY_BACKSPACE] and not selected.is_empty():
 		press("delete")

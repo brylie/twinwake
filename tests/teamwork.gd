@@ -60,6 +60,9 @@ func paired() -> void:
 	exchange()
 	check(guest.state.assignment=="","Host selects")
 	host.send({"op":"assignment","id":"eva"})
+	pilot.host = host.authority
+	pilot.assemble()
+	host.sync()
 	exchange()
 	guest.send({"op":"attach","kind":"gravity","revision":guest.state.design.revision})
 	guest.send({"op":"release"})

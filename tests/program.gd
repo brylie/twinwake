@@ -74,12 +74,12 @@ func _initialize() -> void:
 			var supply := FreightPilot.new()
 			supply.folder = before.folder
 			for id: String in ["depot","truss","pier"]:
-				var live := Pilot.Session.new(before.folder)
+				var live := Pilot.Session.new(before.folder, false, true)
 				var desk := FreightPlan.new()
 				desk.start(live.snapshot(),id)
-				supply.check(desk.project==id and desk.stack=="standard" and not FreightPilot.Cargo.wide(desk.plan),"single rack for "+id)
+				supply.check(desk.project==id and desk.stack=="keep" and not FreightPilot.Cargo.wide(desk.plan),"Plan a single rack on the recovered vehicle for "+id)
 				supply.check(live.outpost.site<0 and not Pilot.Program.available("heavy",live.records),"no survey or XL yet")
-				supply.fly(id,desk.plan,desk.stack)
+				supply.fly(id,desk.plan)
 				if supply.failures: break
 				supply.check(id in supply.host.records and not Pilot.Program.available("ferry",supply.host.records),"only the orbital branch advances")
 			pilot.count += supply.count

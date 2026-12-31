@@ -42,6 +42,16 @@ func key_steps(code: Key, ticks: int, release: bool=true) -> void:
 		control_steps(1)
 
 
+func inspect_gloves(phase: String) -> void:
+	var suit = game.view.scene.operations.ground_crew["1"]
+	for i in 2:
+		var d := -1.0 if i==0 else 1.0
+		var hand: Basis = suit.global_basis.inverse()*suit.gloves[i].global_basis
+		check(-d*hand.z.x>0.76,phase+" palm faces thigh "+str(i))
+		check(d*hand.x.z>0.30,phase+" thumb points forward "+str(i))
+		check(hand.y.dot((suit.global_basis.inverse()*suit.elbows[i].global_basis).y)>0.98,phase+" straight wrist "+str(i))
+
+
 func inspect_suit(tool: String) -> void:
 	var model = game.view.scene.operations.ground_crew["1"]
 	var site = game.view.scene.operations.site
@@ -244,16 +254,32 @@ func exercise() -> void:
 	if not e.walkers.has("1"): check(false,"Suit left rover"); return
 	var scene = game.view.scene
 	check(scene.on_foot and not scene.operations.rover.riders[0].visible and scene.operations.rover.riders[1].visible,"One seated, one outside")
+	inspect_gloves("Standing")
+	await level_camera("Moonwalk")
+	var chase = scene.rotation_frame
+	var face: Vector3 = scene.operations.ground_crew["1"].global_basis.z
+	scene.view_mode = "free"
+	scene.rotation_frame = Basis(Vector3.UP,atan2(face.x,face.z)+0.18)*Basis(Vector3.RIGHT,-0.10)
+	scene.zoom = 1.06
+	await capture("gloves-front",11)
+	key(KEY_C)
+	await draw_frames(4)
+	check(scene.rotation_frame.is_equal_approx(chase),"Restore moonwalk heading after inspection")
 	check(scene.operations.rover.driver==2,"Right-hand sticks take over when left seat steps out")
 	key(KEY_SPACE)
 	advance(0.62)
 	await capture("hop")
 	check(not e.walkers["1"].grounded,"Low gravity")
+	inspect_gloves("Jumping")
 	advance(0.98)
-	key_steps(KEY_D,7)
+	key_steps(KEY_D,5,false)
+	await capture("stride",5)
+	inspect_gloves("Mid-stride")
+	key_steps(KEY_D,2)
 	control_steps(3)
 	await capture("walk")
 	check(e.walkers["1"].metres>0.42,"Walk with keyboard")
+	inspect_gloves("Walking")
 	key(KEY_M)
 	await capture("walk-map")
 	click("field:route_2")

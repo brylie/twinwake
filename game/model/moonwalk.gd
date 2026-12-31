@@ -19,7 +19,7 @@ const QUICK := 0.157
 const BOARD := 3.15
 const RADIUS := 0.41
 const NOTICE := 2.1
-const PAD_ROCK := Vector2(-6.0,-6.5)
+const PAD_ROCK := Ground.PAD_ROCK
 const ROCKS := ["Amber breccia","Frosted glass","Iron basalt","Landing basalt"]
 const TOOLS := ["level","driver","welder","core","sensor","take","mount","crimp","pressure","align","sinter","lift","lay"]
 const RESULTS := ["","Core sealed","Station online","Pad level","Anchor set","Seam sealed","Too loose","Too tight","Tool free","Case lifted","Section seated","Pack fitted","Connector crimped","Seal holds","Lens aligned","Missed band","Case down","Six blocks fired","Blocks lifted","Footings set"]
@@ -30,7 +30,7 @@ static func position(w: Dictionary) -> Vector2:
 
 
 static func rock(index: int) -> Vector2:
-	return Ground.site_at(index)+Ground.PROBE if index<3 else PAD_ROCK
+	return Ground.outcrop(index)
 
 
 static func sensor(index: int) -> Vector2:
@@ -68,12 +68,15 @@ static func report(w: Dictionary, what: String) -> void:
 
 
 static func clear(p: Vector2, e: Dictionary, who: String, blocks: Array, margin: float=0.0) -> bool:
-	if p.length()>Ground.LIMIT or p.length()<3.35: return false
+	if p.length()<3.35: return false
 	if not Rover.clears_person(Rover.position(e.rover),e.rover.yaw,p,margin): return false
 	for k: String in e.walkers:
 		if who!=k and position(e.walkers[k]).distance_squared_to(p)<0.86*0.86: return false
 	for piece: Vector3 in blocks:
 		if p.distance_squared_to(Vector2(piece.x,piece.z))<pow(piece.y+RADIUS+margin,2): return false
+	# Keep the sampling face free for a drill and don't exit onto the rock.
+	for i in ROCKS.size():
+		if p.distance_squared_to(rock(i))<pow(Ground.OUTCROP_RADIUS+RADIUS+margin,2): return false
 	for stone: Vector3 in Ground.ROCKS:
 		if p.distance_squared_to(Vector2(stone.x,stone.z))<pow(stone.y+RADIUS,2): return false
 	return true
@@ -226,16 +229,16 @@ static func valid(e: Dictionary, seconds: Dictionary) -> bool:
 		if not w is Dictionary or not w.get("grounded") is bool or not w.get("fast") is bool: return false
 		if not Assembly.whole(w.get("touches"),0,1e10) or not Assembly.number(w.get("stance"),0,PLANT+0.001): return false
 		if not Assembly.number(w.get("arc"),0,1.5) or w.grounded!=(w.arc==0): return false
-		if not Assembly.number(w.get("foot_x"),-100,100) or not Assembly.number(w.get("foot_z"),-100,100): return false
+		for k: String in ["x","z","foot_x","foot_z"]:
+			if not Assembly.number(w.get(k),-Ground.MAX_COORDINATE,Ground.MAX_COORDINATE): return false
 		if w.get("tool") not in TOOLS+[""] or w.get("result") not in RESULTS: return false
 		if not w.get("reverse") is bool or (w.reverse and w.tool not in ["pressure","align","sinter"]): return false
 		if not Assembly.whole(w.get("index"),-1,3) or (w.tool=="")!=(w.index==-1): return false
 		if not Assembly.whole(w.get("bundle"),-1,1) or (w.bundle>=0 and e.phase!="build"): return false
 		if w.tool not in ["","core","sensor"] and (w.index>1 or e.phase!="build"): return false
 		if w.tool!="" and not w.grounded: return false
-		for k: String in ["x","z","h","yaw","vertical","vx","vz"]:
+		for k: String in ["h","yaw","vertical","vx","vz"]:
 			if not Assembly.number(w.get(k),-100,100): return false
-		if position(w).length()>Ground.LIMIT+0.001: return false
 		for k: String in ["east","south"]:
 			if not Assembly.number(w.get(k),-1,1): return false
 		for k: String in ["ttl","trigger"]:

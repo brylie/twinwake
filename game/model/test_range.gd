@@ -12,6 +12,7 @@ const MAX_SECONDS := 180.0
 const PROFILE_SECONDS := 900.0
 const CEILING := 40000.0
 const TURNS := [0,250,750,1500]
+const STARTS := {"hop":13.0,"edge":26.0,"arc":23.5,"orbit":18.5}
 const TARGETS := {"hop":2000.0,"edge":8000.0,"arc":8000.0,"orbit":12000.0}
 
 
@@ -52,7 +53,7 @@ static func goal(id: String) -> float:
 
 
 static func turn_pitch(id: String) -> float:
-	return deg_to_rad(30.0 if id=="orbit" else 38.0)
+	return deg_to_rad(30.0) if id=="orbit" else Vehicle.ARC_PITCH
 
 
 static func coast_peak(vessel: Dictionary, stages: Array) -> float:
@@ -89,7 +90,7 @@ static func rehearse(design: Dictionary, id: String, seconds: float=MAX_SECONDS,
 	while t<seconds-1e-8 and altitude<CEILING and altitude>=0:
 		if not turned and turn>0 and altitude>=turn:
 			turned = true
-			Attitude.target(s,turn_pitch(id),0.0)
+			Attitude.target(s,turn_pitch(id),0.0,"ascent")
 		s.throttle = Vehicle.power_limit(s) if s.stage==0 else 1.0
 		var drain: float = Vehicle.flow(s,stages)*s.throttle
 		# Match the host's throttle samples during spool-up. Even a small

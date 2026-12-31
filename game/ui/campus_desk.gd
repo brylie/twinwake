@@ -206,7 +206,7 @@ func lab_view(c: UI, o: Dictionary) -> void:
 	var pack: Dictionary = Station.SUPPLIES[load_choice]
 	c.label(461,655,"%.0f kg freight    ·    %.0f kg food    ·    %.0f L water    ·    %.0f kg oxygen    ·    %.0f kWh" % [Assembly.CARGO_KG[load_choice],pack.food,pack.water,pack.air,pack.power],15,UI.PAPER)
 	var deliver := Program.available("sustain",c.link.state.records)
-	c.button("load_supply",Rect2(461,678,361,43),"Prepare supply flight" if deliver else "Requires residents   ·   19",UI.GOLD,deliver and host,16)
+	c.button("load_supply",Rect2(461,678,361,43),"Prepare supply flight" if deliver else "Requires residents",UI.GOLD,deliver and host,16)
 	c.button("site_feed",Rect2(838,678,360,43),"View the landing site",UI.FIELD,true,15)
 	var recent := c.link.notice!="" and Time.get_ticks_msec()-c.link.notice_at<5000
 	c.label(53,787,c.link.notice if recent else (c.tip if c.tip!="" else "The host advances one shift at a time. Nothing is consumed between sessions."),15,UI.GOLD if recent else UI.PAPER)

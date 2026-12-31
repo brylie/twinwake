@@ -13,6 +13,11 @@ const SPRING := 7600.0
 const TRAVEL := 0.18
 const LOCK := 0.59
 const TIMEOUT := 0.31
+const CLEARANCE := Size.ROVER_WIDTH*0.5+0.08
+const LARK_LIMIT := 4.25
+const SKIN := 0.005
+const SUIT_SIDE := 1.51
+const SUIT_END := 1.91
 const SEATED := Size.CREW_PAIR+2.0*Size.PACK_KG
 const WHEELS := [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]
 
@@ -89,10 +94,10 @@ static func axle(r: Dictionary, wheel: Vector2) -> Vector2:
 
 
 static func contacts(ground: Ground, r: Dictionary) -> Vector4:
-	var left := ground.elevation(axle(r,WHEELS[0]))
-	var right := ground.elevation(axle(r,WHEELS[1]))
-	var aft_l := ground.elevation(axle(r,WHEELS[2]))
-	var aft_r := ground.elevation(axle(r,WHEELS[3]))
+	var left := ground.tyre_height(axle(r,WHEELS[0]))
+	var right := ground.tyre_height(axle(r,WHEELS[1]))
+	var aft_l := ground.tyre_height(axle(r,WHEELS[2]))
+	var aft_r := ground.tyre_height(axle(r,WHEELS[3]))
 	var rise := 0.5*((left+right)-(aft_l+aft_r))
 	var bank := 0.5*((right+aft_r)-(left+aft_l))
 	# Diagonally opposite wheels share the residual articulation.
@@ -112,19 +117,66 @@ static func settle(r: Dictionary) -> void:
 
 
 static func obstruction(p: Vector2, obstacles: Array) -> String:
-	if p.length()>Ground.LIMIT: return "Radio limit"
-	if p.length()<4.25: return "Lark"
+	if p.length()<LARK_LIMIT: return "Lark"
 	for rock: Vector3 in Ground.ROCKS:
-		if p.distance_squared_to(Vector2(rock.x,rock.z))<pow(rock.y+1.12,2): return "Boulder"
+		if p.distance_squared_to(Vector2(rock.x,rock.z))<pow(rock.y+CLEARANCE,2): return "Boulder"
 	for module: Vector3 in obstacles:
-		if p.distance_squared_to(Vector2(module.x,module.z))<pow(module.y+1.12,2): return "Station"
+		if p.distance_squared_to(Vector2(module.x,module.z))<pow(module.y+CLEARANCE,2): return "Station"
 	return ""
+
+
+static func nearer(hit: Dictionary, delta: Vector2, axis: Vector2, radius: float, label: String) -> void:
+	# First intersection along the actual direction of travel. Ignore
+	# objects behind us so backing out is always possible.
+	var along := delta.dot(axis)
+	if along<=0.0 or along>hit.gap+radius: return
+	var across := delta.cross(axis)
+	var chord := radius*radius-across*across
+	if chord<=0.0: return
+	var gap := maxf(0.0,along-sqrt(chord))
+	if gap>=hit.gap: return
+	hit.gap = gap
+	hit.label = label
+	hit.normal = (axis*gap-delta).normalized()
+	hit.glance = label=="Boulder" and absf(across)>radius*0.78
+
+
+static func path(p: Vector2, axis: Vector2, obstacles: Array, people: Dictionary={}) -> Dictionary:
+	var hit := {"gap":INF,"label":"","glance":false,"normal":Vector2.ZERO}
+	nearer(hit,-p,axis,LARK_LIMIT,"Lark")
+	for stone: Vector3 in Ground.ROCKS:
+		nearer(hit,Vector2(stone.x,stone.z)-p,axis,stone.y+CLEARANCE,"Boulder")
+	for piece: Vector3 in obstacles:
+		nearer(hit,Vector2(piece.x,piece.z)-p,axis,piece.y+CLEARANCE,"Station")
+	for walker: Dictionary in people.values():
+		var delta := Vector2(walker.x,walker.z)-p
+		var ahead := delta.dot(axis)
+		if ahead<=0 or absf(delta.cross(axis))>SUIT_SIDE or ahead-SUIT_END>=hit.gap: continue
+		hit.gap = maxf(0.0,ahead-SUIT_END)
+		hit.label = "Astronaut"
+		hit.glance = false
+	return hit
+
+
+static func limit_speed(r: Dictionary, hit: Dictionary, prev: float, dt: float) -> void:
+	if not r.grounded or hit.glance or hit.label=="": return
+	# Ease into solid obstacles over the loaded rover's stopping distance.
+	# A turn that clears the obstacle releases the brake immediately.
+	var a := decel(r)
+	var remaining := maxf(0.0,hit.gap-SKIN)
+	var cap := maxf(0.0,sqrt(2.0*a*remaining+a*a*dt*dt)-a*dt)
+	if absf(r.speed)<=cap: return
+	# Turning towards a close obstacle can suddenly shorten the available
+	# distance. Spread the extra braking across the remaining approach.
+	var required := prev*prev/(2.0*maxf(0.0001,remaining))
+	var eased := maxf(0.0,absf(prev)-maxf(a,required)*dt)
+	r.speed = signf(r.speed)*minf(absf(r.speed),maxf(cap,eased))
 
 
 static func clears_person(p: Vector2, yaw: float, point: Vector2, margin: float=0.0) -> bool:
 	var along := Ground.forward(yaw)
 	var delta := point-p
-	return absf(delta.dot(along))>1.91+margin or absf(delta.dot(along.orthogonal()))>1.51+margin
+	return absf(delta.dot(along))>SUIT_END+margin or absf(delta.dot(along.orthogonal()))>SUIT_SIDE+margin
 
 
 static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, people: Dictionary={}) -> void:
@@ -170,12 +222,26 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, peo
 		var work := absf(drive*r.speed)+absf(drive)*0.11
 		if r.scoop: work += 115.0+absf(r.speed)*380.0
 		r.charge = clampf(r.charge+(75.0-work)*dt/2400000.0,0.0,1.0)
-	r.force = lerpf(r.force,(r.speed-prev_speed)/dt,1.0-exp(-8.0*dt))
+	var p := position(r)
+	var direction := signf(prev_speed+r.speed)
+	var axis := Ground.forward(r.yaw)*direction
+	var hit := path(p,axis,obstacles,people) if direction!=0.0 else {}
+	if not hit.is_empty(): limit_speed(r,hit,prev_speed,dt)
 	# Integrate the speed across the step so a constant brake agrees with
 	# the v²/(2a) prediction even when a loaded rover needs a longer run.
 	var ds: float = 0.5*(prev_speed+r.speed)*dt
-	var next := position(r)+Ground.forward(r.yaw)*ds*cos(r.grade)
+	var advance := absf(ds)*cos(r.grade)
+	var next := p+axis*advance
+	if not hit.is_empty() and hit.glance and hit.gap<=advance:
+		# A tyre brushing the flank of a boulder keeps moving along it.
+		# Only the part of this step after contact is deflected.
+		var tangent := axis.slide(hit.normal)
+		next = p+axis*hit.gap+tangent*(advance-hit.gap)+hit.normal*SKIN
+		ds = direction*p.distance_to(next)/cos(r.grade)
+		r.speed = move_toward(r.speed,0.0,Ground.G*dt)
 	r.blocked = obstruction(next,obstacles)
+	if not hit.is_empty() and not hit.glance and hit.gap<=SKIN+0.0001:
+		r.blocked = hit.label
 	for walker: Dictionary in people.values():
 		if not clears_person(next,r.yaw,Vector2(walker.x,walker.z)):
 			r.blocked = "Astronaut"
@@ -186,6 +252,7 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, peo
 		r.z = next.y
 		r.odometer += absf(ds)
 		r.spin = wrapf(r.spin+ds/Size.TYRE,-PI,PI)
+		r.force = lerpf(r.force,(r.speed-prev_speed)/dt,1.0-exp(-8.0*dt))
 	else:
 		r.speed = 0.0
 		r.force = 0.0

@@ -360,9 +360,9 @@ func spacewalk(player: int, cmd: Dictionary, paired: bool=false, pilot: int=1) -
 		return Yard.command(s,events,eva,player,cmd,paired)
 	var w: Dictionary = s.work
 	var place := Maintenance.station(w,player,paired)
-	if cmd.op in ["move","board","brake","spin"]:
+	if cmd.op in Spacewalk.PACK_COMMANDS:
 		var issue := eva.move(player,cmd)
-		if issue=="" and (cmd.op=="board" or (cmd.op in ["move","spin"] and not Vector3(cmd.x,cmd.y,cmd.z).is_zero_approx())):
+		if issue=="" and Spacewalk.interrupts_work(cmd):
 			Maintenance.interrupt(w,place)
 		return issue
 	if cmd.op=="meet":
@@ -532,7 +532,7 @@ func control(cmd: Dictionary) -> String:
 				return "Call the turn while climbing under power above 200 m."
 			s.training.turn = true
 			if hand:
-				Attitude.target(s,TestRange.turn_pitch(s.training.id),0.0)
+				Attitude.target(s,TestRange.turn_pitch(s.training.id),0.0,"ascent")
 			mark("tip")
 		"queue":
 			if can_queue(s):
@@ -624,7 +624,9 @@ func log_climb(key: String, title: String) -> void:
 func set_power(power: float) -> void:
 	if power==0 and s.throttle>0 and s.training.id in TestRange.TARGETS and not s.training.insert and Orbit.dot_rv(s)>0:
 		log_climb("cutoff","Pilot cutoff at %.0f m" % (Orbit.distance(s)-Orbit.R))
-	manual()
+	# Trimming thrust during a hand-flown pitch-over leaves the target
+	# alone. Cutting, steering or taking over from guidance cancels it.
+	manual(s.mode=="manual" and power>0.0)
 	s.throttle = power
 
 
@@ -635,10 +637,10 @@ static func can_queue(vessel: Dictionary) -> bool:
 	return vessel.body==Orbit.HOME and vessel.recovery.phase=="stowed" and a.bound and a.vr>0 and a.ap>Orbit.HOME_CLEAR and vessel.fuel[vessel.stage]>0
 
 
-func manual() -> void:
+func manual(keep_turn: bool = false) -> void:
 	normal()
 	watch = {}
-	if s.rcs.mode in ["burn", "ascent"]:
+	if s.rcs.mode == "burn" or (s.rcs.mode == "ascent" and not keep_turn):
 		Attitude.target(s, s.pitch, s.heading)
 	s.mode = "manual"
 	s.ascent = "complete"
@@ -769,7 +771,6 @@ func tick(dt: float) -> void:
 				changes.turn = "Turning for a %d° survey orbit" % absi(s.course)
 			if s.ascent in changes:
 				Objectives.record(events, s, "ascent", changes[s.ascent])
-	Attitude.advance(s, dt)
 	if Recovery.capsule(s) and Recovery.auto_deploy(s):
 		deploy()
 	var in_air: bool = s.body == Orbit.HOME and Orbit.distance(s) <= Orbit.R + Orbit.AIR
@@ -781,6 +782,9 @@ func tick(dt: float) -> void:
 			step = minf(step, s.plan.start + s.plan.duration - s.time)
 		if s.throttle > 0.0:
 			step = minf(step, s.fuel[s.stage] / (s.throttle * Vehicle.flow(s, stages)))
+		# A burnout splits this tick between two stages. The next tick
+		# consumes the remainder, including its share of steering.
+		Attitude.advance(s,step)
 		powered(step)
 		if s.mode == "burn" and s.time >= s.plan.start + s.plan.duration - 1e-9:
 			complete_burn()
@@ -795,6 +799,7 @@ func tick(dt: float) -> void:
 			Objectives.evaluate(events, s)
 			tick(dt - step)
 	else:
+		Attitude.advance(s,dt)
 		drift(dt)
 	Objectives.evaluate(events, s)
 	if radar:

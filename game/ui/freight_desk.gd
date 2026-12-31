@@ -89,7 +89,7 @@ func accepted(state: Dictionary) -> bool:
 	if not pending or state.design.revision==draft.revision: return false
 	pending = false
 	var kit := Draft.Assembly.kit(state.design,"lander")
-	return state.assignment==draft.project and kit.get("manifest",{})==draft.plan
+	return state.assignment==draft.project and kit.get("manifest",state.get("pending_freight",{}))==draft.plan
 
 
 func draw(c: UI) -> void:
@@ -229,12 +229,18 @@ func performance(c: UI, state: Dictionary, stats: Dictionary) -> void:
 	c.box(Rect2(802,93,448,644),INK,16,UI.EDGE)
 	c.label(828,132,"Vehicle",21,UI.PAPER,true)
 	c.label(979,132,"Lark XL   ·   Twin racks" if Cargo.wide(p) else "Lark   ·   Single rack",15,UI.SEA,true,245,HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in range(3):
-		var key: String = Draft.STACKS[i]
-		var permitted: bool = c.link.seat==1
-		if key=="keep": permitted = draft.can_keep(state) and (permitted or state.assignment==draft.project)
-		c.button("ship:stack:"+key,Rect2(827+135*i,155,126,37),Draft.TITLES[i],UI.SEA if key==draft.stack else UI.FIELD,permitted,15,
-			["Keep every edited part of the current rocket.","Load the standard two-stage carrier and side boosters.","Fit longer tanks, a wider core and larger side boosters."][i])
+	var host := c.link.seat == 1
+	var keep: bool = draft.can_keep(state) and (host or state.assignment==draft.project)
+	if draft.project != "":
+		c.button("ship:stack:keep",Rect2(827,155,195,37),"Use our rocket",UI.SEA if draft.stack=="keep" else UI.FIELD,keep,15,
+			"Keep your vehicle and fit the cargo when Lark is attached.")
+		c.button("ship:stack:pod",Rect2(1031,155,192,37),"Start with one pod",UI.SEA if draft.stack=="pod" else UI.FIELD,host,15,
+			"Replace the vehicle with a command pod and keep this cargo order.")
+	else:
+		for i in range(3):
+			var key: String = Draft.STACKS[i]
+			c.button("ship:stack:"+key,Rect2(827+135*i,155,126,37),Draft.TITLES[i],UI.SEA if key==draft.stack else UI.FIELD,keep if key=="keep" else host,15,
+				["Keep every edited part of the current rocket.","Load the standard two-stage carrier and side boosters.","Fit longer tanks, a wider core and larger side boosters."][i])
 	var points := [Vector2(871,249),Vector2(1027,226),Vector2(1178,249)]
 	var track := Color("40617b")
 	c.draw_line(points[0],points[2],track if outward else UI.SEA,1.8,true)
@@ -262,6 +268,8 @@ func performance(c: UI, state: Dictionary, stats: Dictionary) -> void:
 	if cache:
 		tip = "After the landing, dock the orbiter at the pier to store the cases. A courier can collect them later."
 		if outward>0: tip = "Dock twice. Transfer the pallet before descent. After ascent, return to store the cases at the pier."
+	if stats.example != "":
+		tip = "Figures use a %s carrier for comparison. Build your own in Assembly." % stats.example
 	c.paragraph(829,531,392,tip,15,UI.SKY,21)
 	var issue: String = stats.problem
 	var replacing: bool = draft.stack!="keep" or state.assignment!=draft.project
@@ -270,9 +278,13 @@ func performance(c: UI, state: Dictionary, stats: Dictionary) -> void:
 	var hint := "You can edit the rocket before launch. Recover safely to keep each delivery."
 	if draft.project=="": hint = "Rehearsal uses temporary stores. This opens a fully flyable rocket in assembly."
 	if draft.stack=="keep": hint = "Only the manifest changes. Your tank dimensions, finish and equipment stay in place."
+	if stats.example != "": hint = "Fit Lark in Modules to load the planned cargo. Check your rocket’s flight figures in Assembly."
 	if draft.stale(state): c.button("ship:reset_live",Rect2(828,583,395,52),"Refresh shared plan",UI.FIELD,true,16)
 	else: c.paragraph(829,603,393,issue if issue!="" else hint,15,UI.RED if issue!="" else UI.MUTED,21)
-	c.button("ship:dispatch",Rect2(828,658,395,53),"Load current rocket" if draft.stack=="keep" else "Prepare in assembly",UI.GOLD,issue=="",18)
+	var action := "Load current rocket" if draft.stack=="keep" else "Prepare in assembly"
+	if stats.example != "": action = "Plan cargo and build"
+	if draft.project == "" and state.assignment != "": action = "Open in Free flight"
+	c.button("ship:dispatch",Rect2(828,658,395,53),action,UI.GOLD,issue=="",18)
 
 
 func inventory(c: UI) -> void:

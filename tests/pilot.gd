@@ -37,11 +37,42 @@ func act(op: String, data: Dictionary = {}, seat: int = 0) -> void:
 	check(problem == "",str(cmd)+"  "+problem)
 
 
+func assemble(target: Dictionary = {}) -> void:
+	# Reproduce the reference flight profiles using the same operations as
+	# two players. The mission selector supplies only the command pod.
+	var d := host.design
+	check(d.parts.size() == 1 and d.parts[0].kind == "command" and Assembly.fittings(d).is_empty(), "Begin with just a pod")
+	if target.is_empty(): target = Program.blueprint(host.assignment, 1, host.outpost)
+	for slot in target.parts.size():
+		var part: Dictionary = target.parts[slot]
+		if part.kind == "command": continue
+		var data := {"slot":slot, "revision":d.revision, "kind":part.kind}
+		if "motor" in part: data.motor = part.motor
+		act("insert",data,1)
+		if failures: return
+		if part.kind == "tank":
+			act("resize",{"id":d.parts[slot].id,"length":part.length,"diameter":part.diameter},1)
+	act("release",{},1)
+	var engineer := 2 if 2 in host.crew else 1
+	for kit: Dictionary in Assembly.fittings(target):
+		act("attach",{"revision":d.revision,"kind":kit.kind},engineer)
+		if failures: return
+		var item := Assembly.kit(d,kit.kind)
+		if kit.kind == "radial":
+			act("resize",{"id":item.id,"length":kit.length,"diameter":kit.diameter},engineer)
+		if kit.get("payload","empty") != "empty":
+			act("load_"+kit.kind,{"id":item.id,"payload":kit.payload},engineer)
+	act("release",{},engineer)
+	check(Program.hardware_issue(d,host.records,host.research)=="","Assembled with earned hardware")
+
+
 func prepare(id: String) -> void:
 	host = Session.new(folder)
 	host.join()
 	act("assignment",{"id":id})
 	check(host.assignment == id,"assignment "+id)
+	assemble()
+	if failures: return
 	var d := host.design
 	check(Link.valid_snapshot(host.snapshot()),"two-seat hangar")
 	if id=="hop":

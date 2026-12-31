@@ -159,7 +159,12 @@ func fleet() -> void:
 	host.join()
 	var draft := Draft.new()
 	draft.start(host.snapshot(),"annex")
+	for preset in ["standard", "heavy"]:
+		draft.stack = preset
+		pilot.check(host.command(1,draft.command())!="","Program cannot dispatch a prefab carrier")
+	draft.stack = "pod"
 	pilot.act("dispatch",draft.command())
+	pilot.assemble(Program.freighter(1,draft.plan,"heavy"))
 	var tank: Dictionary = host.design.parts[2]
 	pilot.act("reserve",{"id":tank.id})
 	pilot.act("resize",{"id":tank.id,"length":3.4,"diameter":2.5})
@@ -167,6 +172,34 @@ func fleet() -> void:
 	pilot.act("release")
 	pilot.act("save_design")
 	var custom: Array = host.design.parts.duplicate(true)
+	# Orders made before fitting Lark must survive importing a design.
+	var restart := Pilot.Session.new(pilot.folder,false,true)
+	restart.join()
+	draft.start(restart.snapshot(),"fuel")
+	draft.stack = "pod"
+	pilot.check(restart.command(1,draft.command())=="" and restart.pending_freight==Cargo.plan("fuel"),"Hold the order for the crew's stage")
+	pilot.check(Pilot.Link.valid_snapshot(restart.snapshot()),"Guest can see an order before Lark is installed")
+	var bad := restart.snapshot().duplicate(true)
+	bad.pending_freight.back = 0.5
+	pilot.check(not Pilot.Link.valid_snapshot(bad),"Reject a fractional return load")
+	pilot.check(restart.command(1,{"op":"assignment","id":""})=="" and restart.pending_freight.is_empty(),"Sandbox starts without the program order")
+	var back := {"op":"return_program","revision":restart.design.revision}
+	pilot.check(restart.command(2,back)!="" and restart.assignment=="","Guest cannot displace the shared draft")
+	pilot.check(restart.command(1,back)=="" and restart.assignment=="fuel" and restart.pending_freight==draft.plan,"Return to the same program order")
+	pilot.check(Pilot.Link.valid_snapshot(restart.snapshot()) and restart.command(1,back)!="","One return restores both seats and rejects repeated clicks")
+	pilot.check(restart.command(1,{"op":"load_design"})=="","Load the crew's carrier onto a pending order")
+	pilot.check(restart.assignment=="fuel" and restart.pending_freight.is_empty() and restart.design.lander.manifest==draft.plan,"Fit the planned cargo instead of the saved load")
+	pilot.check(restart.saved_revision==0 and Pilot.Link.valid_snapshot(restart.snapshot()),"Both seats see the newly loaded, unsaved carrier")
+	var rehearsal := {"op":"dispatch","id":"","stack":"keep","plan":Cargo.plan("grid","habitat"),"base":restart.outpost.revision,"revision":restart.design.revision}
+	pilot.check(restart.command(1,rehearsal)=="" and restart.design.lander.manifest==rehearsal.plan,"Rehearse with different cargo on a copy of the carrier")
+	pilot.check(restart.command(1,{"op":"return_program","revision":restart.design.revision})=="" and restart.design.lander.manifest==draft.plan,"Rehearsal cannot replace program cargo")
+	var stage: int = restart.design.lander.id
+	pilot.check(restart.command(1,{"op":"reserve","id":stage})=="" and restart.command(1,{"op":"delete","id":stage})=="","Remove the lander while refitting")
+	pilot.check(restart.pending_freight==draft.plan and Pilot.Link.valid_snapshot(restart.snapshot()),"Order remains on the desk")
+	pilot.check(restart.command(1,{"op":"attach","kind":"lander","revision":restart.design.revision})=="" and restart.design.lander.manifest==draft.plan,"Fit the same order on a replacement lander")
+	for op: String in ["empty","starter"]:
+		pilot.check(restart.command(1,{"op":op,"revision":restart.design.revision})=="","Replace the rocket during a shipment")
+		pilot.check(restart.pending_freight==draft.plan and restart.design.parts.size()==int(op=="starter") and Pilot.Link.valid_snapshot(restart.snapshot()),"Preserve the order independently of rocket parts")
 	draft.start(host.snapshot(),"fuel")
 	pilot.check(draft.stack=="keep" and draft.plan==Cargo.plan("fuel"),"suggest new load on custom stack")
 	pilot.check(host.command(2,draft.command())!="" and host.assignment=="annex","host approves the next project")

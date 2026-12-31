@@ -34,16 +34,24 @@ func fitted() -> bool:
 	# All edits are temporary. Load Kite into the carrier and two
 	# pallets on an axial Lark stage in the exported game.
 	var revision: int = guest.state.design.revision
-	var bay_id: int = guest.state.design.next_id
-	for kit: String in ["bay","port","radio","solar","lander"]:
-		guest.send({"op":"attach","kind":kit,"revision":revision})
+	var next_id: int = guest.state.design.next_id
+	# Finish the guest's own stack after reconnecting. The host started
+	# with just a pod and the first tank is already in place.
+	var slot := 2
+	for kind in ["nose","engine","decoupler","tank","engine"]:
+		guest.send({"op":"insert","kind":kind,"slot":0 if kind=="nose" else slot,"revision":revision})
 		revision += 1
-		if kit=="bay":
-			guest.send({"op":"load_bay","id":bay_id,"payload":"relay"})
+		slot += 1
+		next_id += 1
+	for kind in ["radial","chute","shield","port","radio","solar","bay","lander"]:
+		guest.send({"op":"attach","kind":kind,"revision":revision})
+		revision += 1
+		if kind=="bay":
+			guest.send({"op":"load_bay","id":next_id,"payload":"relay"})
 			revision += 1
-	var plan := Assembly.Cargo.plan("loft","fuel")
-	plan.slots[0].route = "store"
-	guest.send({"op":"dispatch","id":"","stack":"keep","plan":plan,"revision":revision,"base":guest.state.outpost.revision})
+		next_id += 1
+	var plan := Assembly.Cargo.plan("grid","fuel")
+	guest.send({"op":"dispatch","id":"heavy","stack":"keep","plan":plan,"revision":revision,"base":guest.state.outpost.revision})
 	var start := Time.get_ticks_msec()
 	while guest.agreed and Time.get_ticks_msec()-start<STARTUP_MS:
 		guest.tick(0.01)
@@ -61,30 +69,34 @@ func exercise() -> void:
 		printerr("No fresh exported host: ", guest.notice)
 		quit(1)
 		return
-	if not guest.state.get("lunar_start",false) or not guest.show_program or "platform" not in guest.state.records or guest.state.outpost.site!=2:
+	if not guest.state.get("lunar_start",false) or not guest.show_program or "platform" not in guest.state.records or guest.state.outpost.site!=2 or guest.state.assignment!="heavy":
 		printerr("Missing the packaged lunar checkpoint")
 		quit(1)
 		return
 	print("Release lunar chapter PASS")
-	guest.send({"op": "reserve", "id": 6})
-	guest.send({"op": "resize", "id": 6, "length": 4.1, "diameter": 2.0})
+	if guest.state.design != Assembly.pod():
+		printerr("A new crew should start with only the command pod.")
+		quit(1)
+		return
+	guest.send({"op":"insert","kind":"tank","slot":1,"revision":1})
+	guest.send({"op":"resize","id":2,"length":4.1,"diameter":2.0})
 	# The first hangar frame can still be building its meshes when the
 	# welcome snapshot arrives. Wait for the authoritative revision.
 	var sent := Time.get_ticks_msec()
 	while guest.agreed and Time.get_ticks_msec() - sent < STARTUP_MS:
 		guest.tick(0.01)
-		if guest.state.get("design", {}).get("revision") == 2:
+		if guest.state.get("design", {}).get("revision") == 3:
 			break
 		OS.delay_msec(10)
 	var revision: int = guest.state.get("design", {}).get("revision", -1)
-	if revision != 2 or guest.state.get("locks", {}).get("6") != 2 or guest.state.design.parts[5].length != 4.1:
+	if revision != 3 or guest.state.get("locks", {}).get("2") != 2 or guest.state.design.parts[1].length != 4.1:
 		printerr("Release edit failed at revision ",revision,". ",guest.notice)
 		quit(1)
 		return
 	print("First edited design received after ",Time.get_ticks_msec()-sent," ms")
 	guest.stop()
 	OS.delay_msec(150)
-	if not connect_guest() or not guest.state.locks.is_empty() or guest.state.design.revision != 2 or guest.state.design.parts[5].length != 4.1:
+	if not connect_guest() or not guest.state.locks.is_empty() or guest.state.design.revision != 3 or guest.state.design.parts[1].length != 4.1:
 		printerr("Release host did not restore fresh state")
 		quit(1)
 		return

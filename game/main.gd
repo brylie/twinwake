@@ -23,7 +23,7 @@ func _ready() -> void:
 		# A private practice host with an OS-assigned port can run next
 		# to a real game. It never loads or writes the pilot's save slots.
 		if arg=="--host-local=0":
-			if link.host(0,"127.0.0.1","","--lunar-start" in options):
+			if link.host(0,"127.0.0.1","","--lunar-start" in options,true):
 				print("Local host ready ",link.server.get_local_port())
 			break
 		if arg.begins_with("--join-local="):
@@ -33,7 +33,7 @@ func _ready() -> void:
 			break
 		if arg in ["--host", "--host-local"]:
 			link.host(Link.PORT, "127.0.0.1" if arg == "--host-local" else "*",
-				"user://","--lunar-start" in options)
+				"user://","--lunar-start" in options,true)
 			break
 		if arg.begins_with("--join="):
 			link.join(arg.trim_prefix("--join="))

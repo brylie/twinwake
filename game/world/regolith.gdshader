@@ -6,6 +6,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // sparkling at grazing angles by removing them beyond the pixel footprint.
 uniform sampler3D mineral : filter_linear, repeat_enable;
 uniform float height;
+uniform vec2 observer = vec2(0.0);
 uniform float foot_y;
 uniform float foot_r;
 uniform vec3 vehicle = vec3(500.0,500.0,0.0);
@@ -19,6 +20,10 @@ varying vec3 cross_axis;
 
 void vertex() {
 	rest = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Bend only the distant horizon. Local terrain and tyres share
+	// the same triangles however far a crew member travels from Lark.
+	float horizon = max(0.0, length(rest.xz - observer) - 80.0);
+	VERTEX.y -= horizon * horizon / 28000.0 / max(0.001, length(MODEL_MATRIX[1].xyz));
 	rest.y += height + foot_y;
 	axis = VIEW_MATRIX[0].xyz;
 	cross_axis = VIEW_MATRIX[2].xyz;

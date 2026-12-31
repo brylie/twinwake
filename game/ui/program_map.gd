@@ -116,7 +116,10 @@ func draw(c: UI) -> void:
 		c.button("program:"+key,Rect2(31+tab*169,83,160,36),TABS[key],UI.SEA if page==key else UI.FIELD,true,15)
 		tab += 1
 	c.button("campus",Rect2(708,83,138,36),"Campus    K",UI.FIELD,true,15)
-	c.button("free_flight",Rect2(878,24,179,44),"Free flight",UI.FIELD,c.link.seat==1,16,"Open the unrestricted hangar.")
+	if state.assignment=="":
+		c.button("return_program",Rect2(878,24,179,44),"Program hangar",UI.FIELD,c.link.seat==1,16,"Return to the crew’s program rocket and earned hardware.")
+	else:
+		c.button("free_flight",Rect2(878,24,179,44),"Free flight",UI.FIELD,c.link.seat==1,16,"Set this build aside and try any part in the sandbox.")
 	c.button("hangar_view",Rect2(1068,24,184,44),"Back to hangar",UI.FIELD,true,16)
 	c.line(873,87,873,726,Color("2a425baa"))
 	var hover := ""
@@ -398,21 +401,22 @@ func info(c: UI, records: Dictionary) -> void:
 		if selected=="arc": challenge(c,"survey",records,593)
 	c.label(x,624,Program.Logistics.progress(c.link.state.outpost.freight,selected) if shipping else "AFTER RECOVERY",13,UI.MUTED,true)
 	c.label(x,649,item.award,15,UI.SEA,true,348)
-	var title := "Fly again" if selected in records else "Prepare flight"
+	var title := "Start with one pod"
 	if selected=="courier" and ready:
 		if c.link.state.outpost.freight.cold==0:
 			c.button("logistics:courier",Rect2(x,673,346,52),"Send cases to the pier",UI.GOLD,true,18)
 			return
-		title = "Prepare courier"
 	elif shipping and ready:
 		title = "Plan a shipment"
 		c.button("logistics:"+selected,Rect2(x,673,346,52),title,UI.GOLD,true,18)
 		return
 	if not host: title = "Host selects the flight"
 	elif not ready: title = "Complete prerequisites"
-	if host and ready and selected in Program.SUBORBITAL+["orbit"] and not c.link.state.design.parts.is_empty() and Program.hardware_issue(c.link.state.design,records,c.link.state.research)=="":
-		c.button("prepare",Rect2(x,673,160,52),"New kit",UI.FIELD,true,16,"Replace the rocket with this mission’s starting parts.")
-		c.button("keep_rocket",Rect2(x+169,673,177,52),"Use rocket",UI.GOLD,true,16,"Keep the rocket in the bay and adapt it to this flight.")
+	var d: Dictionary = c.link.state.design
+	var pod_only: bool = d.parts.size()==1 and d.parts[0].kind=="command" and d.kits.is_empty()
+	if host and ready and not d.parts.is_empty() and not pod_only and Program.hardware_issue(d,records,c.link.state.research)=="":
+		c.button("prepare",Rect2(x,673,163,52),"Start with one pod",UI.FIELD,true,15,"Replace the shared rocket with a single command pod.")
+		c.button("keep_rocket",Rect2(x+172,673,174,52),"Use our rocket",UI.GOLD,true,16,"Keep the rocket in the bay and adapt it to this flight.")
 		return
 	c.button("prepare",Rect2(x,673,346,52),title,UI.GOLD,host and ready,18)
 

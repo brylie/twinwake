@@ -15,7 +15,7 @@ func _ready() -> void:
 	hero.show_design(example, example.parts.size())
 	hero.camera.position = Vector3(0, 0, 34)
 	hero.camera.look_at(Vector3.ZERO, Vector3.UP)
-	ip.position = Vector2(100, 552)
+	ip.position = Vector2(100, 574)
 	ip.size = Vector2(250, 50)
 	ip.text = link.address if link.address.is_valid_ip_address() else "127.0.0.1"
 	ip.placeholder_text = "Host IP address"
@@ -57,18 +57,22 @@ func _draw() -> void:
 	label(93, 229, "Twinwake", 84, PAPER, true)
 	label(101, 287, "Build one rocket. Fly it together.", 24, PAPER, true)
 	label(101, 325, "From your first launch to a base on Oru.", 18, MUTED)
-	button("host", Rect2(100, 356, 240, 56), "Host a program", GOLD, link.seat == 0, 19)
-	button("free", Rect2(351, 356, 147, 56), "Free flight", FIELD, link.seat == 0, 18)
-	button("lunar", Rect2(100, 426, 128, 48), "Lunar start", FIELD, link.seat == 0, 16,"Continue from the site survey in a separate save.")
-	button("eva_lab", Rect2(235, 426, 128, 48), "EVA lab", FIELD, link.seat == 0, 16,"Start docked at Waystation. Practise together without changing your program.")
-	button("beam_lab", Rect2(370, 426, 128, 48), "Beam lift", FIELD, link.seat == 0, 16,"Fly a crossbeam to its catches with a partner or solo assist.")
-	label(101,497,"Site and relay ready",14,MUTED)
-	label(307,497,"Practise in orbit",14,SEA)
-	label(100, 531, "JOIN A CREWMATE", 14, MUTED, true)
-	button("join", Rect2(362, 552, 136, 50), "Join" if link.seat == 0 else "Cancel", SEA, true, 18)
-	label(100, 635, "Use the host’s LAN address on the same network.", 16, MUTED)
+	button("host", Rect2(100, 356, 240, 56), "Host a program", GOLD, link.seat == 0, 19, "Build with the parts your program has unlocked.")
+	button("free", Rect2(351, 356, 147, 56), "Free flight", FIELD, link.seat == 0, 18, "Sandbox with every part available. Flights here earn no mission awards.")
+	label(100,433,"Unlock parts through missions",14,MUTED,false,240,HORIZONTAL_ALIGNMENT_CENTER)
+	label(351,433,"Sandbox  ·  All parts",14,SEA,false,147,HORIZONTAL_ALIGNMENT_CENTER)
+	button("lunar", Rect2(100, 448, 128, 48), "Lunar start", FIELD, link.seat == 0, 16,"Continue from the site survey in a separate save.")
+	button("eva_lab", Rect2(235, 448, 128, 48), "EVA lab", FIELD, link.seat == 0, 16,"Start docked at Waystation. Practise together without changing your program.")
+	button("beam_lab", Rect2(370, 448, 128, 48), "Beam lift", FIELD, link.seat == 0, 16,"Fly a crossbeam to its catches with a partner or solo assist.")
+	label(100,517,"Site & relay ready",14,MUTED,false,128,HORIZONTAL_ALIGNMENT_CENTER)
+	label(235,517,"Practise in orbit",14,SEA,false,263,HORIZONTAL_ALIGNMENT_CENTER)
+	label(100,553,"JOIN A CREWMATE",14,MUTED,true)
+	button("join", Rect2(362, 574, 136, 50), "Join" if link.seat == 0 else "Cancel", SEA, true, 18)
+	label(100,657,"Use the host’s LAN address on the same network.",16,MUTED)
 	if link.notice != "":
-		label(100, 667, link.notice, 16, GOLD, true, 610)
+		label(100,689,link.notice,16,GOLD,true,610)
+	elif tip!="":
+		paragraph(100,686,410,tip,14,SEA,19)
 	sound_button(376, 728)
 	label(100, 751, "v%s    /    Protocol %d" % [build_version, Link.PROTOCOL], 14, MUTED)
 
@@ -79,7 +83,7 @@ func press(id: String) -> void:
 	elif id=="lunar":
 		link.host(Link.PORT,"*","user://",true)
 	elif id in ["host","free"]:
-		if link.host():
+		if link.host(Link.PORT, "*", "user://", false, id == "host"):
 			link.show_campus = id=="host"
 	elif link.seat == 0:
 		link.join(ip.text)

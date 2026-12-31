@@ -208,6 +208,30 @@
 - Fail the visual test if the weather captures have the wrong dimensions
   for the terrain and cloud motion comparisons.
 
+## Added in 0.11.3
+
+- Start a program with one command pod. Build the first rocket together,
+  carry a recovered design into the next assignment or start over.
+  Enforce program unlocks in assembly and on load. Use **Free flight**
+  to try any hardware and **Program hangar** to resume a build in the
+  same session. Follow the checklist to fit mission equipment one part
+  at a time. Plan a shipment before fitting Lark.
+- Click either side booster or the pair label to edit or remove both.
+  The host can clear the whole vehicle without losing saved designs.
+- Ease into the ascent turn. Orbit the ship with a level horizon and use
+  Option or Alt to rotate freely. Reduce cloud ripples and flickering at
+  the horizon during ascent and entry.
+- Fly each EVA suit along its own heading. Turn with a left drag or the
+  arrows, roll with Q/E and face the capsule with Y. Space rises, Shift
+  descends and X brakes. Hold Option or Alt for fine control. Use Ctrl
+  for repair tools. Both players need LAN protocol 12.
+- Keep the horizon level on foot and at the wheel, including when
+  orbiting with either mouse button. Relax the gloves toward the thighs.
+- Cross the old 97 m radio circle on foot or aboard Trail. Stream terrain
+  independently for each player, see a bearing home and use shaded maps
+  to find each other. Low outcrops ride under the wheels. Braking distance
+  and upcoming obstacles have separate readouts.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
@@ -234,7 +258,7 @@ and ascent are assisted. Its two rendezvous burns are impulsive.
 The crew can fly the last approach. Fine centering and braking near
 the collar protect against an off-axis or fast contact.
 
-The three site choices share one local field with a 97 m radio radius.
+The three site choices share one landing field. Exploration extends beyond it.
 Later deliveries return to this field. Tracking shows the installed
 equipment. Each site has a 13 m construction radius and one kit per
 building type. Kits contain a fixed bill of materials. The collector

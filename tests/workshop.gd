@@ -249,6 +249,7 @@ func fit_hop() -> void:
 	p.host = host
 	host.join()
 	p.act("assignment",{"id":"hop"})
+	p.assemble()
 	var d := host.design
 	p.check(not host.guided and Assembly.check(d)!="","initial decision is live")
 	var tank: Dictionary = d.parts[2]
@@ -353,6 +354,17 @@ func exercise() -> void:
 	p.check(host.records.hop.closest==best.closest and host.records.hop.leanest==best.leanest,"slower replay cannot undo progress")
 	p.check("research" not in Program.marks(p.f.events,p.f.s),"replay cannot claim a previous reward")
 	var built: Dictionary = host.design.duplicate(true)
+	var reopened := Session.new(p.folder, false, true)
+	p.check(reopened.assignment=="edge" and reopened.design.parts==built.parts and reopened.design.kits==built.kits,"Next launch resumes the crew's recovered design after a restart")
+	var original_save := reopened.archive.read(Archive.PROGRAM)
+	for bad in [null, {}, Assembly.pod(), Assembly.starter()]:
+		var legacy := original_save.duplicate(true)
+		legacy.rocket = bad
+		p.check(reopened.archive.write(Archive.PROGRAM,legacy)=="","Seed invalid or unearned saved rocket")
+		var safe := Session.new(p.folder,false,true)
+		p.check(safe.assignment=="edge" and safe.design==Assembly.pod(),"Bad hardware falls back to one pod for the next flight")
+		p.check(safe.records==reopened.records and safe.research==reopened.research and not safe.damaged_program,"Keep the saved awards and research")
+	p.check(reopened.archive.write(Archive.PROGRAM,original_save)=="","Restore isolated flight save")
 	p.check(host.command(2,{"op":"assignment","id":"edge","keep":true,"revision":built.revision})!="","only the host reassigns the shared rocket")
 	p.check(host.command(1,{"op":"assignment","id":"edge","keep":true,"revision":built.revision-1})!="","a stale refit cannot reassign the stack")
 	p.act("assignment",{"id":"edge","keep":true,"revision":built.revision})
@@ -376,6 +388,7 @@ func exercise() -> void:
 	p.check(host.design.parts==original.parts and host.design.connections==original.connections,"swap twice restores exact vehicle")
 	pipit()
 	p.act("assignment",{"id":"edge"})
+	p.assemble()
 	p.act("attach",{"kind":"shield","revision":host.design.revision})
 	p.act("reserve",{"id":host.design.parts[2].id})
 	p.act("copy_tank",{"id":host.design.parts[2].id,"revision":host.design.revision})
@@ -387,6 +400,7 @@ func exercise() -> void:
 	var reload := Session.new(p.folder)
 	p.check(Technology.allowed("radial",reload.records,reload.research),"side boosters arrive early")
 	p.act("assignment",{"id":"arc"})
+	p.assemble()
 	p.act("attach",{"kind":"radial","revision":host.design.revision})
 	var pair := Assembly.kit(host.design,"radial")
 	p.check(pair.motor=="swift" and Program.hardware_issue(host.design,host.records,host.research)=="","mission-legal pair")
@@ -402,15 +416,18 @@ func exercise() -> void:
 	p.check(host.flight.s.stage==1 and absf(host.flight.stages[1].fuel-host.flight.s.fuel[1]-14.0)<1e-5,"independent core fuel")
 	p.act("hangar")
 	p.act("starter")
-	hand_launch("arc",26.0)
+	p.assemble()
+	hand_launch("arc",TestRange.STARTS.arc)
 	if p.failures: return
 	p.act("assignment",{"id":"orbit"})
-	hand_launch("orbit",22.0)
+	p.assemble()
+	hand_launch("orbit",TestRange.STARTS.orbit)
 	p.check(host.records.size()==4 and host.shelf.slots.size()==3,"all four flown by hand, only flight awards tick the map")
 
 
 func pipit() -> void:
 	p.act("assignment",{"id":"edge"})
+	p.assemble()
 	var d := host.design
 	p.act("attach",{"kind":"shield","revision":d.revision})
 	p.check(host.command(1,{"op":"attach","kind":"radial","revision":d.revision})!="","liquid pair still locked")

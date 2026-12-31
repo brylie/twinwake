@@ -13,6 +13,8 @@ const MoonHUD := preload("res://game/ui/moonwalk_hud.gd")
 const SiteBoard := preload("res://game/ui/site_board.gd")
 const Materials := preload("res://game/ui/regolith_hud.gd")
 const Soil := Expedition.Soil
+const Relief := preload("res://game/ui/field_relief.gd")
+var relief := Relief.new()
 var board := SiteBoard.new()
 var boots := MoonHUD.new()
 var on_foot := false
@@ -207,6 +209,20 @@ func key(v, code: Key) -> void:
 			if v.s.expedition.phase=="survey": press(v,"site_"+str(code-KEY_1))
 
 
+static func driving_alert(e: Dictionary) -> String:
+	var r: Dictionary = e.rover
+	var p := Rover.position(r)
+	var direction := signf(r.speed if absf(r.speed)>0.05 else r.gas)
+	var stop := Rover.braking_distance(r)
+	if r.blocked!="":
+		return r.blocked+"   ·   Steer clear"
+	if direction!=0:
+		var hit := Rover.path(p,Ground.forward(r.yaw)*direction,Expedition.obstacles(e),e.walkers)
+		if hit.label!="" and not hit.glance and hit.gap<=stop+maxf(1.0,absf(r.speed)):
+			return "%s   ·   %.1f m" % [hit.label,hit.gap]
+	return ""
+
+
 func draw(v) -> void:
 	var e: Dictionary = v.s.expedition
 	var r: Dictionary = e.rover
@@ -232,9 +248,14 @@ func draw(v) -> void:
 	v.label(199,43,"%.0f m   ·   %d%%" % [r.odometer,r.charge*100],14,UI.PAPER,true,130,HORIZONTAL_ALIGNMENT_RIGHT)
 	if not r.grounded or absf(r.speed)>0.25:
 		v.plate(Rect2(16,93,329,32))
-		var motion := "Airborne" if not r.grounded else "Stop in %.1f m" % Rover.braking_distance(r)
+		var motion := "Airborne" if not r.grounded else "Braking distance   %.1f m" % Rover.braking_distance(r)
 		v.label(31,115,motion,14,UI.GOLD,true)
-		v.label(167,115,"Slope  %+.1f°" % rad_to_deg(r.grade),14,UI.PAPER,true,161,HORIZONTAL_ALIGNMENT_RIGHT)
+		v.label(215,115,"Slope  %+.1f°" % rad_to_deg(r.grade),14,UI.PAPER,true,113,HORIZONTAL_ALIGNMENT_RIGHT)
+	var alert := driving_alert(e)
+	if alert!="" and v.drawer=="":
+		v.plate(Rect2(w/2-106,16,212,42))
+		v.label(w/2-104,42,alert,14,UI.GOLD,true,208,HORIZONTAL_ALIGNMENT_CENTER)
+	elif v.drawer=="": MoonHUD.home_beacon(v,Rover.position(r))
 	v.plate(Rect2(w-339,16,323,42))
 	v.button("field:aerial",Rect2(w-335,20,105,34),"Chase   T" if v.scene.view_mode=="aerial" else "Above   T",UI.FIELD,true,14)
 	v.button("field:chart",Rect2(w-225,20,99,34),"Sites   M" if Expedition.scouting(e) else "Route   M",UI.SEA if chart else UI.FIELD,true,14)
@@ -284,7 +305,7 @@ func draw(v) -> void:
 	elif e.phase=="collect": caption = "Load   F"
 	var available := false
 	if r.blocked!="":
-		hint = r.blocked+" ahead. Reverse, then steer clear."
+		hint = r.blocked+" nearby. Back away and turn."
 	elif not near:
 		if e.phase=="survey" and not pilot: hint = "Pick a site with 1–3. Q/E turns the scanner."
 		if e.phase=="haul": hint = Assembly.MANIFEST[e.cargo]+"   ·   Brake inside %.2f m" % radius
@@ -402,7 +423,7 @@ func site_controls(v, e: Dictionary) -> void:
 	if chart:
 		report(v,e,v.size.x-402,68,systems(v))
 		boots.monitor(v,e,v.size.x-344,435)
-	elif Materials.active(e):
+	elif Materials.active(e) and Rover.position(e.rover).length()<=Ground.RADIO_RANGE:
 		Materials.inset(v,e,Vector2(v.size.x-125,v.size.y-125))
 		if e.rover.hopper>0 and not e.rover.scoop and not Soil.near(e):
 			var gate := Ground.site_at(e.site)
@@ -511,8 +532,8 @@ func route(v, e: Dictionary, x: float, y: float) -> void:
 	var distance := here.distance_to(Ground.site_at(dest))
 	v.panel(x,y,386,355,"Route to "+end)
 	if not v.scene.operations.site: return
-	# Reuse one cross-section until Trail moves a quarter of a metre.
-	if section.is_empty() or section.destination!=dest or here.distance_to(section.origin)>0.25:
+	# On long trips only redraw after a visible change to the profile.
+	if section.is_empty() or section.destination!=dest or here.distance_to(section.origin)>maxf(0.25,distance/512.0):
 		section = Expedition.profile(v.scene.operations.site.ground,e,dest)
 	var samples: PackedFloat32Array = section.heights
 	var low := floorf(samples[0])
@@ -552,7 +573,7 @@ func route(v, e: Dictionary, x: float, y: float) -> void:
 	v.label(x+17,y+244,load_name,15,UI.PAPER,true)
 	v.label(x+191,y+244,"%.0f kg   ·   %.0f N" % [mass,mass*Ground.G],14,UI.GOLD,true,178,HORIZONTAL_ALIGNMENT_RIGHT)
 	var stop := "%.1f m" % Rover.braking_distance(r) if r.grounded else "Airborne"
-	v.label(x+17,y+277,"Stop now   ·   %+.1f° grade" % rad_to_deg(r.grade),14,UI.MUTED)
+	v.label(x+17,y+277,"Braking distance   ·   %+.1f°" % rad_to_deg(r.grade),14,UI.MUTED)
 	v.label(x+232,y+277,stop,14,UI.PAPER,true,137,HORIZONTAL_ALIGNMENT_RIGHT)
 	v.label(x+17,y+303,"From 6 m/s on level ground",14,UI.MUTED)
 	v.label(x+232,y+303,"%.1f m" % (36.0/(2*Rover.decel(r))),14,UI.PAPER,true,137,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -578,26 +599,32 @@ func manual(v, pilot: bool, engineer: bool) -> void:
 func inset(v, e: Dictionary, target: int, center: Vector2) -> void:
 	var r: Dictionary = e.rover
 	var p := Rover.position(r)
-	var span := 2.0*Ground.LIMIT
-	var ratio := 176.0/span
+	var radius := Expedition.map_radius(e)
+	var ratio := 88.0/radius
 	v.plate(Rect2(center-Vector2(103,103),Vector2(212,212)))
 	v.draw_circle(center,88,Color("19374c"),true,-1,true)
+	relief.draw(v,center,radius,88.0)
 	v.draw_arc(center,88,0,TAU,92,UI.EDGE,1.4,true)
-	v.draw_arc(center,44,0,TAU,62,UI.EDGE,1.0,true)
+	if radius>Ground.RADIO_RANGE:
+		v.draw_arc(center,Ground.RADIO_RANGE*ratio,0,TAU,72,UI.SEA,1.2,true)
+	else: v.draw_arc(center,44,0,TAU,62,UI.EDGE,1.0,true)
 	for axis: Vector2 in [Vector2.RIGHT,Vector2.DOWN]:
 		v.draw_line(center-88*axis,center+88*axis,UI.EDGE,1,true)
 	v.label(center.x-5,center.y-89,"N",12,UI.MUTED,true)
-	for rock: Vector3 in Ground.ROCKS: v.draw_circle(center+Vector2(rock.x,rock.z)*ratio,1.8,UI.MUTED)
+	if radius<280:
+		for rock: Vector3 in Ground.ROCKS: v.draw_circle(center+Vector2(rock.x,rock.z)*ratio,1.8,UI.MUTED)
 	var eye := center+p*ratio
 	v.draw_dashed_line(eye,center+Ground.site_at(target)*ratio,UI.GOLD,1.3,4)
 	for i in range(-1,3):
+		if i>=0 and (radius>340 or (radius>200 and i!=target)): continue
 		var spot := center+Ground.site_at(i)*ratio
 		var tint: Color = UI.PAPER if i<0 else COLORS[i]
 		var known: bool = i in e.samples or i in v.link.state.outpost.samples
-		if i==target: v.draw_arc(spot,11,0,TAU,40,UI.GOLD,1.8,true)
+		if i==target and radius<=340: v.draw_arc(spot,11,0,TAU,40,UI.GOLD,1.8,true)
 		if i<0: v.box(Rect2(spot-Vector2(4,4),Vector2(8,8)),tint,2)
 		else: v.draw_circle(spot,5,tint,known,-1.0 if known else 1.8,true)
-		v.label(spot.x-4 if i>=0 else spot.x+8,spot.y-13 if i>=0 else spot.y+10,PITCH[i] if i>=0 else "Lark",12,tint,true)
+		v.label(spot.x-4 if i>=0 else spot.x+10,spot.y-13 if i>=0 else spot.y+15,PITCH[i] if i>=0 else "Lark",12,tint,true)
+	MoonHUD.supplies(v,e,center,ratio,false)
 	var nose := Ground.forward(r.yaw)
 	var right := nose.orthogonal()
 	v.draw_line(eye,eye+Ground.forward(r.angle)*18.0,UI.SEA,2,true)
@@ -606,6 +633,8 @@ func inset(v, e: Dictionary, target: int, center: Vector2) -> void:
 		var dot := center+Expedition.Walk.position(e.walkers[who])*ratio
 		v.draw_circle(dot,4,UI.PAPER,true,-1,true)
 		v.draw_arc(dot,7,0,TAU,24,UI.SEA if who=="2" else UI.GOLD,1.7,true)
-	v.label(center.x-83,center.y+93,"50 m",12,UI.MUTED)
-	v.line(center.x-45,center.y+89,center.x-45+50*ratio,center.y+89,UI.MUTED,1.5)
+	var metres := 50.0*pow(2.0,floor(log(radius/Ground.RADIO_RANGE)/log(2.0)))
+	var scale_text := "%.0f m" % metres if metres<1000 else "%.1f km" % (metres/1000)
+	v.label(center.x-91,center.y+93,scale_text,12,UI.MUTED)
+	v.line(center.x-44,center.y+89,center.x-44+metres*ratio,center.y+89,UI.MUTED,1.5)
 	v.label(center.x+11,center.y+93,"M   sites" if Expedition.scouting(e) else "M   route",12,UI.PAPER,true)

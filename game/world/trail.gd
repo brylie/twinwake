@@ -226,7 +226,7 @@ func update(ground: Ground, r: Dictionary, aboard: bool, working: bool, pilot: i
 	for i in range(4):
 		var wheel: Vector2 = Rover.WHEELS[i]
 		var point := Rover.axle(r,wheel)
-		var height: float = ground.elevation(point)-r.h
+		var height: float = ground.tyre_height(point)-r.h
 		var offset := Vector3(wheel.x*Size.TRACK*0.5,height+Size.TYRE,wheel.y*Size.WHEELBASE*0.5)
 		var droop: float = heights[i]+Size.TYRE-r.spring
 		# Wheels hang at full droop in flight, then compress on contact.

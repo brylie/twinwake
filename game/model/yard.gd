@@ -204,10 +204,10 @@ static func command(s: Dictionary, events: Array, eva: Walk, player: int, cmd: D
 	var f: Dictionary = s.ops.get("fit",{})
 	if Install.active(f): return Install.command(s,events,eva,player,cmd,paired)
 	if Beam.active(f): return Beam.command(s,events,eva,player,cmd,paired)
-	if cmd.op in ["move","board","brake","spin"]:
+	if cmd.op in Walk.PACK_COMMANDS:
 		if cmd.op=="board" and f.get("holder")==player: return "Seat the unit or release it before boarding."
 		var issue := eva.move(player,cmd)
-		if issue=="" and (cmd.op=="board" or (cmd.op in ["move","spin"] and not Vector3(cmd.x,cmd.y,cmd.z).is_zero_approx())):
+		if issue=="" and Walk.interrupts_work(cmd):
 			if f.get("driver")==player: stop(f,"interrupted")
 			if f.get("checker")==player: cancel_test(f)
 		return issue

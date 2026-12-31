@@ -39,8 +39,24 @@ func press(who: int, id: String) -> void:
 func select(id: String) -> void:
 	await seat(1)
 	check(game.view.browsing and game.view.lessons.selected==id,"Next flight "+id)
-	await press(1,"prepare")
+	await press(1,"keep_rocket" if id=="edge" else "prepare")
 	check(game.link.state.assignment==id and second.state.assignment==id,"Shared assignment")
+	if id != "edge":
+		check(second.state.design.parts.size()==1 and second.state.design.parts[0].kind=="command","Both seats start from the same pod")
+		await press(pilot,"add:nose")
+		await press(pilot,"socket:0")
+		await press(engineer,"add:tank")
+		await press(engineer,"socket:2")
+		check(second.state.locks.size()==2, "Two builders hold their own new parts")
+		await press(engineer,"release")
+		await press(pilot,"release")
+		if id!="hop":
+			await press(pilot,"add:engine")
+			await press(pilot,"socket:3")
+			await press(engineer,"kit:chute")
+			await press(engineer,"kit:shield")
+			await press(engineer,"release")
+			await press(pilot,"release")
 	if id=="hop":
 		await press(engineer,"bench:tech")
 		await press(engineer,"bench:node:sensors")
@@ -62,11 +78,20 @@ func select(id: String) -> void:
 		await press(engineer,"bench:mark")
 		await press(engineer,"bench:close")
 		check(game.link.state.timing.seconds==13,"Engineer shares a cue from the test range")
+		if not second.state.locks.is_empty() and 2 in second.state.locks.values(): await press(2,"release")
+		await press(1,"program")
+		await press(1,"free_flight")
+		check(second.state.assignment=="" and second.state.timing.is_empty(),"Both seats set the program aside")
+		await press(1,"program")
+		await press(1,"return_program")
+		check(second.state.assignment=="hop" and second.state.timing.get("seconds")==13 and second.state.timing.revision==second.state.design.revision,"Both seats recover the planned cutoff")
+		check(second.state.design.parts[2].fill==25 and Assembly.kit(second.state.design,"radial").is_empty(),"Keep the crew’s tank and equipment")
 	elif id=="edge":
 		await press(engineer,"kit:shield")
 		await seat(pilot)
 		check("launch" in game.view.regions,"Crew may test an underfuelled rocket")
 		await press(engineer,"part:"+str(second.state.design.parts[2].id))
+		await press(engineer,"fuel:30")
 		for _i in range(6):
 			await press(engineer,"plus:length")
 		await capture("engineer-tank")
@@ -78,6 +103,18 @@ func select(id: String) -> void:
 		pilot = 2
 		engineer = 1
 		check(second.state.pilot==pilot,"Guest takes over in the workshop")
+	elif id=="orbit":
+		for kind: String in ["decoupler","tank","engine"]:
+			var slot: int = second.state.design.parts.size()
+			await press(pilot,"add:"+kind)
+			await press(pilot,"socket:"+str(slot))
+			await press(pilot,"release")
+		await press(engineer,"part:"+str(second.state.design.parts[5].id))
+		for i in 14: await press(engineer,"plus:length")
+		for i in 4: await press(engineer,"plus:diameter")
+		await press(engineer,"release")
+		await press(pilot,"fit")
+		await capture("two-stage-build")
 	if id in ["edge","arc"]: await press(pilot,"guidance")
 	await press(pilot,"launch")
 	f = game.link.authority.flight
@@ -204,7 +241,7 @@ func exercise() -> void:
 	check(DirAccess.make_dir_recursive_absolute(output)==OK,"Output")
 	root.add_child(game)
 	game.set_physics_process(false)
-	check(game.link.host(0,"127.0.0.1",work),"Host on loopback")
+	check(game.link.host(0,"127.0.0.1",work,false,true),"Program host on loopback")
 	second.join("127.0.0.1",game.link.server.get_local_port())
 	game.link.show_program = true
 	for id: String in ["hop","edge","arc","orbit"]:

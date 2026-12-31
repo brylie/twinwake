@@ -198,7 +198,7 @@ func exercise() -> void:
 	await button("keep_rocket")
 	check(game.link.state.design.parts[2].fill==25 and game.link.state.assignment=="edge","Start the next flight on the proven rocket")
 	await button("program")
-	await button("prepare")
+	await button("keep_rocket")
 	await button("kit:shield")
 	await button("kit:radial")
 	await capture("solid-pair")

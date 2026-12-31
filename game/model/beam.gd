@@ -161,13 +161,13 @@ static func command(s: Dictionary, events: Array, eva: Walk, player: int, cmd: D
 	var grip: Dictionary = b.ends[player-1]
 	var i := side(b,suit,paired)
 	var end: Dictionary = b.ends[i]
-	if cmd.op in ["move","spin","brake","board"]:
+	if cmd.op in Walk.PACK_COMMANDS:
 		if grip.held and cmd.op=="board": return "Release your end with G before boarding."
 		var issue := eva.move(player,cmd)
 		if issue!="": return issue
 		if cmd.op=="brake":
 			if grip.held: grip.brake = true
-		elif cmd.op=="board" or not Vector3(cmd.x,cmd.y,cmd.z).is_zero_approx():
+		elif Walk.interrupts_work(cmd):
 			if end.driver==player: stop(end,"interrupted")
 			grip.brake = false
 			if cmd.op=="spin": grip.level = false

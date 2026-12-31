@@ -267,6 +267,12 @@ static func command(s: Dictionary, events: Array, cmd: Dictionary) -> String:
 			if e.phase!="survey" or e.samples.size()<2 or site not in e.samples or not stopped(r) or p.distance_to(Ground.site_at(site))>SURVEY_M:
 				return "Survey two sites and park at a measured site to place the beacon."
 			if e.site>=0 and site!=e.site: return "Return to the established site. Its beacon stays in place."
+			var marker := Ground.site_at(site)+Ground.BEACON
+			if p.distance_to(marker)<Ground.BEACON_RADIUS+Rover.CLEARANCE:
+				return "Move Trail clear of the beacon tripod."
+			for walker: Dictionary in e.walkers.values():
+				if Walk.position(walker).distance_to(marker)<Ground.BEACON_RADIUS+Walk.RADIUS:
+					return "Step clear of the beacon tripod."
 			e.chosen = site
 			e.phase = "return"
 			e.placed = s.time
@@ -354,15 +360,15 @@ func personal(s: Dictionary, events: Array, seat: int, cmd: Dictionary) -> Strin
 
 static func obstacles(e: Dictionary, unloading: bool=false) -> Array:
 	var blocks := []
-	for i in range(4):
-		var at := Walk.rock(i)
-		blocks.append(Vector3(at.x,0.91,at.y))
-		if i in e.sensors:
-			var instrument := Walk.sensor(i)
-			blocks.append(Vector3(instrument.x,0.38,instrument.y))
+	# Only deployed hardware belongs here. Sample outcrops support tyres.
+	for i in e.sensors:
+		var instrument := Walk.sensor(i)
+		blocks.append(Vector3(instrument.x,0.38,instrument.y))
 	var chosen: int = e.site if e.site>=0 else e.chosen
 	if chosen<0: return blocks
 	var centre := Ground.site_at(chosen)
+	var marker := centre+Ground.BEACON
+	blocks.append(Vector3(marker.x,Ground.BEACON_RADIUS,marker.y))
 	for kind: String in Plan.KINDS:
 		if kind not in Tools.locked(e): continue
 		for item: Vector3 in Plan.bodies(e.layout,kind):
@@ -384,23 +390,32 @@ static func clear_drop(e: Dictionary) -> bool:
 	return Rover.obstruction(Rover.position(e.rover),blocks)==""
 
 
+static func map_radius(e: Dictionary) -> float:
+	var radius := Rover.position(e.rover).length()
+	for w: Dictionary in e.walkers.values():
+		radius = maxf(radius,Walk.position(w).length())
+	for drop: Dictionary in e.build.get("dropped",[]):
+		if not drop.is_empty(): radius = maxf(radius,Vector2(drop.x,drop.z).length())
+	return maxf(Ground.RADIO_RANGE,radius*1.14)
+
+
 static func profile(terrain: Ground, e: Dictionary, destination: int) -> Dictionary:
-	# A straight sight line across the field, sampled at most 50 cm apart.
-	# The engineer sees obstructions using the driver's own clearance limits.
+	# Keep long-range charts bounded. Check the continuous segment for
+	# obstacles independently of the elevation sampling interval.
 	var p := Rover.position(e.rover)
 	var end := Ground.site_at(destination)
 	var metres := p.distance_to(end)
-	var n := maxi(2,ceili(2.0*metres))
-	var blocks := obstacles(e)
+	var n := clampi(ceili(2.0*metres),2,512)
+	var hit := Rover.path(p,(end-p).normalized(),obstacles(e),e.walkers)
 	var heights := PackedFloat32Array()
 	var first := -1
 	var reason := ""
+	if hit.gap<metres:
+		first = ceili(n*hit.gap/metres)
+		reason = hit.label
 	for i in range(n+1):
 		var point := p.lerp(end,float(i)/n)
-		heights.append(terrain.elevation(point))
-		if first<0:
-			reason = Rover.obstruction(point,blocks)
-			if reason!="": first = i
+		heights.append(terrain.tyre_height(point))
 	return {"origin":p,"destination":destination,"metres":metres,"first":first,
 		"reason":reason,"heights":heights}
 
@@ -580,7 +595,7 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 	for k: String in ["pitch_rate","roll_rate"]:
 		if not Assembly.number(r.get(k,0.0),-1.601,1.601): return false
 	if r.spring<0 or r.spring>Rover.TRAVEL+0.001: return false
-	if Rover.position(r).length()>Ground.LIMIT+0.001 or absf(r.speed)>9 or r.charge<0 or r.charge>1: return false
+	if absf(r.x)>Ground.MAX_COORDINATE or absf(r.z)>Ground.MAX_COORDINATE or absf(r.speed)>9 or r.charge<0 or r.charge>1: return false
 	if r.odometer<0 or r.drive_ttl<0 or r.pan_ttl<0 or r.pan_ttl>Rover.TIMEOUT or r.drive_ttl>Rover.TIMEOUT: return false
 	if absf(r.gas)>1 or absf(r.turn)>1 or absf(r.pan)>1 or absf(r.steer)>Rover.LOCK+0.00001: return false
 	if e.working>=0 and check_work(e,e.working)!="": return false

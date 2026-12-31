@@ -39,6 +39,12 @@ func _initialize() -> void:
 	act(fresh, "arm")
 	fresh.advance(5.5)
 	act(fresh, "save")
+	var school := Session.new(folder, false, true)
+	var draft := school.design.duplicate(true)
+	check(school.command(1, {"op":"resume"}).contains("Free flight") and school.phase == "hangar" and school.design == draft, "Sandbox save cannot silently leave the program")
+	check(school.command(1, {"op":"assignment", "id":""}) == "", "Choose sandbox")
+	act(school, "resume")
+	check(school.assignment == "" and school.phase == "flight", "Explicit Free flight can open the same save")
 	var resume := Session.new(folder)
 	act(resume, "resume")
 	if resume.flight == null:

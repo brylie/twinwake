@@ -8,7 +8,7 @@ send intentions through `Session.command`. Only the host advances `Flight`.
 A client renders a snapshot, controls its own camera, and has no separate
 physics simulation to reconcile.
 
-`Link` uses protocol 11 on TCP 42821 for one guest on a trusted LAN. `Channel`
+`Link` uses protocol 12 on TCP 42821 for one guest on a trusted LAN. `Channel`
 frames UTF-8 JSON with newlines, bounds each message to 64 KiB, buffers
 partial reads and writes and times out silent peers after eight seconds.
 Idle seats send a heartbeat every second of wall time. Each poll checks
@@ -32,8 +32,20 @@ clear votes and reset the clock to 1×. Rejoining gets a complete snapshot.
 
 `Program.FLIGHTS` defines named milestones, each with prerequisites,
 equipment, steps, a science question in `MissionPanel` and a reward.
-`Session` selects a blueprint and keeps the previous free-flight design
-while the group is in the program. It checks unlocks on edit and preflight.
+`Session` starts the program with one command pod and an eligible mission
+before the first snapshot. An empty assignment identifies the sandbox.
+The host can carry a vehicle forward or start from one pod. The program
+checks hardware on assignment, edit, refit, restore and preflight.
+Successful recovery stores the player's launch design as the optional
+`rocket` field in the program file. The next session validates that design
+against the current unlocks and falls back to one pod if needed.
+Switching to Free flight sets aside the program draft, assistance setting,
+active cutoff cue and cargo order in memory. Returning via Program hangar
+assigns fresh part IDs and binds the cue to the new revision. Closing the
+session drops these drafts. The crew can explicitly save unfinished work.
+Cargo orders can wait in `pending_freight` until the crew fits Lark.
+Removing the stage or clearing the rocket retains a valid order.
+Reference vehicles supply the comparison figures and Free flight rehearsals.
 `Flight.measure` and the command handlers record real thresholds and
 operations. `Program.remaining` checks this attempt's events and recovery.
 After splashdown, `Session.award` binds any completed milestones to that
@@ -95,7 +107,9 @@ The nose starts at zero. Each lower port adds the preceding length in metres.
 The radial pair attaches to opposite sides of the last tank, sensors to the
 first tank, and recovery gear to the pod. Connections are regenerated and
 checked on load. `Rig` builds meshes at runtime. The hangar orthographic
-camera keeps a fixed world scale across edits. Carrier height and diameter
+camera keeps a fixed world scale across edits. The hangar projects each
+booster from its base and nose, then registers the far booster, core and
+near booster in depth order. Both targets reserve one pair. Carrier height and diameter
 set the engine positions, booster spacing and EVA anchors. The launch
 envelope adds the fairing to height and accounts for booster span. While
 the cover is fitted, drag uses its projected area plus the two side
@@ -493,12 +507,28 @@ conic and remains on the Oru chart. Both ships use the same clock.
 
 ## Oru field and research
 
-The driving field uses metres east and south of Lark. A 97 m radio
-boundary encloses three graded sites and a field of rocks. `LunarGround`
-interpolates the same 1 m triangles the player sees beneath each tyre.
-The four contact samples set the pitch, bank and mean ground height.
-At a crest, the vehicle can leave the surface and follow a ballistic
-path. Gravity is Oru's μ/R², about 3.06 m/s², for every load.
+The surface uses metres east and south of Lark. A 97 m circle marks
+nominal radio coverage. Crossing it has no effect on motion, control
+authority or the LAN connection. Beyond the three graded sites,
+seeded relief produces continuous ridges and crater fields. The host
+samples the same 1 m terrain triangles beneath the boots and tyres as
+the renderer. A bounded corner cache serves the suspension. Gravity
+is Oru's μ/R², about 3.06 m/s², for every load.
+
+Each seat streams a terrain mesh around the local walker or rover.
+`LunarPatch` keeps 1 m spacing within 64 m of the mesh centre and doubles
+the spacing in four bands toward the horizon. Each 32 m shift reuses
+overlapping rows and columns. The old mesh stays visible while new
+samples and normals build in batches. A tow or long-distance join builds
+the nearby mesh immediately. The shader bends the distant view beyond
+80 m. The surface model uses a local vertical throughout a traverse.
+
+Both field maps fit all actors and sample shaded relief from the same
+deterministic terrain. A camera-relative arrow points back to Lark.
+Mouse orbit uses lunar vertical for yaw and the camera's right axis for
+pitch. The walking camera pulls in at obstructions and eases back out
+after clearing them. The rover camera follows heading independently
+of pitch and bank.
 
 Trail's wheelbase is 2.08 m and its track is 1.80 m. Each of four motors
 provides up to 75 N·m at a tyre radius of 0.365 m. Tractive force divided
@@ -509,10 +539,14 @@ on level ground is the smaller of 1,280 N / mass and 0.88 g. Each
 7,600 N/m spring carries a quarter of the static load. The 496 kg
 crewed rover settles 50 mm. The habitat adds 285 kg, increasing sag to
 79 mm. The HUD estimates stopping distance from speed, load and grade.
-The delivery chart samples ground height and rover clearance every
-0.5 m or less along a straight line. The first obstruction is marked
-at the edge of the rover's clearance radius. The driver steers around
-it. Level braking tests compare the integrated distance to v²/(2a).
+The delivery chart samples ground height every 0.5 m out to 256 m
+and caps longer profiles at 512 intervals. A continuous path check
+locates the first solid obstruction independently of chart resolution.
+The rover slows on approach to a solid object or crew member. Glancing
+contacts slide along a boulder's tangent. Low outcrops add up to 22 cm
+at the individual tyre contacts. A beacon or seismometer has a collision
+footprint only after installation. Level braking tests compare the
+integrated distance to v²/(2a).
 Four terrain samples drive separate spring and damping forces. Their
 moments change deck pitch and roll. When the tyres unload at a crest,
 vertical velocity carries the vehicle into free fall. Acceleration,
@@ -708,8 +742,13 @@ game recipes. Converting in both directions costs resources overall.
 ## EVA, science and recovery
 
 `Spacewalk` integrates each suit's Cartesian displacement and velocity relative
-to the hatch. The camera converts input to ship axes once. Pack acceleration
-is 1.85 m/s², braking is 2.8 m/s² and speed is limited to 3.2 m/s. A thrust
+to the hatch. Each physics step rotates held thrust from the suit into the
+ship frame. The visor faces local +Z, with −X to the astronaut's right.
+Calibrated docking pulses and coupled beam controls use common station
+axes. Client camera motion never enters the thrust calculation. A drag
+requests relative pitch and yaw. Facing the ship requests an attitude
+toward the capsule while preserving velocity. Pack acceleration is
+1.85 m/s², braking is 2.8 m/s² and speed is limited to 3.2 m/s. A thrust
 command expires in 0.24 s. Release leaves the suit drifting. The hull and
 other astronaut provide collision clearance. Each pack integrates a unit quaternion and body-axis
 angular velocity, limited to 1.53 rad/s with 4.8 rad/s² counterthrust.
@@ -766,8 +805,9 @@ impacts end the flight. The model uses a spherical sea-level surface.
 ## Rendering and weather
 
 The origin of the 3D world follows the ship. Local axes are east, up and
-south. A viewer-relative orthonormal basis permits unrestricted camera roll
-and orbit. The flight viewport matches the window aspect, with the pixel
+south. Normal orbit drags rebuild a horizontal camera right axis in this
+frame. Option/Alt-drag uses viewer-relative axes for full rotations over
+either pole. The flight viewport matches the window aspect, with the pixel
 budget capped at 1920 × 1080. Overlays draw separately. The map projects
 sampled 3D conics, contacts and the globe through one orthographic camera
 per player. It can pivot at the ship. The close view shades just the
@@ -804,8 +844,10 @@ light. Optical path length, height and solar angle shape the atmospheric
 limb. A tilted auroral oval emits on the night side. A local wave mesh,
 wake and spray take over near the water.
 
-A half-width, half-height viewport budgets 22–96 samples along rays
-through a cloud shell from 400 to 3,500 m. A seeded 64³ noise texture,
+A half-width, half-height viewport marches through a cloud shell from
+400 to 3,500 m. Spacing grows with distance from the nearest possible
+cloud, up to 176 steps on a grazing ray. Clipping the final step leaves
+the preceding samples in place across the horizon. A seeded 64³ noise texture,
 moisture, shear and four moving lows set the cloud base, height, density,
 eyewalls and rainbands. Samples concentrate near the camera inside a
 cloud bank. The projected pixel size and ray step set the finest visible

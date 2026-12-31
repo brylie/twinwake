@@ -26,21 +26,23 @@ float lightning(vec3 p, vec3 axis) {
 vec4 clouds(vec3 ray, vec3 center, vec2 pixel, float pixel_angle) {
 	float projected = dot(ray, center);
 	float c2 = dot(center,center);
-	float q = projected * projected - c2;
-	float chord2 = q + 1.035 * 1.035;
+	vec3 closest = ray * projected - center;
+	float impact2 = dot(closest,closest);
+	float chord2 = 1.035 * 1.035 - impact2;
 	if (chord2 < 0.0) { return vec4(0.0); }
 	float depth = sqrt(chord2);
 	float first = max(0.0, projected - depth);
 	float last = projected + depth;
-	if (projected > 0.0 && q >= -1.0) { last = min(last, projected - sqrt(q + 1.0)); }
+	bool hits_sea = projected > 0.0 && impact2 <= 1.0;
 	// Trim the empty region below the condensation level, including views
 	// from the pad and flights through a cloud deck.
-	float clear2 = q + 1.004 * 1.004;
+	float clear2 = 1.004 * 1.004 - impact2;
 	if (clear2 > 0.0) {
 		float low = sqrt(clear2);
 		if (c2 < 1.004*1.004) {
+			if (hits_sea) { return vec4(0.0); }
 			first = max(first, projected + low);
-		} else if (projected > 0.0 && q >= -1.0) {
+		} else if (hits_sea) {
 			last = min(last,projected - low);
 		}
 	}
@@ -49,36 +51,42 @@ vec4 clouds(vec3 ray, vec3 center, vec2 pixel, float pixel_angle) {
 	vec3 origin = to_space * -center;
 	vec3 dir = to_space * ray;
 	vec3 sun = to_space * sunlight;
-	vec3 ref = normalize(origin + dir * (first + path*0.5));
-	vec3 axis = storm_axis(ref);
+	// Use a common reference on either side of the horizon. The visible
+	// length can double as the ray just clears the ocean.
+	vec3 ref = normalize(origin + dir * max(first,min(projected,first+0.12)));
 	float elevation = dot(ref,sun);
 	float daylight = smoothstep(-0.15,0.20,elevation);
 	float rim = exp(-12.0 * abs(elevation));
 	float forward = pow(max(0.0,dot(dir,sun)),10.0);
 	vec3 scattered = vec3(0.0);
 	float transmittance = 1.0;
-	// A fractional last step keeps all preceding samples continuous as
-	// the view turns. Within a deck, spend more steps on nearby wisps
-	// than on distant air. Vary a small offset along the ray as well as
-	// across it to keep neighbouring pixels from forming a visible grid.
-	float steps = clamp(21.0 + path*193.0,22.0,96.0);
-	float near_bias = 0.73*(1.0-smoothstep(0.0,0.091,first))*smoothstep(0.036,0.16,path);
+	// Never stretch the entire sample train to meet the far edge. As the
+	// observer moves this sweeps coherent stripes across thin cloud. Grow
+	// the step with distance from the nearest possible cloud instead.
+	float nearest = max(0.0,sqrt(c2)-1.035);
 	float jitter = hash(vec3(floor(pixel),19.7));
+	// Long paths through the lowest, densest air hide the far bank
+	// gradually, even while the near half of the same column is clear.
+	float far_air = 1.0 - smoothstep(-0.15,0.0,projected)*(1.0-smoothstep(1.0,1.012,impact2));
 	float start = first;
-	for (int i = 0; i < 96; i++) {
-		if (float(i) >= steps || transmittance < 0.022) { break; }
-		float fraction = min(1.0,(float(i)+1.0)/steps);
-		float end = first + path*fraction*(1.0-near_bias*(1.0-fraction));
-		float step_length = end - start;
-		float offset = 0.41 + 0.18*fract(jitter + float(i)*0.618034);
+	// A sea-level tangent spans 0.534 radii. The smallest initial step
+	// takes 169 samples to cover that chord, including the far cloud tops.
+	for (int i = 0; i < 176; i++) {
+		if (start >= last || transmittance < 0.012) { break; }
+		float spacing = min(0.0048,0.00105+0.013*(start-nearest));
+		float step_length = min(spacing,last-start);
+		float offset = 0.35 + 0.30*fract(jitter + float(i)*0.618034);
 		float depth_at = start + step_length*offset;
 		vec3 pos = origin + dir * depth_at;
-		start = end;
+		start += step_length;
+		vec3 axis = storm_axis(pos);
 		// Detail smaller than the angular footprint would twinkle when
 		// seen from deep space. Up close, retain eddies on cloud edges.
 		float footprint = depth_at * pixel_angle;
-		float density = cloud_sample(pos,axis,max(footprint,0.71*step_length));
-		if (density > 0.012) {
+		float span = max(footprint,0.69*spacing);
+		float density = cloud_sample(pos,axis,span);
+		density *= mix(1.0,far_air,smoothstep(0.0,0.075,depth_at-projected));
+		if (density > 0.002) {
 			float h = clamp((length(pos)-1.004)/0.031,0.0,1.0);
 			// A tower can see the star before the water underneath. Sample
 			// its own angular horizon rather than a single day/night mask.
@@ -88,8 +96,9 @@ vec4 clouds(vec3 ray, vec3 center, vec2 pixel, float pixel_angle) {
 			float direct_day = smoothstep(-0.026,0.13,horizon);
 			float warm_rim = exp(-7.3 * abs(local_elevation + 0.073));
 			vec3 warm = mix(vec3(1.02,0.995,0.985),vec3(1.51,0.49,0.15),warm_rim);
-			float occlusion = vapor_density(pos + sun * 0.0031,axis);
-			occlusion += 0.62 * vapor_density(pos + sun * 0.0092,axis);
+			float shadow_span = max(0.003,span);
+			float occlusion = cloud_sample(pos + sun * 0.0031,axis,shadow_span);
+			occlusion += 0.62 * cloud_sample(pos + sun * 0.0092,axis,shadow_span);
 			float lit = exp(-2.44 * occlusion) * (0.61+0.48*h);
 			vec3 indirect = mix(vec3(0.033,0.051,0.102), vec3(0.32,0.445,0.61),local_day) * (0.79+0.35*h);
 			vec3 direct = (0.78 + 0.34*forward) * warm * lit * direct_day;

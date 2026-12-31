@@ -7,8 +7,8 @@ const Lark := preload("res://game/world/lunar_module.gd")
 const ReliefNoise := preload("res://game/world/weather.gd")
 const Soil := preload("res://game/world/regolith.gdshader")
 const Ejecta := preload("res://game/world/ejecta.gdshader")
-const STEPS := 131
-const WIDTH := STEPS*2+1
+const Patch := preload("res://game/world/lunar_patch.gd")
+const WIDTH := Patch.WIDTH
 const FACES := 7
 var terrain := ShaderMaterial.new()
 var basalt := ShaderMaterial.new()
@@ -16,9 +16,9 @@ var grains := ShaderMaterial.new()
 var spray := MultiMeshInstance3D.new()
 var rock_seed := RandomNumberGenerator.new()
 var ground := Ground.new()
-var rows := 0
-var heights := PackedVector3Array()
-var shades := PackedColorArray()
+var patch := Patch.new()
+var rubble_cells := {}
+var chips: ArrayMesh
 var origin := {}
 
 
@@ -33,57 +33,19 @@ func _init() -> void:
 		soil.set_shader_parameter("foot_y",Lark.FEET)
 		soil.set_shader_parameter("foot_r",(0.884+0.93)*Lark.Size.DECK/sqrt(2.0))
 	grains.shader = Ejecta
-	heights.resize(WIDTH*WIDTH)
-	shades.resize(WIDTH*WIDTH)
-
-
-func coord(i: int) -> float:
-	var n := i-STEPS
-	var outer := maxf(absf(n)-102.0,0.0)
-	return n+signf(n)*outer*outer*0.49
+	patch.material_override = terrain
+	add_child(patch)
 
 
 func build_rows(n: int) -> void:
-	var end := mini(WIDTH,rows+n)
-	for z in range(rows,end):
-		var v := coord(z)
-		for x in range(WIDTH):
-			var u := coord(x)
-			var sample := ground.sample_at(u,v)
-			heights[z*WIDTH+x] = Vector3(u,sample.x,v)
-			shades[z*WIDTH+x] = Color(sample.y,sample.y,sample.y)
-	rows = end
-	if rows==WIDTH:
-		finish_land()
-		scatter()
-		dust()
+	patch.build_rows(ground,n)
+	if patch.mesh and not spray.multimesh: populate()
 
 
-func finish_land() -> void:
-	var normals := PackedVector3Array()
-	normals.resize(heights.size())
-	var faces := PackedInt32Array()
-	for z in range(WIDTH):
-		for x in range(WIDTH):
-			var i := z*WIDTH+x
-			var across := heights[i+int(x<WIDTH-1)]-heights[i-int(x>0)]
-			var along := heights[i+WIDTH*int(z<WIDTH-1)]-heights[i-WIDTH*int(z>0)]
-			normals[i] = along.cross(across).normalized()
-			if x<WIDTH-1 and z<WIDTH-1:
-				faces.append_array([i,i+1,i+WIDTH,i+WIDTH,i+1,i+WIDTH+1])
-	var surface := []
-	surface.resize(Mesh.ARRAY_MAX)
-	surface[Mesh.ARRAY_VERTEX] = heights
-	surface[Mesh.ARRAY_NORMAL] = normals
-	surface[Mesh.ARRAY_COLOR] = shades
-	surface[Mesh.ARRAY_INDEX] = faces
-	var tile := ArrayMesh.new()
-	tile.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,surface)
-	var ground := MeshInstance3D.new()
-	ground.mesh = tile
-	ground.material_override = terrain
-	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ground)
+func populate() -> void:
+	scatter()
+	chips = stone()
+	dust()
 
 
 func stone() -> ArrayMesh:
@@ -130,14 +92,57 @@ func scatter() -> void:
 			var z := r*cos(rad)
 			var big := pow(rock_seed.randf(),4.3)
 			var radius := (0.012+big*(0.074+0.043*r))*rock_seed.randf_range(0.29,1.0)
-			if r<102.0: radius = minf(radius,0.025+big*0.088)
-			var center := ground.point(Vector2(x,z)) if r<102.0 else Vector3(x,ground.sample_at(x,z).x,z)
+			radius = minf(radius,0.025+big*0.088)
+			var center := ground.point(Vector2(x,z))
 			var size_m := Vector3(1,rock_seed.randf_range(0.37,1.48),rock_seed.randf_range(0.41,1.12))*radius
 			var twist := Basis(Vector3.UP,j*2.39).scaled_local(size_m)
 			field.set_instance_transform(j,Transform3D(twist,center))
 			field.set_instance_color(j,Color(rock_seed.randf(),1,1))
 		rubble.multimesh = field
 		rubble.material_override = basalt
+
+
+func scatter_cell(cell: Vector2i) -> MultiMeshInstance3D:
+	# Return visits and both clients see the same loose fragments. Only
+	# ankle-high rubble is decoration. The large boulders are in Ground.
+	var batch := MultiMeshInstance3D.new()
+	var field := MultiMesh.new()
+	field.transform_format = MultiMesh.TRANSFORM_3D
+	field.use_colors = true
+	field.mesh = chips
+	field.instance_count = 64
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(cell)
+	for i in field.instance_count:
+		var p := (Vector2(cell)+Vector2(rng.randf(),rng.randf()))*Patch.STRIDE
+		var radius := 0.016+0.099*pow(rng.randf(),2.6)
+		var size_m := Vector3(radius,radius*rng.randf_range(0.39,1.05),radius*rng.randf_range(0.41,1.12))
+		var twist := Basis(Vector3.UP,rng.randf()*TAU).scaled_local(size_m)
+		field.set_instance_transform(i,Transform3D(twist,ground.point(p)))
+		field.set_instance_color(i,Color(rng.randf(),1,1))
+	batch.multimesh = field
+	batch.material_override = basalt
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(batch)
+	return batch
+
+
+func nearby_rubble(focus: Vector2) -> void:
+	var cell := Vector2i((focus/Patch.STRIDE).floor())
+	for key: Vector2i in rubble_cells.keys():
+		var delta := (cell-key).abs()
+		if maxi(delta.x,delta.y)>2:
+			rubble_cells[key].queue_free()
+			rubble_cells.erase(key)
+	# Generate at most one cell per frame, from near to far.
+	for ring in 3:
+		for z in range(-ring,ring+1):
+			for x in range(-ring,ring+1):
+				var key := cell+Vector2i(x,z)
+				if key in rubble_cells: continue
+				if ((Vector2(key)+Vector2.ONE*0.5)*Patch.STRIDE).length()<107: continue
+				rubble_cells[key] = scatter_cell(key)
+				return
 
 
 func dust() -> void:
@@ -156,17 +161,19 @@ func dust() -> void:
 	spray.custom_aabb = AABB(Vector3(-10,-1,-10),Vector3(20,3,20))
 
 
-func update(s: Dictionary, frame: Basis, altitude: float) -> void:
-	if rows<WIDTH:
-		build_rows(WIDTH if altitude<321.0 else 5)
+func update(s: Dictionary, frame: Basis, altitude: float, focus: Vector2=Vector2.ZERO) -> void:
+	patch.follow(ground,focus,altitude<321.0)
+	if patch.mesh and not spray.multimesh: populate()
 	visible = altitude<315.0
 	if not visible: return
 	if origin.is_empty() or s.lander.phase=="surface" or s.lander.phase=="descent":
 		origin = {"x":s.x,"y":s.y,"z":s.z}
 	position = frame*Vector3(origin.x-s.x,origin.y-s.y,origin.z-s.z)
 	position.y = -altitude-Lark.FEET
-	terrain.set_shader_parameter("height",altitude)
-	basalt.set_shader_parameter("height",altitude)
+	nearby_rubble(focus)
+	for soil: ShaderMaterial in [terrain,basalt]:
+		soil.set_shader_parameter("height",altitude)
+		soil.set_shader_parameter("observer",focus)
 	var thrust := smoothstep(0.01,0.18,s.throttle)
 	var load := thrust*(1.0-smoothstep(0.38,8.0,altitude))
 	spray.visible = load>0.0

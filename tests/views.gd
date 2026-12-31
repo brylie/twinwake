@@ -79,13 +79,36 @@ func click(id: String) -> void:
 	if not game.view.regions.has(id):
 		check(false, "Missing control " + id + " in " + str(game.view.regions.keys()))
 		return
-	var position: Vector2 = game.view.get_global_transform() * game.view.regions[id].get_center()
+	click_at(game.view.regions[id].get_center())
+
+
+func click_at(point: Vector2) -> void:
+	var position: Vector2 = game.view.get_global_transform() * point
 	for down: bool in [true, false]:
 		var mouse := InputEventMouseButton.new()
 		mouse.position = position
 		mouse.button_index = MOUSE_BUTTON_LEFT
 		mouse.pressed = down
 		root.push_input(mouse, true)
+
+
+func drag_view(button: MouseButton, delta: Vector2, free_rotation: bool=false) -> void:
+	var position := game.view.size*Vector2(0.58,0.42)
+	for down: bool in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = button
+		event.alt_pressed = free_rotation
+		event.position = position
+		event.pressed = down
+		root.push_input(event,true)
+		if down:
+			var motion := InputEventMouseMotion.new()
+			position += delta
+			motion.position = position
+			motion.relative = delta
+			motion.alt_pressed = free_rotation
+			motion.button_mask = MOUSE_BUTTON_MASK_LEFT if button==MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT
+			root.push_input(motion,true)
 
 
 func key(code: Key) -> void:
@@ -236,11 +259,20 @@ func controls() -> void:
 
 func cameras() -> void:
 	var scene = game.view.scene
+	for button: MouseButton in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		var before: Basis = scene.rotation_frame
+		for i in 12:
+			drag_view(button,Vector2(45,28 if i%2 else -28))
+		await draw_frames()
+		check(before.z.distance_to(scene.camera.basis.z)>0.3,"Drag orbits the ship")
+		check(absf(scene.camera.basis.x.y)<0.0001 and scene.camera.basis.y.y>0,"Orbit stays level on either button")
+	key(KEY_C)
+	await draw_frames()
 	var start: Basis = scene.rotation_frame
 	for i in range(8):
-		scene.orbit_drag(Vector2(0, TAU / (8 * 0.0065)))
+		drag_view(MOUSE_BUTTON_LEFT,Vector2(0,TAU/(8*0.0065)),true)
 		if i == 3:
-			check(start.y.dot(scene.rotation_frame.y) < -0.999, "Camera passes over a pole")
+			check(start.y.dot(scene.rotation_frame.y) < -0.999, "Alt-drag passes over a pole")
 	check(start.y.dot(scene.rotation_frame.y) > 0.9999, "Full camera rotation")
 	key(KEY_C)
 	key(KEY_T)
@@ -285,13 +317,14 @@ func joint_eva() -> void:
 	var suit: Dictionary = f.eva.suits["1"]
 	var before := Spacewalk.position(suit)
 	game.view.pressed_id = "suit:left"
-	await draw_frames()
+	game.view.present(0.1,true)
 	advance(0.2)
 	game.view.pressed_id = ""
+	game.view.present(0.1,true)
 	await draw_frames()
 	advance(1.5)
 	check(Spacewalk.position(suit).distance_to(before) > 0.4, "Thruster release continues to drift")
-	key(KEY_SPACE)
+	key(KEY_X)
 	advance(1.0)
 	check(Spacewalk.velocity(suit).length() < 0.01, "EVA brake")
 	key(KEY_I)
@@ -546,12 +579,72 @@ func guest_views() -> void:
 	server.stop()
 
 
+func pick_boosters() -> void:
+	var bay := game.view
+	var scene = bay.scene
+	var d: Dictionary = game.link.state.design
+	var pair := Assembly.kit(d, "radial")
+	var shape := Assembly.geometry(d)
+	var core: Array = d.parts.duplicate(true)
+	var original := Vector3(scene.yaw, scene.elevation, scene.zoom)
+	click("modules")
+	await draw_frames()
+	# Click the actual 3D tank centres, independent of the UI's hit rectangles.
+	for angle: float in [0.30, PI - 0.30, -0.65]:
+		scene.yaw = angle
+		scene.elevation = -0.18
+		scene.zoom = 1.24
+		scene.pan_bay(-75.0)
+		await draw_frames()
+		for side: int in [-1, 1]:
+			var centre := Vector3(side * shape.offset, -shape.carrier / 2 + 1.15 + pair.length / 2, 0)
+			var point: Vector2 = bay.BAY.position + scene.camera.unproject_position(centre)
+			check(bay.hit(point) == "booster:%d:%d" % [pair.id, side], "Booster follows rotated, panned and zoomed model")
+			click_at(point)
+			await draw_frames()
+			check(bay.selected.get("id") == pair.id and "delete" in bay.regions, "Either casing reserves both boosters")
+			click("release")
+			await draw_frames()
+		click("part:6")
+		await draw_frames()
+		check(bay.selected.get("id") == 6, "Lower core stays selectable between boosters")
+		scene.bay_offset = 0.0
+	scene.yaw = PI / 2
+	scene.elevation = 0.0
+	scene.zoom = 1.0
+	scene.orbit_camera()
+	await draw_frames()
+	check(bay.hit(bay.regions["part:6"].get_center()) == "booster:%d:1" % pair.id, "Front casing wins at edge-on yaw")
+	click("booster:%d:label" % pair.id)
+	await capture("pair-edge")
+	check(bay.selected.get("id") == pair.id, "Pair label works edge on, even with Modules open")
+	click("delete")
+	await draw_frames()
+	d = game.link.state.design
+	check(Assembly.kit(d, "radial").is_empty() and d.parts == core, "Remove pair keeps the complete core")
+	check(bay.regions.keys().all(func(id: String) -> bool: return not id.begins_with("booster:")), "No stale booster targets")
+	scene.yaw = original.x
+	scene.elevation = original.y
+	scene.zoom = original.z
+	scene.orbit_camera()
+	click("equipment")
+	await draw_frames()
+	click("kit:radial")
+	await capture("pair-refit")
+	check(not Assembly.kit(game.link.state.design, "radial").is_empty(), "Reattach the pair through Equipment")
+	key(KEY_BACKSPACE)
+	await draw_frames()
+	d = game.link.state.design
+	check(Assembly.kit(d, "radial").is_empty() and d.parts == core, "Mac delete key removes only the pair")
+
+
 func empty_bay() -> void:
 	game.link.stop()
 	game.change_page()
 	check(game.link.host(0, "127.0.0.1", work), "Restore from host save")
 	game.change_page()
 	await capture("reset")
+	await pick_boosters()
 	click("empty")
 	click("empty")
 	await capture("empty")

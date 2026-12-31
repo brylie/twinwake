@@ -50,6 +50,7 @@ func experiment(id: String) -> void:
 	host.join()
 	test.host = host
 	test.act("assignment",{"id":"hop"})
+	test.assemble()
 	var initial: Dictionary = host.design.duplicate(true)
 	test.act("research",{"node":id,"revision":0})
 	test.check(host.research==[id] and Technology.balance(host.records,host.research)==0,"spend starter point on "+id)
@@ -118,6 +119,46 @@ func experiment(id: String) -> void:
 	test.act("hangar")
 	test.check(Program.available("edge",host.records) and host.research==[id] and Technology.balance(host.records,host.research)==3,"same next flight and reward with "+id)
 	test.folder = parent
+
+
+func program_hangar() -> void:
+	var folder := test.folder.path_join("program-hangar")
+	var sandbox := Session.new(folder)
+	test.check(sandbox.command(1, {"op":"save_design"}) == "", "Save an unrestricted sample")
+	test.check(sandbox.command(1, {"op":"pin_design","slot":"A","revision":1}) == "", "Pin sandbox vehicle")
+	var host := Session.new(folder, false, true)
+	host.join()
+	test.host = host
+	var initial := host.design.duplicate(true)
+	test.check(host.assignment == "hop" and initial == Assembly.pod() and not host.guided, "Fresh program starts with a single command pod")
+	test.check(Program.hardware_issue(initial, host.records, host.research) == "", "Only earned parts before selecting a lesson")
+	for player in [1,2]:
+		for cmd in [{"op":"load_design"}, {"op":"recall_design","slot":"A","revision":1},
+				{"op":"attach","kind":"radial","revision":1}, {"op":"insert","kind":"engine","slot":3,"motor":"heron","revision":1}]:
+			test.check(host.command(player,cmd) != "" and host.design == initial and host.assignment == "hop", "Reject unearned hardware without replacing the shared design")
+	test.assemble()
+	var built := host.design.duplicate(true)
+	test.act("reserve", {"id":built.parts[2].id}, 2)
+	test.check(host.command(1, {"op":"empty","revision":built.revision}) != "" and host.design == built, "Guest reservation protects the build")
+	test.act("resize", {"id":built.parts[2].id,"length":1.3,"diameter":1.2}, 2)
+	test.act("release", {}, 2)
+	test.check(host.command(1, {"op":"empty","revision":built.revision}) != "" and host.design.parts.size()==3, "Guest edits invalidate stale confirmation")
+	test.act("save_design")
+	test.act("reserve", {"id":initial.parts[0].id})
+	test.act("empty", {"revision":host.design.revision})
+	test.check(host.design.parts.is_empty() and host.locks.is_empty() and host.assignment == "hop" and host.saved_revision==0, "Clear removes the vehicle and keeps the mission")
+	test.check(host.snapshot().has_design and "A" in host.shelf.slots, "Clear preserves design saves")
+	test.act("load_design")
+	test.check(host.assignment=="hop" and host.design.parts[2].length==1.3 and host.saved_revision==host.design.revision, "Load compatible design into the same mission")
+	test.check(host.design.parts[0].id>=initial.next_id and host.command(2,{"op":"reserve","id":initial.parts[0].id})!="","Delayed edits cannot address replacement parts")
+	test.act("starter")
+	test.check(host.design.parts.size()==1 and host.design.parts[0].kind=="command" and host.assignment=="hop" and host.design.kits.is_empty(), "Reset restores just the pod")
+	test.act("assignment", {"id":""})
+	test.act("recall_design", {"slot":"A","revision":host.design.revision})
+	test.check(not Assembly.kit(host.design, "radial").is_empty() and host.research.is_empty(), "Unrestricted sandbox without a research purchase")
+	test.check(host.command(1,{"op":"assignment","id":"hop","keep":true,"revision":host.design.revision})!="" and host.assignment=="", "Sandbox hardware cannot be carried back into a mission")
+	test.act("assignment", {"id":"hop"})
+	test.check(host.design.parts.size()==1 and host.records.is_empty() and host.research.is_empty(), "Reenter program with only the initial hardware")
 
 
 func validation() -> void:
@@ -244,6 +285,7 @@ func established_crew() -> void:
 	var initial := Technology.balance(completed,[])
 	test.check(not Technology.valid(["radial"],completed),"historical purchase without its prerequisite")
 	test.act("assignment",{"id":"polar"})
+	test.assemble()
 	test.act("attach",{"kind":"mapper","revision":host.design.revision})
 	test.act("release")
 	var d := host.design
@@ -267,6 +309,10 @@ func established_crew() -> void:
 	test.act("assignment",{"id":"polar"})
 	test.act("recall_design",{"slot":"C","revision":again.design.revision})
 	test.check(Assembly.stages(again.design)==Assembly.stages(d),"specialist build survives recall")
+	var adapted := again.design.duplicate(true)
+	test.act("assignment",{"id":"relay","keep":true,"revision":adapted.revision})
+	test.check(again.assignment=="relay" and again.design==adapted,"Adapt a specialist rocket across mission branches")
+	test.act("assignment",{"id":"polar","keep":true,"revision":adapted.revision})
 	test.check(Link.valid_snapshot(again.snapshot()),"late program valid on both seats")
 	test.act("launch",{"guided":false,"revision":again.design.revision})
 	test.check(again.flight!=null and again.flight.wide_radar and again.flight.stages[0].crossfeed,"upgraded mission stack reaches pad")
@@ -274,6 +320,7 @@ func established_crew() -> void:
 
 func _initialize() -> void:
 	graph()
+	program_hangar()
 	validation()
 	specializations()
 	established_crew()

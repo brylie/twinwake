@@ -53,10 +53,7 @@ var a := {}
 var progress := 0
 var outside := false
 var any_outside := false
-var moving := false
-var next_input := 0.0
-var spinning := false
-var next_spin := 0.0
+var jets := preload("res://game/ui/eva_controls.gd").new()
 var ui_rects: Array[Rect2] = []
 var last_mode := ""
 var wanted_watch := ""
@@ -97,7 +94,7 @@ func present(delta: float, focused: bool) -> void:
 	super._process(delta)
 	if is_instance_valid(tools.selection): tools.selection.visible = false
 	if not link.state.has("vessel"):
-		moving = false
+		jets.reset()
 		return
 	s = link.state.vessel
 	if wanted_watch != "":
@@ -136,46 +133,11 @@ func present(delta: float, focused: bool) -> void:
 		if scene.size != pixels:
 			scene.size = pixels
 		var amount := int(Input.is_key_pressed(KEY_BRACKETRIGHT)) - int(Input.is_key_pressed(KEY_BRACKETLEFT))
-		if amount != 0:
+		if amount != 0 and focused and drawer=="":
 			scene.roll(amount * delta * 1.6)
 		scene.update_world(render_snapshot(), clock)
-	if not Yard.docked(s.ops): tools.advance(self,delta)
-	if not outside:
-		moving = false
-		spinning = false
-		return
-	var rotation_stick := Vector3(
-		int(held(KEY_DOWN,"pitch_down"))-int(held(KEY_UP,"pitch_up")),
-		int(held(KEY_RIGHT,"yaw_right"))-int(held(KEY_LEFT,"yaw_left")),
-		int(held(KEY_COMMA,"bank_left"))-int(held(KEY_PERIOD,"bank_right")))
-	var trim := 0.22 if Yard.docked(s.ops) and Input.is_key_pressed(KEY_SHIFT) else 1.0
-	rotation_stick *= trim
-	var turning := not rotation_stick.is_zero_approx()
-	if turning!=spinning or (turning and clock>=next_spin):
-		spinning = turning
-		next_spin = clock+0.085
-		link.send({"op":"spin","x":rotation_stick.x,"y":rotation_stick.y,"z":rotation_stick.z})
-	var x := int(held(KEY_D, "right")) - int(held(KEY_A, "left"))
-	var y := int(held(KEY_W, "up")) - int(held(KEY_S, "down"))
-	var z := int(held(KEY_E, "out")) - int(held(KEY_Q, "in"))
-	var has_input := x != 0 or y != 0 or z != 0
-	if has_input != moving or (has_input and clock >= next_input):
-		moving = has_input
-		next_input = clock + 0.1
-		# A shared beam uses station axes, independent of either player's lens.
-		var axis := Vector3(x,y,z)
-		if not link.state.suits[str(link.seat)].get("coupled",false):
-			axis = scene.thrust_direction(axis)
-		axis *= trim
-		link.send({"op": "move", "x": axis.x, "y": axis.y, "z": axis.z})
-
-
-func held(code: Key, control: String) -> bool:
-	if Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_X):
-		return false
-	if Input.is_key_pressed(KEY_SHIFT) and not Yard.docked(s.ops) and code in [KEY_A,KEY_D,KEY_S,KEY_W]:
-		return false
-	return drawer not in ["menu","yard_help"] and (Input.is_key_pressed(code) or pressed_id == "suit:" + control)
+	if not Yard.docked(s.ops): tools.advance(self,delta,focused)
+	jets.sample(self,focused)
 
 
 func render_snapshot() -> Dictionary:
@@ -334,8 +296,13 @@ func _gui_input(event: InputEvent) -> void:
 				atlas.drag(event.relative)
 		elif mapping:
 			chart.drag(event.relative,dragging==MOUSE_BUTTON_RIGHT or event.shift_pressed)
-		elif dragging == MOUSE_BUTTON_RIGHT:
-			scene.roll(-event.relative.x * 0.008)
+		elif outside and dragging==MOUSE_BUTTON_LEFT and scene.view_mode not in ["joint","work"] and not link.state.get("suits",{}).get(str(link.seat),{}).get("coupled",false):
+			# Tools get first refusal above. Dragging open space turns
+			# the wearer. Right-drag only orbits this player's camera.
+			if scene.view_mode!="horizon": scene.center_suit()
+			jets.steer(event.relative)
+		elif event.alt_pressed and not outside and not scene.driving:
+			scene.free_drag(event.relative)
 		else:
 			scene.orbit_drag(event.relative)
 	super(event)
@@ -354,6 +321,7 @@ func _notification(what: int) -> void:
 		pressed_id = ""
 		dragging = 0
 		atlas.panning = false
+		if jets and link: jets.sample(self,false)
 		if tools and link: tools.stop(self)
 		if yard and link: yard.finish(self)
 
@@ -495,7 +463,11 @@ func nav() -> void:
 		button("board" if outside else "eva", Rect2(x - 428, 16, 97, 34), "Board  V" if outside else "EVA  V", accent, outside or available, 14, hint)
 		if not any_outside and s.mode=="manual":
 			button("ops",Rect2(x-428,57,127,33),"Operations  O",SEA if drawer=="ops" else TILE,true,14,"Cargo, radio, station visits, landing and deorbit")
-	if not mapping and scene.view_mode in ["sun", "surface", "storm"]:
+	if outside:
+		var coupled: bool = link.state.suits[str(link.seat)].get("coupled",false)
+		if not coupled:
+			button("face_ship",Rect2(x-428,57,127,33),"Face ship   Y",TILE,true,14,"Turn toward the capsule with RCS. Your velocity is unchanged.")
+	elif not mapping and scene.view_mode in ["sun", "surface", "storm"]:
 		button("center", Rect2(x - 179, 58, 179, 30), "Return to ship   C", TILE, true, 13)
 	elif not mapping and s.mode == "pad":
 		plate(Rect2(x - 307, 58, 307, 31))
@@ -627,11 +599,15 @@ func pack() -> void:
 	var x := size.x - 338
 	var y := size.y - 88
 	plate(Rect2(x, y, 322, 72))
-	label(x + 13, y + 24, "RCS   ·   " + suit.mode.capitalize() + "   ·   1×", 14, SEA, true)
+	var frame := "Beam" if suit.get("coupled",false) else "Suit"
+	if Input.is_key_pressed(KEY_ALT): frame = "Fine"
+	if scene.view_mode in ["free","sun"]:
+		button("center",Rect2(x+8,y-41,186,34),"Follow suit   C",TILE,true,14,"Restore the suit camera without turning your suit.")
+	button("pack_controls",Rect2(x+8,y+5,186,31),frame+" RCS   ·   Controls  I",SEA if drawer=="instruments" else TILE,true,13,"W/S forward and back, A/D strafe, Space up, Shift down. Drag to turn, Q/E roll.")
 	var distance := "   ·   %.2f m to mark" % suit.range if s.panel!="fixed" or suit.meeting else "   ·   Free EVA"
-	if Yard.docked(s.ops): distance = "   ·   Shift trims" if suit.station=="inspect" else "   ·   %.2f m to mark" % suit.range
-	label(x + 13, y + 51, "%.2f m/s" % Spacewalk.velocity(suit).length()+distance, 13, PAPER)
-	button("brake", Rect2(x + 210, y + 12, 100, 48), "Brake", FIELD, true, 14, "Space or X   ·   Cancel autopilot and brake to a stop")
+	if Yard.docked(s.ops): distance = "   ·   Free EVA" if suit.station=="inspect" else "   ·   %.2f m to mark" % suit.range
+	label(x + 13, y + 56, "%.2f m/s" % Spacewalk.velocity(suit).length()+distance, 13, PAPER)
+	button("brake", Rect2(x + 204, y + 12, 106, 48), "Brake   X", FIELD, true, 14, "X cancels guidance and fires the braking jets.")
 
 
 func map_key() -> void:
@@ -684,7 +660,10 @@ func menu() -> void:
 	x += 16
 	var state := link.state
 	label(x, y + 77, "View", 14, SKY, true)
-	label(x + 52, y + 77, "Drag to turn   ·   Right-drag rolls   ·   Scroll zooms", 13, MUTED)
+	var camera_help := "Drag to orbit   ·   Alt for free rotation   ·   C resets"
+	if outside: camera_help = "Drag turns suit   ·   Right-drag orbits   ·   C resets"
+	if scene.driving: camera_help = "Either button orbits   ·   C resets   ·   Scroll zooms"
+	label(x + 52, y + 77, camera_help, 13, MUTED)
 	button("center", Rect2(x, y + 91, 112, 36), "Reset  C", FIELD, true, 14)
 	if FieldHUD.visible(s):
 		button("field:aerial",Rect2(x+121,y+91,112,36),"Above   T",FIELD,true,14)
@@ -828,15 +807,16 @@ func suit_controls(x: float, y: float) -> void:
 	metric(x, y + 79, 292, "Astronauts outside", str(link.state.suits.size()))
 	var station := Yard.docked(s.ops)
 	metric(x, y + 106, 292, "Work target" if station else Worksite.task(suit,s.work), "%.2f m" % suit.range, SEA if suit.ready else GOLD)
-	var names := [["up", "Up   W"], ["down", "Down   S"], ["left", "Left   A"], ["right", "Right   D"], ["in", "Away   Q"], ["out", "Closer   E"],
+	var names := [["in", "Forward   W"], ["out", "Back   S"], ["left", "Left   A"], ["right", "Right   D"], ["up", "Up   Space"], ["down", "Down   Shift"],
 		["pitch_up","Pitch up   ↑"],["pitch_down","Pitch down   ↓"],["yaw_left","Yaw left   ←"],["yaw_right","Yaw right   →"],
-		["bank_left","Roll left   ,"],["bank_right","Roll right   ."]]
+		["bank_left","Roll left   Q"],["bank_right","Roll right   E"]]
 	for i in range(names.size()):
 		button("suit:" + names[i][0], Rect2(x + (i % 2) * 150, y + 120 + floori(i / 2.0) * 43, 142, 36), names[i][1], FIELD, true, 14)
 	button("approach", Rect2(x, y + 385, 292, 35), "Fly to work   F", FIELD, suit.mode!="panel" and (suit.station!="inspect" if station else s.panel!="fixed"), 14)
 	button("return", Rect2(x, y + 425, 292, 35), "Fly back to hatch   V", FIELD, suit.mode != "board", 14)
-	label(x, y + 487, "Release to coast. Space brakes to a stop.", 13, MUTED)
-	label(x, y + 509, "Shift trims jets. J/K pulse in/out." if station else "F interacts. Shift + WASD moves tools.", 13, MUTED)
+	label(x, y + 479, "Release to coast. X brakes. Alt / Option trims.", 13, MUTED)
+	label(x, y + 500, "Beam grips use station axes. J/K pulse." if suit.get("coupled",false) else "Drag to turn. Right-drag to look. C resets.", 13, MUTED)
+	label(x, y + 519, "F interacts. G grips. R shows the joint." if station else "F interacts. Ctrl + WASD moves tools.", 13, MUTED)
 
 
 func can_view_surface() -> bool:
@@ -956,6 +936,7 @@ func show_map(on: bool, system: bool = false) -> void:
 
 func press(id: String) -> void:
 	id = id.trim_prefix("guide:")
+	if id=="pack_controls": id = "instruments"
 	if id=="lab_menu": id = "menu"
 	if id=="locker_lens":
 		if scene.view_mode=="lockers": scene.center_camera()
@@ -1057,9 +1038,7 @@ func press(id: String) -> void:
 			atlas.panning = false
 			atlas.visible = open
 			if open:
-				if moving:
-					link.send({"op":"move","x":0,"y":0,"z":0})
-					moving = false
+				jets.sample(self,false)
 				scene.render_target_update_mode = SubViewport.UPDATE_DISABLED
 				if s.mode == "pad":
 					atlas.press(self,"atlas:world")
@@ -1097,6 +1076,8 @@ func press(id: String) -> void:
 				scene.track_watch(link.state.watch.kind)
 			elif id == "surface":
 				scene.surface_camera()
+			elif outside:
+				scene.center_suit()
 			else:
 				scene.center_camera()
 		"watch:storm", "watch:sunrise", "watch:reefs", "watch:aurora", "watch:lightning":
@@ -1119,13 +1100,18 @@ func press(id: String) -> void:
 			var was_system := chart.system
 			show_map(not mapping if id == "map" else true, id == "system" and not chart.system)
 			if was_system and chart.profile: chart.toggle_profile()
-		"eva", "board", "return", "approach", "brake":
+		"eva", "board", "return", "approach", "brake", "face_ship":
 			if id in ["eva", "return"]:
 				id = "board" if outside else "eva"
 			if mapping:
 				show_map(false)
 			if id in ["eva", "board"]:
 				toggle_drawer("")
+			if id in ["brake","board","approach","face_ship"]: jets.drag = Vector2.ZERO
+			if id=="face_ship":
+				if not outside or link.state.suits[str(link.seat)].get("coupled",false): return
+				tools.stop(self)
+				scene.center_suit()
 			link.send({"op": id})
 		"leave", "hangar":
 			if link.seat == 1 and confirm != id and not "assembly_lab" in s.expedition:
@@ -1239,10 +1225,12 @@ func key(code: Key, echo: bool) -> void:
 			press("yard_help")
 		return
 	if yard.key(self,code,echo): return
-	if outside and code in [KEY_SPACE, KEY_X]:
+	if outside and code in [KEY_X,KEY_Y]:
 		if not echo:
-			tools.stop(self)
-			press("brake")
+			if code==KEY_X:
+				tools.stop(self)
+				press("brake")
+			elif drawer in ["","instruments"]: press("face_ship")
 		return
 	if outside and code==KEY_F and not echo and drawer=="":
 		var op: String = Worksite.advise(link.state,link.seat).action

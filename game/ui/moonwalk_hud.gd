@@ -181,6 +181,25 @@ static func bearing(v, delta: Vector2) -> float:
 	return atan2(right.dot(delta),Vector2(right.y,-right.x).dot(delta))
 
 
+static func home_beacon(v, p: Vector2) -> void:
+	# The ring marks nominal radio coverage. This is a local navigation
+	# aid, independent of the network connection and the active waypoint.
+	var distance := p.length()
+	if distance<Ground.RADIO_RANGE-9.0: return
+	var weak := distance>Ground.RADIO_RANGE
+	var tint := UI.GOLD if weak else UI.SEA
+	var centre := Vector2(v.size.x/2.0,45)
+	var needle := centre+Vector2(-74,0)
+	var toward := Vector2.UP.rotated(bearing(v,-p))
+	var side := toward.orthogonal()
+	v.plate(Rect2(centre-Vector2(103,29),Vector2(206,58)))
+	v.draw_arc(needle,18,0,TAU,32,UI.EDGE,1.3,true)
+	v.draw_colored_polygon(PackedVector2Array([needle+toward*14,needle-toward*9+side*7,needle-toward*5,needle-toward*9-side*7]),tint)
+	var range_text := "%.2f km" % (distance/1000.0) if distance>=1000 else "%.0f m" % distance
+	v.label(centre.x-44,40,"Lark   "+range_text,15,UI.PAPER,true)
+	v.label(centre.x-44,60,"Beyond base radio" if weak else "Radio fringe",13,tint,true)
+
+
 func compass(v, e: Dictionary, who: String, p: Vector2) -> void:
 	if route<0 or help: return
 	var target := destination(e,who,route)
@@ -357,6 +376,7 @@ func draw(v) -> void:
 	v.button("field:walk_map",Rect2(width-231,20,101,34),"Map   M",UI.SEA if show_map else UI.FIELD,true,14)
 	v.button("menu",Rect2(width-125,20,105,34),"Menu  Esc",UI.FIELD,true,14)
 	if v.drawer!="": return
+	home_beacon(v,p)
 	relative_line(v,e,who,p)
 	v.button("field:walk_help",Rect2(16,140,123,35),"Controls   H",UI.SEA if help else UI.FIELD,true,14)
 	if can_plan: v.button("field:layout",Rect2(146,140,132,35),"Site plan   B",UI.FIELD,true,14)
@@ -434,7 +454,9 @@ func draw(v) -> void:
 	if e.job=="builder" and e.phase=="return" and not ready and not following and w.fade<=0:
 		title = "Outpost online   ·   Three buildings complete"
 		hint = "M   field survey    ·    Esc   return to campus"
-	if p.length()>=Ground.LIMIT-1.0: hint = "Radio boundary   ·   Turn back toward the rover."
+	if p.length()>Ground.RADIO_RANGE and not following and not ready and not busy and w.fade<=0:
+		title = "Exploring Oru"
+		hint = "0   Find Trail     ·     M   Choose a bearing"
 	var bottom := height-107
 	v.plate(Rect2(16,bottom,654,91))
 	v.label(33,bottom+33,title,17,UI.GOLD,true,432)
@@ -511,6 +533,21 @@ static func controls_box(v) -> void:
 		v.label(141,211+31*i,desc,14,UI.PAPER)
 
 
+static func supplies(v, e: Dictionary, centre: Vector2, ratio: float, labels: bool) -> void:
+	# The pallet has its own nearby prompts. Keep a remote stack or case
+	# visible on the chart even after both suits have returned to camp.
+	for i in e.build.get("dropped",[]).size():
+		var drop: Dictionary = e.build.dropped[i]
+		if drop.is_empty(): continue
+		var p := Vector2(drop.x,drop.z)
+		if p.distance_to(Ground.site_at(e.site))<Plan.ZONE: continue
+		var pos := centre+p*ratio
+		v.box(Rect2(pos-Vector2(5,5),Vector2(10,10)),UI.GOLD,2,UI.BG)
+		if labels:
+			var title := "Blocks " if e.build.stage=="pave" else "Case "
+			v.label(pos.x-23,pos.y+20 if pos.y<centre.y else pos.y-10,title+("A" if i==0 else "B"),12,UI.GOLD,true)
+
+
 func field_map(v, e: Dictionary, who: String) -> void:
 	var x: float = v.size.x-410
 	var y := 70.0
@@ -518,33 +555,44 @@ func field_map(v, e: Dictionary, who: String) -> void:
 	v.label(x+20,y+31,"Choose a bearing    ·    N ↑",17,UI.SEA,true)
 	v.button("field:walk_close",Rect2(x+281,y+11,102,31),"Close   M",UI.FIELD,true,13)
 	var centre := Vector2(x+194,y+189)
-	const RATIO := 1.39
-	v.draw_circle(centre,Ground.LIMIT*RATIO,UI.FIELD,true,-1,true)
-	v.draw_arc(centre,Ground.LIMIT*RATIO,0,TAU,100,UI.EDGE,2,true)
+	var radius := Expedition.map_radius(e)
+	var ratio := 135.0/radius
+	v.draw_circle(centre,135,UI.FIELD,true,-1,true)
+	v.field.relief.draw(v,centre,radius,135.0)
+	v.draw_arc(centre,135,0,TAU,100,UI.EDGE,2,true)
+	if radius>Ground.RADIO_RANGE:
+		v.draw_arc(centre,Ground.RADIO_RANGE*ratio,0,TAU,80,UI.SEA,1.3,true)
+		v.label(x+17,y+57,"Radius   %.0f m" % radius,12,UI.MUTED,true)
 	for axis: Vector2 in [Vector2.RIGHT,Vector2.DOWN]:
 		v.draw_line(centre-axis*135,centre+axis*135,UI.EDGE,1)
-	for rock: Vector3 in Ground.ROCKS: v.draw_circle(centre+Vector2(rock.x,rock.z)*RATIO,rock.y*RATIO,UI.MUTED)
+	if radius<=340:
+		for rock: Vector3 in Ground.ROCKS: v.draw_circle(centre+Vector2(rock.x,rock.z)*ratio,rock.y*ratio,UI.MUTED)
+	else:
+		v.box(Rect2(centre-Vector2(4,4),Vector2(8,8)),UI.PAPER,2)
+		v.label(centre.x+15,centre.y+9,"Lark",13,UI.PAPER,true)
 	var site := maxi(e.site,e.chosen)
-	if site>=0:
-		var base := centre+Ground.site_at(site)*RATIO
-		v.draw_arc(base,Plan.ZONE*RATIO,0,TAU,32,Color(UI.SKY,0.65),1.2,true)
+	if site>=0 and radius<=340:
+		var base := centre+Ground.site_at(site)*ratio
+		v.draw_arc(base,Plan.ZONE*ratio,0,TAU,32,Color(UI.SKY,0.65),1.2,true)
 		for k: String in Plan.KINDS:
-			var point := base+Plan.offset(e.layout,k)*RATIO
-			v.draw_circle(point,Plan.RADIUS[k]*RATIO,UI.SKY,k in e.modules,-1.0 if k in e.modules else 1.0,true)
+			var point := base+Plan.offset(e.layout,k)*ratio
+			v.draw_circle(point,Plan.RADIUS[k]*ratio,UI.SKY,k in e.modules,-1.0 if k in e.modules else 1.0,true)
 	var dest := destination(e,who,route)
 	if not dest.is_empty():
-		var marker: Vector2 = centre+dest.at*RATIO
-		v.draw_dashed_line(centre+Walk.position(e.walkers[who])*RATIO,marker,UI.GOLD,1.7,6.0)
+		var marker: Vector2 = centre+dest.at*ratio
+		v.draw_dashed_line(centre+Walk.position(e.walkers[who])*ratio,marker,UI.GOLD,1.7,6.0)
 		v.draw_arc(marker,10,0,TAU,26,UI.GOLD,2.1,true)
-	for i in range(4):
-		var spot := centre+Walk.rock(i)*RATIO
-		v.draw_circle(spot,5,UI.SEA if i in e.cores else UI.GOLD)
-		v.label(spot.x-4,spot.y-13,str(i+1),13,UI.PAPER,true)
-	var car := centre+Rover.position(e.rover)*RATIO
+	if radius<=340:
+		for i in range(4):
+			var spot := centre+Walk.rock(i)*ratio
+			v.draw_circle(spot,5,UI.SEA if i in e.cores else UI.GOLD)
+			v.label(spot.x-4,spot.y-13,str(i+1),13,UI.PAPER,true)
+	supplies(v,e,centre,ratio,true)
+	var car := centre+Rover.position(e.rover)*ratio
 	v.box(Rect2(car-Vector2(5,5),Vector2(10,10)),UI.SKY,2)
-	v.label(car.x+6,car.y+22,"Trail",13,UI.SKY,true)
+	v.label(car.x+6,car.y+22 if car.y<centre.y+100 else car.y-11,"Trail",13,UI.SKY,true)
 	for k: String in e.walkers:
-		var actor := centre+Walk.position(e.walkers[k])*RATIO
+		var actor := centre+Walk.position(e.walkers[k])*ratio
 		v.draw_circle(actor,4.5,UI.PAPER)
 		v.draw_arc(actor,9,0,TAU,24,UI.SEA if k=="2" else UI.GOLD,1.8,true)
 		if who==k: v.label(actor.x-39,actor.y+5,"You",12,UI.PAPER,true)

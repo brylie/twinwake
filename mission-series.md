@@ -52,10 +52,11 @@ move the selection in the direction you press. A milestone can appear
 on two maps where the branches meet. Recovering it once counts on both.
 
 Press **P** in the hangar to inspect any mission, including those still
-locked. Select an earlier requirement to see its briefing. The host chooses
-**Prepare flight** for an editable starter design. On the first four
-flights, **Use rocket** keeps the current design if the program allows
-its hardware. Fit any missing equipment before going to the pad.
+locked. Select an earlier requirement to see its briefing. The host can
+choose **Use our rocket** to adapt the current vehicle or start with one
+command pod. Fit any missing equipment before going to the pad. Both
+players can build at once. Release the part you’re editing with **Esc**
+before your partner works on its mounting point.
 
 In flight each player can open **P** independently, read the reason for
 a step or make a prediction. Try again with tips off once you can explain
@@ -139,7 +140,11 @@ choose where to fit it.
 
 ## Learn to leave and return
 
-**First splash.** Pick an engine and fit parachutes. Hand flight is on
+**First splash.** Fit a nose cone above your pod and a fuel tank below
+it. Choose a part from the assembly checklist or the parts palette, then
+click a **+** on the drawing. The teal socket is a suggestion. Release
+the tank to see the engine choices. Fit an engine below the tank and
+add parachutes to the pod. Hand flight is on
 by default for this and the next two assignments. In the hangar try **R**
 before launch. The line at 1.5 km is the minimum height. The shaded band
 is a precision challenge. Click a time on the graph, then try ← or →
@@ -167,7 +172,7 @@ and deploys the mains below 1.3 km and 155 m/s. Recover at 12 m/s or
 less. Solo, handle both jobs. **Refit & retry** keeps the stack and
 shows your recorded climb in blue the next time you open **R**.
 
-**Edge of space.** Add a shield and clear 6.5 km. The starter can
+**Edge of space.** Keep your rocket, add a shield and clear 6.5 km. You can
 launch even when the predicted peak falls short. Try lengthening the
 tank or copying it. The two stock tanks at 30% with Swift can make the
 trip with a 31 s burn. Watch your peak and cut by hand. Compare the dry
@@ -178,7 +183,8 @@ at clamp release and burn until empty. Stage with **Space** and press
 In a pair, the engineer handles both chutes on each suborbital flight.
 
 **Across the bay.** Reach space and recover at least 10 km away. Try
-the starter, turn east near 250 m and test a 26 s cutoff. Compare this
+Kestrel with a 2.0 × 1.6 m tank at 50% fuel. Turn east near 250 m and
+test a 23.5 s cutoff. Compare this
 with turning at 750 m. An earlier turn builds sideways speed sooner
 but leaves less thrust for climbing. The pilot can use **Turn east**
 from 200 m or steer with **A/D**. The test chart shows distance at the
@@ -191,9 +197,13 @@ the other engine and its fuel. Which order gives more Δv? Which can
 actually lift the stack? Use **Y** to compare without replacing the
 working rocket.
 
-**Close the orbit.** Ascent assist starts on for this flight. For a
-manual ascent with the supplied kit, switch it off, turn east near
-250 m, then try cutting at 22 s. Check the predicted high point and
+**Close the orbit.** Try two stages with Heron engines. Below the pod,
+fit a 2.4 × 1.6 m tank, engine, decoupler, 3.8 × 2.0 m tank and engine,
+in that order. Fill both tanks. Keep the nose, shield and parachutes.
+Press **F** to fit the taller rocket in view. Ascent assist starts on.
+The rocket clears the tower vertically and pitches over as it gains speed.
+For a manual ascent with this design, switch assist off, turn east near
+250 m, then try cutting at 18.5 s. Check the predicted high point and
 leave fuel for insertion. On the rising coast, with a bound trajectory
 that reaches above 8 km, the engineer queues circularization. The engine
 relights near the high point. Burning prograde here increases sideways
@@ -226,9 +236,10 @@ requesting a downlink. The relay inherited the ship's orbital speed. Close
 the bay, plot the return burn and bring the crew home.
 
 **Outside the hatch.** Fit the gravimeter. Extend the wings once in
-orbit. Step outside separately with **V**. Tap a direction, coast and
-brake before using **Fly to work** with **F**. Each suit has its own
-line to the hull. Turn with the arrows and roll with comma and period.
+orbit. Step outside separately with **V**. Press **S** to back away and
+release to coast. Drag to turn while drifting. Press **X** to brake,
+then **Y** to face the capsule. Use **F** to fly to work. Each suit has
+its own line to the hull. Right-drag looks around and **C** follows you.
 The pilot at first exit runs the pod controls. The other player works
 at the outer solar hinge.
 
@@ -244,8 +255,8 @@ A bent wing loads its hinge. The motor relieves that force so the pin
 can slide back in. As it seats, the spring relaxes. Turning too quickly
 loads the hinge again. The operator can ease it back into the band.
 The ratchet holds progress if you let go. To use the keyboard, **F**
-activates the highlighted action. **Shift + A/D** steers the motor and
-**Shift + D** winds the crank.
+activates the highlighted action. **Ctrl + A/D** steers the motor and
+**Ctrl + D** winds the crank.
 
 If you drift away the tool comes with you. Press **F** to return, face
 the socket and refit the tool. Solo, inspect first, fly to the motor
@@ -520,8 +531,9 @@ yield 5.36 kg. Which leaves more days in reserve at your site?
 
 **Supply line.** Choose mixed stores, water tanks, rations or battery
 packs. Compare the expected days after delivery with the freight mass.
-Full tanks cap what you can keep. **Prepare supply flight** loads the
-chosen pallet. Verify the cargo on Lark, fly it to the beacon and recover.
+Full tanks cap what you can keep. **Prepare supply flight** opens a
+plan with the chosen pallet. Keep the current rocket or start with
+one pod. Verify the cargo on Lark, fly it to the beacon and recover.
 Each delivery attempts one four-day shift using the last committed crop.
 Changing the preview alone never spends supplies or changes that crop.
 
@@ -550,6 +562,12 @@ available project and choose **Plan a shipment**. Pick a pallet for each
 Lark rack and decide where it gets on and off. The orbiter's cargo bay
 is separate. It can still carry a satellite or station supplies.
 
+Choose **Use our rocket** to keep your design or **Start with one pod**
+for a fresh build. The crew can plan the load first. Fit the Lark stage
+above the nose in **Modules** to load the order, then add a radio, solar
+wings and a docking collar. Press **J** to review the plan with your own
+vehicle's mass and fuel. Select Lark and **Unload** to clear its racks.
+
 | Route | On Ardin | At Waystation | At the outpost |
 | --- | --- | --- | --- |
 | Ardin → site | Launch loaded | Skip the dock | Unload from Lark |
@@ -569,7 +587,10 @@ The combined route earns **Power and ice**, **Room to breathe** and
 Bring the residents on a separate flight once the air system works.
 
 - In **Flight review**, compare the two rockets with exactly the same load.
-  The heavy preset uses a wider core and longer upper and side tanks.
+  The heavy example uses a wider core and longer upper and side tanks.
+  To build it, try full tanks, Heron engines, a 3.2 × 2.4 m upper tank,
+  a 4.1 × 2.8 m lower tank and 3.6 × 1.5 m side boosters. Compare
+  other sizes and engine choices in the hangar.
   **Two singles** compares launching the pallets separately. Mass adds
   across the two launches. The smaller of their two Δv budgets is the
   one to plan around. The stock forecast always describes your selected
@@ -678,7 +699,7 @@ your project ledger and flight saves alone.
 2. **Rigger**, fly to the rack on Lark. **F** helps you approach. Use
    **G** when you can reach both handles. Press **F** again to stop
    about half a metre from the socket. For a keyed connector, roll with
-   **comma** or **period** until the needle centres. **Z** uses the
+   **Q** or **E** until the needle centres. **Z** uses the
    suit jets to align it for you.
 3. **Mechanic**, while the rigger is in transit, fly to the **upper**
    fastener with **F**. Hold **F** or hold the driver button. Release
@@ -694,8 +715,10 @@ your project ledger and flight saves alone.
    Stay still until the instrument finishes. Moving away interrupts the
    reading. The next task depends on what you brought. Stay outside.
 
-Try flying without the approach aid. **WASD** and **Q/E** thrust relative
-to your view. Arrows turn your body. Hold **Shift** for smaller inputs.
+Try flying without the approach aid. **W/S** moves you forward and back
+along your visor's heading. **A/D** slides sideways. **Space** lifts and
+**Shift** lowers. Drag or use arrows to turn, **Q/E** to roll and **Y**
+to face the ship. Hold **Option** or **Alt** for smaller inputs.
 Your reaction control system (RCS) changes your speed. Letting go of
 a thrust key leaves you coasting. Releasing a rotation key fires the
 opposing jets to settle your turn. Compare the same burst while carrying
@@ -733,9 +756,9 @@ burst on one pack. Watch the far end. Now try the same burst on both.
 The offset between the force and the centre of mass determines how
 much the beam turns.
 
-Both tap **Z** to level. Use **W** to lift and **X** together to brake.
-**Q** closes the gap to the station. Make small corrections with
-**Shift**. Press **F** when your end is level, within 18 cm and below
+Both tap **Z** to level. Use **Space** to lift and **X** together to brake.
+**W** closes the gap to the station. Make small corrections with
+**Option** or **Alt**. Press **F** when your end is level, within 18 cm and below
 0.22 m/s. The first catch becomes a pivot. The second suit can swing
 the free end into its catch. Once both clamps pull home, use **F** to
 approach each bolt. Hold **F** to drive and release in the green band

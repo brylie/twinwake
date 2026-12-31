@@ -44,7 +44,7 @@ func spawn(kind: String) -> Asset:
 	return asset
 
 
-func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float, pilot: int) -> void:
+func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float, pilot: int, seat: String="") -> void:
 	local = frame.transposed()
 	craft.position = Vector3.ZERO
 	craft.visible = true
@@ -58,7 +58,7 @@ func update_ship(s: Dictionary, craft: Rig, frame: Basis, seconds: float, pilot:
 	gap = Vector3.ZERO
 	sat_offset = Vector3.ZERO
 	if not s.lander.is_empty():
-		lunar(s,craft,seconds,pilot)
+		lunar(s,craft,seconds,pilot,seat)
 		return
 	var o: Dictionary = s.ops
 	if s.body==Orbit.MOON and not o.get("spent",{}).is_empty():
@@ -147,7 +147,7 @@ func show_lark(s: Dictionary, craft: Rig) -> void:
 	module.visible = true
 
 
-func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
+func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int, seat: String) -> void:
 	show_lark(s,craft)
 	module.position = Vector3.ZERO
 	module.basis = craft.basis
@@ -159,8 +159,13 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int) -> void:
 	if not site:
 		site = Terrain.new()
 		add_child(site)
-	site.update(s,local,maxf(0,Orbit.distance(s)-Orbit.LUNAR_R))
 	var e: Dictionary = s.get("expedition",{})
+	var focus := Vector2.ZERO
+	if Expedition.active(s) and not e.rover.is_empty():
+		focus = Expedition.Rover.position(e.rover)
+		if seat in e.walkers and e.phase!="commission":
+			focus = Expedition.Walk.position(e.walkers[seat])
+	site.update(s,local,maxf(0,Orbit.distance(s)-Orbit.LUNAR_R),focus)
 	if site.visible and not e.is_empty():
 		if not camp:
 			camp = Camp.new()

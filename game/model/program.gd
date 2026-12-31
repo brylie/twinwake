@@ -30,7 +30,7 @@ const PAYLOAD := {"relay":"relay", "imager":"imager", "supply":"food","platform"
 const FLIGHTS := {
 	"hop":{
 		"name":"First splash", "needs":[], "award":"Heat shield and larger tanks",
-		"goal":"Fit parachutes. Choose an engine and fuel load. Fly above 1.5 km and bring the pod home.",
+		"goal":"Start with one pod. Fit a nose, tank, engine and parachutes. Fly above 1.5 km and bring the crew home.",
 		"why":"Test a cutoff in the workshop. Momentum carries you higher after you cut thrust. Aim for 2 km.",
 		"crew":"Pilot releases the pod on descent. Engineer opens the drogue and then the main chutes.",
 		"parts":["chute"], "steps":["liftoff","hop_alt","capsule","drogue","mains","safe"]},
@@ -333,8 +333,7 @@ const TOLERANCE := Technology.TOLERANCE
 
 
 static func training_part(p: Dictionary, id: String) -> void:
-	# All parts are usable as soon as they snap in, including on an
-	# empty frame. The first three kits are also editable examples.
+	# Individual parts snap in at a size the crew can use in this lesson.
 	if id not in SUBORBITAL: return
 	if p.kind in ["tank","radial"]:
 		p.length = 2.0 if id=="arc" and p.kind=="tank" else 1.0
@@ -344,6 +343,8 @@ static func training_part(p: Dictionary, id: String) -> void:
 		p.motor = "kestrel" if id=="arc" and p.kind=="engine" else "swift"
 
 
+# Reference designs for simulators, sandbox rehearsals and freight comparisons.
+# Players build program vehicles from a command pod or their own existing design.
 static func blueprint(id: String, first_id: int, base: Dictionary={}) -> Dictionary:
 	if id == "":
 		return Assembly.starter(true,first_id)

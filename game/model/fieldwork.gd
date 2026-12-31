@@ -524,7 +524,8 @@ static func valid(e: Dictionary) -> bool:
 				if i not in b.fired or i in b.laid: return false
 			elif b.stage!="frame" or b.courses[i]==STOPS: return false
 			if carried(e,i)!="": return false
-			if not Assembly.number(drop.get("x"),-99,99) or not Assembly.number(drop.get("z"),-99,99): return false
+			for axis: String in ["x","z"]:
+				if not Assembly.number(drop.get(axis),-Ground.MAX_COORDINATE,Ground.MAX_COORDINATE): return false
 	for who: String in e.walkers:
 		var w: Dictionary = e.walkers[who]
 		if w.bundle>=0:

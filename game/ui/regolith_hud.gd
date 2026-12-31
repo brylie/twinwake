@@ -75,7 +75,7 @@ static func panel(v, e: Dictionary, pilot: bool, engineer: bool) -> void:
 		if not beyond: text = "R   Resume cutting or return %.1f m with %s." % [local.length(),home]
 		if brake_now(r,local):
 			text = "Space   Brake now to stop in the teal circle." if pilot else "Tell the pilot to brake now. Prepare to unload."
-	if r.blocked!="": text = r.blocked+" ahead. Reverse and steer clear."
+	if r.blocked!="": text = r.blocked+" nearby. Back away and turn."
 	elif not r.scoop and r.hopper<=0 and absf(r.speed)>Soil.CRAWL+0.2:
 		text = "Brake below 2.3 m/s to lower the drums."
 	elif near and r.hopper>0:

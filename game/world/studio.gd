@@ -107,6 +107,16 @@ func socket(i: int) -> Vector2:
 	return camera.unproject_position(Vector3(0, craft.ports[i], 0))
 
 
+func booster_bounds(side: int, offset: float, pair: Dictionary) -> Rect2:
+	# Orthographic projection keeps the casings vertical even with the bay tilted.
+	var base := craft.booster_base(side, offset)
+	var tip: Vector3 = base + Vector3.UP * (Rig.BOOSTER_ENGINE_M + pair.length + Rig.BOOSTER_NOSE_M)
+	var a := camera.unproject_position(craft.to_global(tip))
+	var b := camera.unproject_position(craft.to_global(base))
+	var width: float = pair.diameter * size.y / camera.size
+	return Rect2(a.x - width * 0.5, a.y, width, b.y - a.y)
+
+
 func build_bay() -> void:
 	for node: Node in room.get_children():
 		node.free()

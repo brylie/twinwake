@@ -81,6 +81,13 @@ static func empty(first_id: int = 1) -> Dictionary:
 	return {"version": FORMAT, "revision": 1, "next_id": first_id, "parts": [], "kits": [], "connections": []}
 
 
+static func pod(first_id: int = 1) -> Dictionary:
+	var design := empty(first_id)
+	insert(design, 0, "command")
+	design.revision = 1
+	return design
+
+
 static func starter(boosters: bool = true, first_id: int = 1) -> Dictionary:
 	var design := empty(first_id)
 	for kind: String in ["nose", "command", "tank", "engine", "decoupler", "tank", "engine"]:

@@ -75,6 +75,47 @@ func field_science() -> void:
 	exchange()
 
 
+func distant_expedition() -> void:
+	host.send({"op":"rover_lab"})
+	exchange()
+	host.send({"op":"step_out"})
+	exchange()
+	var base := Walk.position(field(host).walkers["1"])
+	var drive := {"op":"drive_rover","gas":1.0,"turn":0,"brake":false}
+	for i in 840:
+		guest.send(drive)
+		exchange(2,0.1)
+		if not guest.agreed or field(guest).rover.z< -1010.0: break
+	check(guest.agreed and field(host).rover.z< -1000.0,"Guest drives a kilometre beyond the home beacon")
+	if failures: return
+	guest.send({"op":"drive_rover","gas":0,"turn":0,"brake":true})
+	exchange(50,0.1)
+	guest.send({"op":"step_out"})
+	exchange()
+	check(field(host).walkers.size()==2,"Remote dismount")
+	if failures: return
+	var start := Walk.position(field(guest).walkers["2"])
+	for i in 40:
+		guest.send(Hiker.stride(Vector2.UP,true))
+		exchange(2,0.06)
+	guest.send(Hiker.stride(Vector2.ZERO))
+	exchange(20,0.08)
+	var far := Walk.position(field(host).walkers["2"])
+	check(far.y<start.y-10 and far.distance_to(base)>1000,"Advance farther on foot")
+	check(Walk.position(field(guest).walkers["1"])==base,"Stationary partner stays by Lark")
+	guest.stop()
+	exchange(8,0.05)
+	if not board(): return
+	check(Walk.position(field(guest).walkers["2"]).distance_to(far)<0.001,"Reconnect beyond a kilometre")
+	check(field(guest).rover.away==3 and Expedition.map_radius(field(guest))>far.length(),"Both seats and the scaled map survive reconnection")
+	hike_to(start)
+	guest.send({"op":"step_in"})
+	exchange()
+	check(field(host).rover.away==1,"Guest boards Trail after returning to the field")
+	host.send({"op":"hangar"})
+	exchange()
+
+
 func field_build() -> void:
 	host.send({"op":"rover_lab","exercise":"builder","site":0})
 	exchange(6,0.03)
@@ -185,6 +226,7 @@ func _initialize() -> void:
 	var dir := OS.get_temp_dir().path_join("twinwake-grounds-%d"%OS.get_process_id())
 	if host.host(0,"127.0.0.1",dir):
 		field_science()
+		if not failures: distant_expedition()
 		if not failures: field_build()
 	else: check(false,host.notice)
 	guest.stop()

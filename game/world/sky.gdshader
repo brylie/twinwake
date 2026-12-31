@@ -205,8 +205,12 @@ vec3 body(vec3 ray, vec3 center, vec3 bg, bool lunar, vec2 uv) {
 	float projected = dot(ray, center);
 	vec3 to_line = ray * projected - center;
 	float distance2 = dot(to_line, to_line);
-	float footprint = length(fwidth(ray));
-	float aa = max(1e-7, 1.25*fwidth(distance2));
+	// Compute pixel coverage before branching. The derivative of the
+	// projected ray stays well conditioned at the limb, where the sea
+	// intersection itself can move kilometres in a single pixel.
+	float footprint = length(vec2(length(dFdx(ray)),length(dFdy(ray))));
+	float spread = length(vec2(dFdx(projected),dFdy(projected)));
+	float aa = max(1e-7,1.35*spread*(2.0*abs(projected)+spread));
 	float coverage = 1.0-smoothstep(1.0-aa,1.0+aa,distance2);
 	float ground = 100000.0;
 	vec3 result = bg;
@@ -218,7 +222,7 @@ vec3 body(vec3 ray, vec3 center, vec3 bg, bool lunar, vec2 uv) {
 		if (lunar) {
 			result = mix(bg, oru(n, sun, edge), coverage);
 		} else {
-			result = ardin(n, sun, to_space * ray, edge, footprint * ground / max(0.09,edge));
+			result = ardin(n, sun, to_space * ray, edge, footprint * ground / max(sqrt(aa),edge));
 		}
 	}
 	if (lunar) { return result; }
@@ -242,13 +246,16 @@ vec3 body(vec3 ray, vec3 center, vec3 bg, bool lunar, vec2 uv) {
 		result = mix(result, scattering, (1.0-inner)*(1.0-atmosphere)*0.55);
 		float grazing = exp(-sqrt(max(0.0,1.0-distance2))*16.0);
 		result += grazing * vec3(0.97,0.31,0.11) * exp(-length(ray-sunlight)*4.5);
+		// Near the tangent, surface detail disappears into the same
+		// scattering as the sky just above it. Keep stars behind the limb.
+		float through_air = smoothstep(0.0,0.003+0.006*atmosphere,1.0-distance2);
+		result = mix(halo+air_sky(ray,vec3(0.0),length(ray-sunlight)),result,through_air);
 		result = mix(bg + halo, result, coverage);
 	} else {
 		result += halo;
 	}
 	vec4 weather = textureLod(weather_map, uv, 0.0);
-	// Blend the two sample footprints tangent to the sea. One sees the
-	// near cloud column, the other also sees the far side of the shell.
+	// Reconstruct filtered cloud radiance and extinction together.
 	float rim_blend = 1.0-smoothstep(0.0,aa*6.0,abs(1.0-distance2));
 	if (weather.a > 0.0 || rim_blend > 0.0) {
 		vec2 pixel = mix(0.65,0.94,rim_blend)/vec2(textureSize(weather_map,0));
@@ -290,6 +297,10 @@ void sky() {
 			bg = body(d, home, bg, false, pixel);
 			bg = body(d, moon, bg, true, pixel);
 		}
+		// A fixed sub-code-value offset breaks up 8-bit sky contours
+		// without crawling as the ship translates or turns.
+		vec2 sample_pixel = floor(pixel*vec2(textureSize(weather_map,0))*2.0);
+		bg += (hash(vec3(sample_pixel,0.732))-0.5)/255.0;
 	}
 	COLOR = bg;
 }

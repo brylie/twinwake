@@ -4,6 +4,7 @@ extends "res://tests/yard_views.gd"
 ## including a whole lift using only ordinary full-strength pack commands.
 const Beam := Yard.Beam
 const Motion := Beam.Motion
+var packs := [preload("res://game/ui/eva_controls.gd").new(),preload("res://game/ui/eva_controls.gd").new()]
 
 
 func hands(tag: String) -> void:
@@ -19,12 +20,12 @@ func hands(tag: String) -> void:
 
 func jets(control: String, dt: float) -> void:
 	# Two independent flight controls. Exercise the same mappings as
-	# WASD / Q/E, even from the guest's oblique suit camera.
+	# WASD / Space / Shift, even from the guest's oblique suit camera.
 	for who in [1,2]:
 		game.view.link = game.link if who==1 else second
 		game.view.scene.local_seat = str(who)
 		game.view.pressed_id = "suit:"+control if control!="" else ""
-		game.view.moving = control==""
+		game.view.jets = packs[who-1]
 		game.view.present(0.11,true)
 		exchange()
 	advance(dt)
@@ -80,13 +81,13 @@ func exercise() -> void:
 	await brake()
 	await still(1,"above")
 	var miss := Motion.GOAL-Spacewalk.position(b.body)
-	check(absf(miss.x)<0.01 and absf(miss.y)<0.1 and miss.z< -0.91,"matched W then X "+str(miss))
+	check(absf(miss.x)<0.01 and absf(miss.y)<0.1 and miss.z< -0.91,"matched Space then X "+str(miss))
 	if failures: return
 	for i in 10: jets("in",0.105)
 	await brake()
 	await still(2,"close")
 	hands("near")
-	check(Beam.can_pin(b,0) and Beam.can_pin(b,1),"matched Q and X reach both catches "+str(b.body))
+	check(Beam.can_pin(b,0) and Beam.can_pin(b,1),"matched W and X reach both catches "+str(b.body))
 	if failures: return
 	await pilot_key(2,KEY_F)
 	await still(1,"pivot",0.28)
