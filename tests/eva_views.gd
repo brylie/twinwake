@@ -20,8 +20,7 @@ func hold(code: Key, down: bool) -> void:
 	var event := InputEventKey.new()
 	event.keycode = code
 	event.pressed = down
-	Input.parse_input_event(event)
-	Input.flush_buffered_events()
+	root.push_input(event,true)
 
 
 func fly(ticks: int, focused: bool=true) -> void:
@@ -31,6 +30,81 @@ func fly(ticks: int, focused: bool=true) -> void:
 		exchange()
 		advance(0.1)
 	exchange()
+
+
+func mouse_motion(delta: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.relative = delta
+	motion.position = game.view.size*0.5
+	root.push_input(motion,true)
+
+
+func glance(down: bool) -> void:
+	var button := InputEventMouseButton.new()
+	button.button_index = MOUSE_BUTTON_RIGHT
+	button.pressed = down
+	button.position = game.view.size*0.5
+	root.push_input(button,true)
+
+
+func fly_by_mouse(suit: Dictionary, remote: bool) -> void:
+	var scene = game.view.scene
+	var view = game.view
+	check(view.jets.mouse_flight and scene.suit_chase,"Mouse flight on EVA entry")
+	var before := Spacewalk.attitude(suit)
+	var swipe := Vector2(-105,88) if remote else Vector2(158,-97)
+	var desired := before*Quaternion(Vector3.UP,-swipe.x*Pack.SENSITIVITY)*Quaternion(Vector3.RIGHT,swipe.y*Pack.SENSITIVITY)
+	var forward := desired*Vector3.BACK
+	mouse_motion(swipe)
+	await draw_frames(1)
+	var lens: Vector3 = scene.craft.basis.transposed()*-scene.camera.basis.z
+	check(lens.dot(forward)>0.99999,"First frame shows the new bearing before the host advances   "+str([lens,forward,view.jets.mouse_flight,view.jets.aiming,view.jets.rotation(view),view.jets.translation(view)]))
+	check(Spacewalk.attitude(suit).angle_to(before)<0.001,"The wearer needs time to turn")
+	exchange()
+	if not remote: await capture("lead",3)
+	var drift := Spacewalk.velocity(suit)
+	hold(KEY_W,true)
+	fly(1)
+	var command: Dictionary = f.eva.inputs.get(str(view.link.seat),{})
+	check(not command.get("local",true) and forward.dot(command.axis)>0.999,"Pack receives the sight direction   "+str(command))
+	hold(KEY_W,false)
+	fly(1)
+	var gained := Spacewalk.velocity(suit)-drift
+	check(gained.normalized().dot(forward)>0.999,"Forward fires along the sight as the suit turns   "+str([gained,forward,Spacewalk.position(suit)]))
+	advance(2.1)
+	await draw_frames(6)
+	check(Spacewalk.attitude(suit).angle_to(desired)<0.003,"Pilot and engineer each catch up to their own camera")
+	glance(true)
+	mouse_motion(Vector2(133,29))
+	await draw_frames(3)
+	check(scene.camera.basis.z.dot(scene.craft.basis*Spacewalk.flight_frame(suit).z)<0.85,"Free look moves the camera")
+	check(not f.eva.attitudes.has(str(view.link.seat)) and Spacewalk.attitude(suit).angle_to(desired)<0.003,"Free look commands no turn")
+	glance(false)
+	await draw_frames(18)
+	check(scene.camera.basis.z.dot(scene.craft.basis*Spacewalk.flight_frame(suit).z)>0.999,"Release returns to the shoulder")
+	key(KEY_X)
+	exchange()
+	advance(0.52)
+	key(KEY_Y)
+	exchange()
+	advance(2.5)
+	await capture("shoulder-guest" if remote else "shoulder",18)
+	key(KEY_TAB)
+	await draw_frames()
+	check(not view.jets.mouse_flight and not view.captured_pointer,"Tab releases the pointer")
+	key(KEY_C)
+	await draw_frames()
+	check(view.jets.mouse_flight,"C resumes flight without a click")
+	view.present(0.01,false)
+	check(not view.jets.mouse_flight and not view.captured_pointer,"Switching apps releases the pointer")
+	await draw_frames()
+	check(not view.jets.mouse_flight,"Refocusing leaves the pointer free")
+	key(KEY_C)
+	key(KEY_I)
+	await draw_frames()
+	check(view.drawer=="instruments" and not view.jets.mouse_flight,"Instruments release the pointer")
+	key(KEY_I)
+	await draw_frames()
 
 
 func verify_controls(suit: Dictionary) -> void:
@@ -81,6 +155,7 @@ func exercise() -> void:
 	second.join("127.0.0.1",local.server.get_local_port())
 	exchange()
 	await pilot_key(2,KEY_V)
+	game.view.scene.orbit_drag(Vector2(96,44))
 	await pilot_key(1,KEY_V)
 	advance(0.4)
 	await capture("at-hatch",20)
@@ -96,6 +171,7 @@ func exercise() -> void:
 	advance(1.2)
 	check(Spacewalk.position(suit).length()>4.2 and Spacewalk.velocity(suit).is_zero_approx(),"Back off to inspect the hull")
 	await capture("free-pack",14)
+	await fly_by_mouse(suit,false)
 	click("pack_controls")
 	await capture("controls")
 	check(game.view.drawer=="instruments" and "suit:down" in game.view.regions,"Pack opens all axes")
@@ -111,6 +187,8 @@ func exercise() -> void:
 	check(Spacewalk.attitude(suit).angle_to(start)<0.001 and f.eva.attitudes.is_empty(),"Looking around fires no jets")
 	click("center")
 	await draw_frames(3)
+	check(game.view.jets.mouse_flight,"C reconnects the view after orbiting")
+	key(KEY_TAB)
 	var swipe := Vector2(189,-121)
 	drag_view(MOUSE_BUTTON_LEFT,swipe)
 	await draw_frames(3)
@@ -131,6 +209,7 @@ func exercise() -> void:
 	check(q.angle_to(Spacewalk.attitude(guest))<0.001 and partner.distance_to(Spacewalk.position(guest))<0.001,"No input leaks between packs")
 	# The remote pilot uses the same keys in their own body frame.
 	await seat(2)
+	await fly_by_mouse(guest,true)
 	hold(KEY_E,true)
 	hold(KEY_S,true)
 	fly(6)
@@ -148,7 +227,11 @@ func exercise() -> void:
 	exchange()
 	advance(2.3)
 	check((Spacewalk.attitude(guest)*Vector3.BACK).dot(-Spacewalk.position(guest).normalized())>0.999,"Guest Face ship button reaches the host")
+	key(KEY_C)
+	await draw_frames()
+	check(game.view.jets.mouse_flight,"Guest can return to mouse flight")
 	await pilot_key(2,KEY_V)
+	check(not game.view.jets.mouse_flight and not game.view.captured_pointer,"Boarding releases the pointer")
 	await pilot_key(1,KEY_V)
 	advance(10)
 	check(f.eva.suits.is_empty(),"Both return to their hatches")

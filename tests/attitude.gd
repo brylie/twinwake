@@ -72,7 +72,17 @@ func pack_controls() -> void:
 		check((Walk.attitude(a)*Vector3.BACK).dot(-point.normalized())>0.999,"Points at the capsule even over a pole")
 		check(Walk.position(a).distance_to(point)<0.001,"Facing is independent of approach")
 	check(b==partner,"Turning, firing and braking never change the other suit")
+	var bearing := Quaternion.from_euler(Vector3(-0.2,0.8,0.37))
+	var cmd_aim := {"op":"aim_suit","qx":bearing.x,"qy":bearing.y,"qz":bearing.z,"qw":bearing.w}
+	var before := Walk.attitude(a)
+	check(walk.move(1,cmd_aim)=="" and Walk.interrupts_work(cmd_aim),"aim with the shoulder camera")
+	check(Walk.attitude(a).angle_to(before)<0.001,"aim supplies a goal without snapping the suit")
+	for tick in 240: walk.advance(DT)
+	check(Walk.attitude(a).angle_to(bearing)<0.002 and Walk.angular(a).length()<0.001,"jets settle on the camera bearing")
+	check(b==partner,"local camera never steers the partner")
 	for cmd: Dictionary in [{"op":"look","yaw":NAN,"pitch":0},{"op":"look","pitch":1},{"op":"look","yaw":0,"pitch":4},
+			{"op":"aim_suit","qx":0,"qy":0,"qz":0,"qw":0},{"op":"aim_suit","qx":1,"qy":1,"qz":1,"qw":1},
+			{"op":"aim_suit","qx":0,"qy":0,"qz":0},{"op":"aim_suit","qx":0,"qy":0,"qz":NAN,"qw":1},
 			{"op":"thrust","x":0,"z":0},{"op":"thrust","x":0,"y":0,"z":-INF}]:
 		check(walk.move(1,cmd)!="","Invalid pack control rejected")
 	check(walk.inputs.is_empty() and walk.attitudes.is_empty(),"Invalid commands leave no pending goals")

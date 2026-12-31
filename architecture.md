@@ -804,11 +804,14 @@ game recipes. Converting in both directions costs resources overall.
 ## EVA, science and recovery
 
 `Spacewalk` integrates each suit's Cartesian displacement and velocity relative
-to the hatch. Each physics step rotates held thrust from the suit into the
-ship frame. The visor faces local +Z, with −X to the astronaut's right.
-Calibrated docking pulses and coupled beam controls use common station
-axes. Client camera motion never enters the thrust calculation. A drag
-requests relative pitch and yaw. Facing the ship requests an attitude
+to the hatch. The visor faces local +Z, with −X to the astronaut's right.
+The over-shoulder view follows a local aim quaternion at render rate.
+The client sends a normalized absolute target at most 30 times per second
+and resolves the stick along those axes while the pack slews. Right-button
+free look only changes the lens. With a visible pointer the host resolves
+thrust from suit axes each physics step and a drag requests relative pitch
+and yaw. Docking pulses and coupled beam controls use common station axes.
+Menus, tools, boarding and focus loss release capture. Facing the ship requests an attitude
 toward the capsule while preserving velocity. Pack acceleration is
 1.85 m/s², braking is 2.8 m/s² and speed is limited to 3.2 m/s. A thrust
 command expires in 0.24 s. Release leaves the suit drifting. The hull and

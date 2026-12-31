@@ -56,6 +56,9 @@ var progress := 0
 var outside := false
 var any_outside := false
 var jets := preload("res://game/ui/eva_controls.gd").new()
+var suit_seat := 0
+var captured_pointer := false
+var glance := Vector2.ZERO
 var ui_rects: Array[Rect2] = []
 var last_mode := ""
 var wanted_watch := ""
@@ -96,6 +99,8 @@ func present(delta: float, focused: bool) -> void:
 	super._process(delta)
 	if is_instance_valid(tools.selection): tools.selection.visible = false
 	if not link.state.has("vessel"):
+		release_pointer()
+		suit_seat = 0
 		jets.reset()
 		return
 	s = link.state.vessel
@@ -111,6 +116,14 @@ func present(delta: float, focused: bool) -> void:
 	progress = Objectives.completed(link.state.events)
 	outside = str(link.seat) in link.state.suits
 	any_outside = not link.state.suits.is_empty()
+	var wearer := link.seat if outside else 0
+	if wearer!=suit_seat:
+		release_pointer()
+		jets.reset()
+		suit_seat = wearer
+		if outside and focused: mouse_flight()
+	if jets.mouse_flight and (not focused or not can_aim() or scene.view_mode!="horizon"):
+		release_pointer()
 	if drawer=="landing" and (not LandingChart.available(s) or any_outside): toggle_drawer("")
 	if drawer=="yard_help" and not Yard.docked(s.ops): toggle_drawer("")
 	pilot = link.state.pilot == link.seat and not s.impacted and not any_outside and s.recovery.phase != "splash"
@@ -136,11 +149,17 @@ func present(delta: float, focused: bool) -> void:
 		if scene.size != pixels:
 			scene.size = pixels
 		var amount := int(Input.is_key_pressed(KEY_BRACKETRIGHT)) - int(Input.is_key_pressed(KEY_BRACKETLEFT))
-		if amount != 0 and focused and drawer=="":
+		if amount != 0 and focused and drawer=="" and not jets.mouse_flight:
 			scene.roll(amount * delta * 1.6)
+		jets.sample(self,focused)
+		scene.mouse_flight = jets.mouse_flight
+		scene.visor_aim = jets.bearing if jets.aiming else null
+		if not jets.glancing:
+			glance *= exp(-delta*17.0)
+			if glance.length()<0.001: glance = Vector2.ZERO
+		scene.glance = glance
 		scene.update_world(render_snapshot(), clock)
 	if not Yard.docked(s.ops): tools.advance(self,delta,focused)
-	jets.sample(self,focused)
 
 
 func render_snapshot() -> Dictionary:
@@ -235,6 +254,65 @@ func magnify(factor: float, pointer: Vector2=get_local_mouse_position()) -> void
 		scene.magnify(factor)
 
 
+func can_aim() -> bool:
+	if not outside or drawer!="" or mapping or atlas.visible or yard.driving or tools.drag!="": return false
+	return Space.free_pack(s,link.state.get("suits",{}).get(str(link.seat),{}))
+
+
+func mouse_flight() -> void:
+	if not can_aim() or jets.mouse_flight: return
+	# A player may exit while orbiting the ship or looking at the sun.
+	if scene.view_mode!="horizon": scene.center_suit()
+	dragging = 0
+	pressed_id = ""
+	focus_id = ""
+	jets.clear_aim()
+	jets.mouse_flight = true
+	if get_window().has_focus() and get_window().mode!=Window.MODE_MINIMIZED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		captured_pointer = true
+
+
+func release_pointer() -> void:
+	if captured_pointer:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		captured_pointer = false
+	if not jets.mouse_flight: return
+	jets.mouse_flight = false
+	jets.glancing = false
+	jets.clear_aim()
+	glance = Vector2.ZERO
+
+
+func _exit_tree() -> void:
+	release_pointer()
+
+
+func _input(event: InputEvent) -> void:
+	if outside and event is InputEventKey: jets.key(event)
+	if not jets.mouse_flight: return
+	if event is InputEventKey and event.keycode==KEY_TAB and event.pressed:
+		release_pointer()
+	elif event is InputEventMouseMotion:
+		if jets.glancing:
+			# Orbit about suit up. A rolled astronaut has a different up
+			# from the planet, so changing cameras must not flip the view.
+			glance -= event.relative*0.0065
+			glance.x = wrapf(glance.x,-PI,PI)
+			glance.y = clampf(glance.y,-1.55,1.55)
+		else:
+			jets.steer(event.relative)
+	elif event is InputEventMouseButton:
+		if event.button_index==MOUSE_BUTTON_RIGHT:
+			jets.glancing = event.pressed
+		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			var direction := 1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1
+			scene.magnify(pow(1.12,direction*maxf(0.2,event.factor)))
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
 func _gui_input(event: InputEvent) -> void:
 	if drawer=="landing":
 		if landing_chart.pointer(self,event): accept_event()
@@ -325,6 +403,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if jets: release_pointer()
 		pressed_id = ""
 		dragging = 0
 		atlas.panning = false
@@ -614,9 +693,24 @@ func pack() -> void:
 	plate(Rect2(x, y, 322, 72))
 	var frame := "Beam" if suit.get("coupled",false) else "Suit"
 	if Input.is_key_pressed(KEY_ALT): frame = "Fine"
-	if scene.view_mode in ["free","sun"]:
-		button("center",Rect2(x+8,y-41,186,34),"Follow suit   C",TILE,true,14,"Restore the suit camera without turning your suit.")
-	button("pack_controls",Rect2(x+8,y+5,186,31),frame+" RCS   ·   Controls  I",SEA if drawer=="instruments" else TILE,true,13,"W/S forward and back, A/D strafe, Space up, Shift down. Drag to turn, Q/E roll.")
+	if jets.mouse_flight:
+		var looking := jets.glancing or glance.length()>0.01
+		var caption := "Free look   ·   Release to follow" if looking else "Mouse flight   ·   Tab for cursor"
+		var info := Rect2(x,y-37,228,30)
+		box(info,GLASS,8)
+		centered(info,caption,13,SKY if looking else PAPER,false)
+		if not looking:
+			# The ring closes as the jets bring the visor onto the bearing.
+			var centre := size*0.5
+			var angle := Spacewalk.attitude(suit).angle_to(jets.bearing) if jets.aiming else 0.0
+			var tint := GOLD if angle>0.04 else SEA
+			draw_circle(centre,3.8,INK,true,-1,true)
+			draw_circle(centre,1.9,PAPER,true,-1,true)
+			draw_arc(centre,10,-PI/2,1.5*PI-2.0*angle,44,INK,3.5,true)
+			draw_arc(centre,10,-PI/2,1.5*PI-2.0*angle,44,tint,1.5,true)
+	elif can_aim() or scene.view_mode in ["free","sun"]:
+		button("center",Rect2(x+8,y-41,186,34),"Mouse flight   C" if can_aim() else "Follow suit   C",TILE,true,14,"Fly over the shoulder. Tab releases the pointer for controls.")
+	button("pack_controls",Rect2(x+8,y+5,186,31),frame+" RCS   ·   Controls  I",SEA if drawer=="instruments" else TILE,true,13,"W/S forward and back, A/D strafe, Space up, Shift down. Mouse to aim, Q/E roll.")
 	var distance := "   ·   %.2f m to mark" % suit.range if s.panel!="fixed" or suit.meeting else "   ·   Free EVA"
 	if Yard.docked(s.ops): distance = "   ·   Free EVA" if suit.station=="inspect" else "   ·   %.2f m to mark" % suit.range
 	label(x + 13, y + 56, "%.2f m/s" % Spacewalk.velocity(suit).length()+distance, 13, PAPER)
@@ -674,7 +768,7 @@ func menu() -> void:
 	var state := link.state
 	label(x, y + 77, "View", 14, SKY, true)
 	var camera_help := "Drag to orbit   ·   Alt for free rotation   ·   C resets"
-	if outside: camera_help = "Drag turns suit   ·   Right-drag orbits   ·   C resets"
+	if outside: camera_help = "C mouse flight   ·   Tab cursor   ·   Right-drag look"
 	if scene.driving: camera_help = "Either button orbits   ·   C resets   ·   Scroll zooms"
 	label(x + 52, y + 77, camera_help, 13, MUTED)
 	button("center", Rect2(x, y + 91, 112, 36), "Reset  C", FIELD, true, 14)
@@ -834,7 +928,7 @@ func suit_controls(x: float, y: float) -> void:
 	button("approach", Rect2(x, y + 385, 292, 35), "Fly to work   F", FIELD, suit.mode!="panel" and (suit.station!="inspect" if station else s.panel!="fixed"), 14)
 	button("return", Rect2(x, y + 425, 292, 35), "Fly back to hatch   V", FIELD, suit.mode != "board", 14)
 	label(x, y + 479, "Release to coast. X brakes. Alt / Option trims.", 13, MUTED)
-	label(x, y + 500, "Beam grips use station axes. J/K pulse." if suit.get("coupled",false) else "Drag to turn. Right-drag to look. C resets.", 13, MUTED)
+	label(x, y + 500, "Beam grips use station axes. J/K pulse." if suit.get("coupled",false) else "C mouse flight   ·   Tab cursor   ·   Hold right to look", 13, MUTED)
 	label(x, y + 519, "F interacts. G grips. R shows the joint." if station else "F interacts. Ctrl + WASD moves tools.", 13, MUTED)
 
 
@@ -932,6 +1026,7 @@ func flight_log() -> void:
 
 func toggle_drawer(name: String) -> void:
 	drawer = "" if name == drawer else name
+	if drawer!="": release_pointer()
 	confirm = ""
 	log_offset = 0
 	focus_id = ""
@@ -1107,6 +1202,7 @@ func press(id: String) -> void:
 				scene.surface_camera()
 			elif outside:
 				scene.center_suit()
+				mouse_flight()
 			else:
 				scene.center_camera()
 		"watch:storm", "watch:sunrise", "watch:reefs", "watch:aurora", "watch:lightning":
@@ -1136,7 +1232,8 @@ func press(id: String) -> void:
 				show_map(false)
 			if id in ["eva", "board"]:
 				toggle_drawer("")
-			if id in ["brake","board","approach","face_ship"]: jets.drag = Vector2.ZERO
+			if id in ["brake","board","approach","face_ship"]: jets.clear_aim()
+			if id in ["approach","board"]: release_pointer()
 			if id=="face_ship":
 				if not outside or link.state.suits[str(link.seat)].get("coupled",false): return
 				tools.stop(self)

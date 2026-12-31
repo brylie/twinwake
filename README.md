@@ -508,13 +508,15 @@ after staging. Otherwise the starter has a loose sensor latch.
 
 - At 1× in a stable orbit, press **V** on each computer. Each astronaut
   has a thruster pack, a separate line to the hull and a local camera.
-  Tap **S** to back away. Release it and watch the ship recede. Drag
-  in empty space or use the arrows to turn while you coast. Your new
-  heading changes the direction of your next burn. Press **X** to stop.
+  Tap **S** to back away. Release it and watch the ship recede. Move
+  the mouse to aim over your shoulder. The ring turns amber while the
+  suit jets turn you toward the sight. **W** fires toward the sight
+  even during a turn. Your previous drift continues until you brake with **X**.
 - **Y** faces the capsule without starting a flight back to it. Try
-  **W** for a short approach, then brake. Right-drag looks around without
-  turning the suit. **C** returns to the chase camera. **I** opens all
-  twelve jet controls. **F** flies to your work site. Thrust takes over.
+  **W** for a short approach, then brake. Hold the right button to look
+  around without steering. Release to return to the sight. **Tab** frees
+  the pointer for clicks and tools. **C** resumes mouse flight. **I** opens
+  all twelve jet controls. **F** flies to work and frees the pointer.
 - The pilot at first exit becomes the **operator** at the pod controls.
   Put the circuit on backup power. The **technician** inspects the bent
   wing. Both players see the alignment mark once the fault is identified.
@@ -607,7 +609,7 @@ change the outpost and its stores.
 | Flight | W/S throttle, Z full, X cut, Space stage. A/D pitch, Q/E heading. I offers prograde and retrograde. |
 | Time | 1 restores 1× immediately. 2, 3 and 4 vote for 10×, 50× and 200×. Every connected seat must agree. |
 | Spacewalk | V exits or boards. W/S forward/back, A/D left/right, Space up, Shift down. Release to drift. X brakes. Option or Alt gives fine control. |
-| Suit attitude | Left-drag or arrows pitch and yaw. Q/E roll left/right (comma/period also work). Y faces the ship. Right-drag looks around. C follows the suit. |
+| Suit attitude | Mouse or arrows steer. Hold right to look around. Q/E roll left/right (comma/period also work). Y faces the ship. Tab frees the pointer for controls, left-drag steering and right-drag orbit. C resumes mouse flight. |
 | Repairs | F approaches or interacts. Hover and click the workpiece. Drag the tool or use Ctrl + WASD. Ctrl + D turns the crank. R toggles the operator's work camera. |
 | Waystation EVA | H for help, F to approach, latch, test or hold the driver. G grab or release, T recall, J/K pulse, Alt or Option trim, Z roll assist, B change job, R joint camera. |
 | Docking at Harbor, Waystation or the orbiter | R port camera. The pilot adjusts closing speed with W/S and holds with Space. The engineer taps arrows to translate and X to brake both axes. |

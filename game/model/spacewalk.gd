@@ -17,7 +17,7 @@ const SPIN_SPEED := 1.53
 const SPIN_ACCEL := 4.8
 const LINE_LENGTH := 26.0
 const ANGLE_TOLERANCE := 0.30
-const PACK_COMMANDS := ["move","thrust","spin","look","face_ship","board","brake"]
+const PACK_COMMANDS := ["move","thrust","spin","look","aim_suit","face_ship","board","brake"]
 
 var suits := {}
 var panel_at: float
@@ -188,10 +188,27 @@ static func attitude(suit: Dictionary) -> Quaternion:
 
 
 static func flight_frame(suit: Dictionary) -> Basis:
+	return visor_frame(attitude(suit))
+
+
+static func visor_frame(q: Quaternion) -> Basis:
 	# The model's chest faces +Z. The wearer and a camera looking along
 	# the visor see -X to their right, +Y overhead and +Z straight ahead.
-	var body := Basis(attitude(suit))
+	var body := Basis(q)
 	return Basis(-body.x,body.y,-body.z)
+
+
+static func turn_goal(q: Quaternion, goal: Quaternion, delta: Quaternion) -> Quaternion:
+	# Don't let repeated swipes wind up a full revolution and reverse the
+	# jets. This bound moves with the suit, including through either pole.
+	if q.angle_to(goal)>2.66: goal = q
+	var count := maxi(1,ceili(Quaternion.IDENTITY.angle_to(delta)/0.42))
+	var turn := Quaternion.IDENTITY.slerp(delta,1.0/count)
+	for i in count:
+		goal = (goal*turn).normalized()
+		var angle := q.angle_to(goal)
+		if angle>2.65: goal = q.slerp(goal,2.65/angle).normalized()
+	return goal
 
 
 static func ship_attitude(p: Vector3) -> Quaternion:
@@ -206,7 +223,7 @@ static func ship_attitude(p: Vector3) -> Quaternion:
 static func interrupts_work(cmd: Dictionary) -> bool:
 	# Call after move() validates the axes. Key-up and braking must not
 	# dislodge a tool, or a late release could undo a new attachment.
-	if cmd.op in ["look","face_ship","board"]: return true
+	if cmd.op in ["look","aim_suit","face_ship","board"]: return true
 	return cmd.op!="brake" and not Vector3(cmd.x,cmd.y,cmd.z).is_zero_approx()
 
 
@@ -291,25 +308,25 @@ func move(player: int, cmd: Dictionary) -> String:
 		# Calibrated docking pulses use ship axes. A two-person beam uses
 		# the common dock frame. Free packs resolve thrust on each step.
 		control[who] = {"axis":axis,"ttl":INPUT_WINDOW,"local":cmd.op=="thrust"}
-	elif cmd.op in ["look","face_ship"]:
+	elif cmd.op in ["look","aim_suit","face_ship"]:
 		if suit.get("coupled",false): return "Release the beam before turning your suit."
 		var goal: Quaternion
-		if cmd.op=="look":
+		if cmd.op=="aim_suit":
+			# Mouse flight sends an absolute target in the ship frame.
+			# The host still integrates every rotational jet and counterburn.
+			for key: String in ["qx","qy","qz","qw"]:
+				if not Assembly.number(cmd.get(key),-1.001,1.001): return "Invalid visor bearing."
+			goal = Quaternion(cmd.qx,cmd.qy,cmd.qz,cmd.qw)
+			if absf(goal.length_squared()-1.0)>0.001: return "Invalid visor bearing."
+			goal = goal.normalized()
+		elif cmd.op=="look":
 			if not Assembly.number(cmd.get("yaw"),-PI,PI) or not Assembly.number(cmd.get("pitch"),-PI,PI):
 				return "Invalid suit turn."
 			if cmd.yaw==0 and cmd.pitch==0: return "Drag to turn your suit."
 			var q := attitude(suit)
-			# Accumulate trackpad samples before the jets have finished
-			# turning. Never wind up past a half-turn and reverse the slew.
 			goal = q if suit.auto else attitudes.get(who,q)
-			if q.angle_to(goal)>2.66: goal = q
-			var count := maxi(1,ceili((absf(cmd.yaw)+absf(cmd.pitch))/0.42))
 			var delta := Quaternion(Vector3.UP,cmd.yaw)*Quaternion(Vector3.RIGHT,cmd.pitch)
-			var turn := Quaternion.IDENTITY.slerp(delta,1.0/count)
-			for i in count:
-				goal = (goal*turn).normalized()
-				var angle := q.angle_to(goal)
-				if angle>2.65: goal = q.slerp(goal,2.65/angle).normalized()
+			goal = turn_goal(q,goal,delta)
 		else:
 			goal = ship_attitude(position(suit))
 		if suit.auto: coast(who)

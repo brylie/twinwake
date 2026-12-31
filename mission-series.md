@@ -237,9 +237,10 @@ the bay, plot the return burn and bring the crew home.
 
 **Outside the hatch.** Fit the gravimeter. Extend the wings once in
 orbit. Step outside separately with **V**. Press **S** to back away and
-release to coast. Drag to turn while drifting. Press **X** to brake,
+release to coast. Move the mouse to aim while drifting. Press **X** to brake,
 then **Y** to face the capsule. Use **F** to fly to work. Each suit has
-its own line to the hull. Right-drag looks around and **C** follows you.
+its own line to the hull. Hold the right button to look around. **Tab**
+frees the pointer and **C** resumes mouse flight.
 The pilot at first exit runs the pod controls. The other player works
 at the outer solar hinge.
 
@@ -732,8 +733,8 @@ your project ledger and flight saves alone.
    reading. The next task depends on what you brought. Stay outside.
 
 Try flying without the approach aid. **W/S** moves you forward and back
-along your visor's heading. **A/D** slides sideways. **Space** lifts and
-**Shift** lowers. Drag or use arrows to turn, **Q/E** to roll and **Y**
+along the sight as your suit turns. **A/D** slides sideways. **Space** lifts and
+**Shift** lowers. Use the mouse or arrows to turn, **Q/E** to roll and **Y**
 to face the ship. Hold **Option** or **Alt** for smaller inputs.
 Your reaction control system (RCS) changes your speed. Letting go of
 a thrust key leaves you coasting. Releasing a rotation key fires the

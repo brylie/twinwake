@@ -28,6 +28,9 @@ var rotation_frame := Basis.IDENTITY
 var level_orbit := false
 var walkers := {}
 var suit_chase := false
+var mouse_flight := false
+var visor_aim: Variant = null # Local attitude request, independent of the animated helmet.
+var glance := Vector2.ZERO
 const Cable := preload("res://game/world/umbilical.gd")
 var lines := {}
 var walking := false
@@ -139,6 +142,11 @@ func center_suit() -> void:
 	var distance := zoom
 	center_camera()
 	zoom = distance
+
+
+static func free_pack(s: Dictionary, suit: Dictionary) -> bool:
+	if suit.is_empty() or suit.auto or suit.meeting or suit.get("coupled",false): return false
+	return not (suit.ready and (Yard.docked(s.ops) or s.panel!="fixed"))
 
 
 func locker_camera(s: Dictionary) -> void:
@@ -669,14 +677,15 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		# Keep the purpose-built shot for a guided approach, a tool in
 		# use or a shared load. In free flight, follow the local visor
 		# through complete rolls. The animated helmet nod never steers.
-		var working: bool = suit.ready and (Yard.docked(s.ops) or s.panel!="fixed")
-		var shared_load: bool = suit.get("coupled",false)
-		if view_mode=="horizon" and not (suit.auto or suit.meeting or working or shared_load):
+		if view_mode=="horizon" and free_pack(s,suit):
 			suit_chase = true
-			home_frame = Spacewalk.flight_frame(suit)
-			var shoulder := Vector3(0.67,0.16,0)/maxf(1,zoom)
+			home_frame = Spacewalk.visor_frame(visor_aim) if visor_aim is Quaternion else Spacewalk.flight_frame(suit)
+			if not glance.is_zero_approx():
+				home_frame *= Basis(Vector3.UP,glance.x)*Basis(Vector3.RIGHT,glance.y)
+			var shoulder := Vector3(0.76,0.25,0) if mouse_flight else Vector3(0.67,0.16,0)
+			shoulder /= maxf(1,zoom)
 			target = craft.basis*(at+home_frame*shoulder)
-			span = 4.92*maxf(1.0,1.10/size.aspect())
+			span = (4.12 if mouse_flight else 4.92)*maxf(1.0,1.10/size.aspect())
 	elif not s.lander.is_empty():
 		span = lerpf(12.55,14.4,smoothstep(3,60,m.alt))
 		var gap := operations.gap
@@ -774,7 +783,12 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 		home_frame = Basis(Vector3.UP,2.34)*Basis(Vector3.RIGHT,-0.43)
 	# A human drag takes precedence through every stage and frame transition.
 	if view_mode == "horizon":
-		if walking and last_span>0:
+		if suit_chase and (visor_aim is Quaternion or not glance.is_zero_approx()):
+			# Mouse movement changes the lens this frame. Only the suit
+			# has inertia. Keep the pack beside the sight during the slew.
+			rotation_frame = home_frame
+			last_target = target
+		elif walking and last_span>0:
 			var response := 1.0-exp(-dt*(19.0 if suit_chase else 10.0))
 			rotation_frame = rotation_frame.slerp(home_frame,response).orthonormalized()
 		else:
@@ -798,7 +812,7 @@ func place_camera(state: Dictionary, m: Dictionary, dt: float) -> void:
 	if suit_chase:
 		# Turning away from a nearby hull can put the camera behind it.
 		# Leave room for the pack and its jets in front of the near plane.
-		camera.near = maxf(0.033,last_span/zoom-0.64)
+		camera.near = maxf(0.033,last_span/zoom-(1.14 if mouse_flight else 0.64))
 	if not s.lander.is_empty() and m.alt<42.0 and camera.position.y<-m.alt-1.10:
 		camera.position.y = -m.alt-1.10
 		camera.basis = Basis.looking_at(last_target-camera.position,frame.y)

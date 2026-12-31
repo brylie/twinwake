@@ -220,8 +220,9 @@
 - Ease into the ascent turn. Orbit the ship with a level horizon and use
   Option or Alt to rotate freely. Reduce cloud ripples and flickering at
   the horizon during ascent and entry.
-- Fly each EVA suit along its own heading. Turn with a left drag or the
-  arrows, roll with Q/E and face the capsule with Y. Space rises, Shift
+- Aim over each astronaut's shoulder with the mouse. Hold right to look
+  around, Tab to release the pointer and C to resume. Turn with arrows,
+  roll with Q/E and face the capsule with Y. Space rises, Shift
   descends and X brakes. Hold Option or Alt for fine control. Use Ctrl
   for repair tools. Both players need LAN protocol 12.
 - Keep the horizon level on foot and at the wheel, including when
