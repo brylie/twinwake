@@ -38,6 +38,7 @@ func geography() -> void:
 	var region := Moon.region(787326,p)
 	var same := Moon.region(787326,other)
 	var chart := {"seed":787326,"places":[]}
+	check(Moon.same_field(region,same) and not Moon.same_field(region,Moon.region(787326,Course.fix(1,0))),"field identity matches the terrain and landing log")
 	check(Moon.code(region)==Moon.code(same) and Moon.name_for(region)==Moon.name_for(same),"the date line does not split a landing")
 	check(Moon.sector(Course.fix(89.999,0))==Moon.sector(Course.fix(89.999,130)),"continuous polar field")
 	check(Ground.generate(region)==Ground.generate(same),"nearby fixes share the same mineral survey")
@@ -56,6 +57,9 @@ func geography() -> void:
 	var compact := Moon.snapshot(chart)
 	check(compact.places.size()==Moon.WIRE_WINDOW and Moon.valid(compact,true) and not Moon.valid(chart,true),"bound repeated radio data")
 	check(Moon.entry_at(chart,p).mask==4 and Moon.entry_at(compact,p).is_empty(),"preserve the complete host file")
+	var count: int = chart.places.size()
+	check(Moon.visit(chart,other,[]) and Moon.snapshot(chart).places.back().mask==4,"a return outside the recent window brings its assays back to both seats")
+	check(not Moon.visit(chart,p,[]) and chart.places.size()==count,"no duplicate or repeated write for the same landing")
 	var low := INF
 	var high := 0.0
 	var dim := INF
@@ -112,8 +116,8 @@ func launch(seed_value: int, save_dir: String="") -> Session:
 	h.join()
 	h.design = Session.Program.blueprint("scout",1)
 	check(h.command(1,{"op":"launch","guided":true,"revision":h.design.revision})=="","launch Trail")
-	Navigation.position(h.flight)
 	Flight.Objectives.record(h.flight.events,h.flight.s,"launch","Departed Ardin")
+	Navigation.position(h.flight)
 	return h
 
 
@@ -132,6 +136,30 @@ func arrive(h: Session, gear: bool=true) -> void:
 		else: h.advance(1.0)
 
 
+func restore_before_landing() -> void:
+	var depot := folder+"-coast"
+	var h := launch(738193,depot)
+	var s := h.flight.s
+	for i in s.stage: s.fuel[i] = 0.0
+	check(h.command(1,{"op":"aim_landing","latitude":38.88,"longitude":82.80})=="","set an unvisited target")
+	check(h.command(1,{"op":"detach"})=="" and h.command(1,{"op":"gear"})=="","depart for the new world")
+	h.advance(11.0)
+	check(s.lander.phase in Course.OUTBOUND and h.command(1,{"op":"save"})=="","save during the first approach")
+	var resumed := Session.new(depot)
+	resumed.free_moon.seed = 4191
+	resumed.join()
+	var message := resumed.command(1,{"op":"resume"})
+	check(message=="","resume before discovery "+message)
+	if message!="": return
+	check(resumed.free_moon.seed==738193 and resumed.free_moon.places.is_empty(),"restore the original undiscovered Moon")
+	check(Course.same(resumed.flight.s.oru.target,s.oru.target),"preserve the chosen landing")
+	verify_wire(resumed,"detached coast on a new host")
+	var other := Session.new(depot)
+	other.free_moon.seed = 4191
+	Moon.visit(other.free_moon,Course.fix(15,76),[])
+	check(other.command(1,{"op":"resume"})!="" and other.phase=="hangar" and other.free_moon.seed==4191,"do not mix a different atlas into a saved flight")
+
+
 func discovery() -> void:
 	var h := launch(159373,folder)
 	arrive(h,false)
@@ -143,10 +171,13 @@ func discovery() -> void:
 	if failures or s.impacted: return
 	var e: Dictionary = s.expedition
 	check(Course.same(e.region.point,s.oru.landed) and e.region.seed==159373,"ground tied to the physical landing")
+	var margin := Flight.Lander.surface_margin(s)
+	check(s.lander.cargo_kg==Rover.Size.ROVER_KG and margin>0.0,"checking the return does not unload the rover")
 	verify_wire(h,"on the ground")
 	check(h.command(1,{"op":"sample_rock"})=="","take sample")
 	h.advance(3.0)
 	check(h.command(2,{"op":"deploy_rover"})=="","engineer deploys Trail")
+	check(s.lander.cargo_kg==0.0 and is_equal_approx(Flight.Lander.surface_margin(s),margin),"projected and unloaded rover margin agree")
 	check(h.command(2,{"op":"finish_survey"})!="","cannot file a blank survey")
 	check(Driver.travel(h,Ground.site_at(0,e)) and Driver.scan(h,0),"drive and scan")
 	check(h.free_moon.places[0].mask==1 and e.mapped==1,"only the visited outcrop is measured")
@@ -186,6 +217,7 @@ func compare_slopes() -> void:
 	arrive(steep)
 	var a: Dictionary = gentle.flight.s.lander
 	var b: Dictionary = steep.flight.s.lander
+	check(Flight.Lander.surface_margin(gentle.flight.s)>Flight.Lander.surface_margin(steep.flight.s),"a steep approach leaves less fuel for the return")
 	check(a.phase=="surface" and b.phase=="surface" and a.touch>b.touch+0.12 and a.fuel>b.fuel+1.0,"steep touchdown slows the approach and burns fuel")
 	print("Gentle / steep · %.2f / %.2f m/s · %.1f / %.1f kg left" % [a.touch,b.touch,a.fuel,b.fuel])
 
@@ -207,6 +239,7 @@ func planning() -> void:
 
 func _initialize() -> void:
 	geography()
+	restore_before_landing()
 	discovery()
 	planning()
 	compare_slopes()

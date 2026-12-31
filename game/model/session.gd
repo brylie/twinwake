@@ -56,6 +56,9 @@ var free_design := {}
 var paused_program := {}
 var recovered_design := {}
 var pending_freight := {}
+# Browsing the pallets on Lark should not dismantle a work in progress.
+# The two hangars keep separate, temporary drafts for the same stage.
+var rover_drafts := {}
 var program_error := ""
 var damaged_program := false
 var scored := false
@@ -176,7 +179,7 @@ func connect_survey() -> void:
 
 func snapshot() -> Dictionary:
 	var result := {
-		"moon":Moon.snapshot(moon_chart()),"moon_warning":moon_warning,
+		"moon":Moon.snapshot(moon_chart()),"moon_warning":moon_warning if assignment=="" else program_error,
 		"practices":practice_options(),
 		"lunar_start":lunar_start,
 		"building_error":building_error,"has_building":not building.is_empty(),
@@ -343,15 +346,19 @@ func moon_chart() -> Dictionary:
 func prepare_moon() -> void:
 	logged_samples = -1
 	var s := flight.s
-	if "lander" not in s.ops.kits or s.ops.lander_gone: return
+	if "lander" not in s.ops.kits: return
+	# A fresh host reopening an unvisited world has only the flight's
+	# seed until the first touchdown writes the atlas. This includes
+	# coasts after Lark separates from the carrier.
+	var chart := moon_chart()
+	if "seed" in s.get("oru",{}) and chart.places.is_empty(): chart.seed = s.oru.seed
+	if s.ops.lander_gone: return
 	if "oru" not in s: s.oru = {"target":{}}
 	var e: Dictionary = s.expedition
 	if assignment!="" and e.get("site",-1)>=0 and not "region" in e:
 		# Original programs have no recorded latitude. Keep those structures
 		# on their original terrain, with the original beacon and supply loop.
 		return
-	var chart := moon_chart()
-	if "seed" in s.oru and chart.places.is_empty(): chart.seed = s.oru.seed
 	s.oru.seed = chart.seed
 	if e.get("job")=="scout" and s.oru.target.is_empty():
 		if "region" in e: s.oru.target = e.region.point.duplicate()
@@ -560,6 +567,7 @@ func practice(task: String="practice", site: int=2, fresh: bool=false) -> String
 	if reason!="": return reason
 	var s := flight.s
 	s.expedition = Expedition.yard(site,lab_round) if task=="builder" else Expedition.training_field(s.ops.freight,site,lab_round)
+	if "rover_kit" in outpost and not debug_shortcuts: s.expedition.rover_kit = outpost.rover_kit.duplicate()
 	if "region" in outpost and not debug_shortcuts:
 		s.expedition.region = outpost.region.duplicate(true)
 		flight.field.ground = Expedition.Ground.new(outpost.region)
@@ -664,9 +672,15 @@ func planned_shipment() -> Dictionary:
 
 func mount_order() -> bool:
 	if pending_freight.is_empty() or "lander" not in design: return false
+	stow_rover(design.lander)
 	Cargo.set_plan(design.lander, pending_freight)
 	pending_freight = {}
 	return true
+
+
+func stow_rover(lander: Dictionary) -> void:
+	if lander.get("payload")!="scout": return
+	rover_drafts[assignment==""] = {"id":lander.id,"parts":lander.get("rover_kit",Assembly.TrailKit.STOCK).duplicate()}
 
 
 func load_freight(plan: Dictionary) -> void:
@@ -985,6 +999,10 @@ func restore(op: String) -> String:
 		if loaded.is_empty():
 			return "Missing, incompatible or damaged flight save."
 		var lesson: String = loaded.flight.s.training.id
+		var chart := free_moon if lesson=="" else program_moon
+		var navigation: Dictionary = loaded.flight.s.get("oru",{})
+		if not chart.places.is_empty() and navigation.get("seed",chart.seed)!=chart.seed:
+			return "This flight belongs to another Oru survey."
 		if lesson == "" and assignment != "":
 			return "Choose Free flight on the mission map to open this sandbox flight."
 		if op!="finish" and lesson in Outpost.JOBS and loaded.flight.s.expedition.base!=outpost.revision:
@@ -1164,9 +1182,25 @@ func edit(player: int, cmd: Dictionary) -> String:
 			item.fill = int(cmd.fill)
 			design.revision += 1
 			return ""
+		"rover_part":
+			if cmd.get("revision")!=design.revision: return "Trail changed. Check the latest design."
+			if assignment!="" and not Technology.allowed("trail",records,research): return "Recover Oru and back to unlock Trail."
+			var problem := Assembly.TrailKit.fit(item,cmd.get("slot"),cmd.get("part"))
+			if problem!="": return problem
+			design.revision += 1
+			return ""
 		"load_lander":
 			if item.kind!="lander" or cmd.get("payload") not in Assembly.FREIGHT:
 				return "Choose one pallet for the Oru lander."
+			if cmd.payload=="scout" and assignment!="" and not Technology.allowed("trail",records,research):
+				return "Recover Oru and back to unlock Trail."
+			if cmd.payload!="scout":
+				stow_rover(item)
+				item.erase("rover_kit")
+			elif item.payload!="scout":
+				var draft: Dictionary = rover_drafts.get(assignment=="",{})
+				if draft.get("id")==item.id: item.rover_kit = draft.parts.duplicate()
+				elif assignment!="": item.rover_kit = {}
 			item.erase("manifest")
 			item.payload = cmd.payload
 			design.revision += 1

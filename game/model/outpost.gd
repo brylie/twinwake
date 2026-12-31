@@ -77,6 +77,7 @@ static func normalize(o: Dictionary) -> void:
 static func valid(o: Variant, records: Dictionary) -> bool:
 	if not o is Dictionary or not Assembly.whole(o.get("site"),-1,Ground.SITES.size()-1): return false
 	if "region" in o and (o.site<0 or not Ground.Atlas.valid_region(o.region)): return false
+	if "rover_kit" in o and (o.site<0 or not Assembly.TrailKit.valid(o.rover_kit)): return false
 	if Plan.issue(o.get("layout"))!="" or not Fieldwork.valid_science(o): return false
 	if not valid_samples(o.get("samples")) or (o.site>=0)!=("scout" in records): return false
 	if o.site>=0 and (o.site not in o.samples or o.samples.size()<2): return false
@@ -232,6 +233,9 @@ static func complete(o: Dictionary, s: Dictionary) -> bool:
 		if "regolith" in e: o.regolith = e.regolith.duplicate(true)
 		match e.job:
 			"scout":
+				# A second shipment to this beacon can replace the field rover.
+				if "rover_kit" in e: o.rover_kit = e.rover_kit.duplicate()
+				else: o.erase("rover_kit")
 				if o.site<0:
 					o.site = e.chosen
 					if "region" in e: o.region = e.region.duplicate(true)

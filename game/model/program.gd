@@ -408,6 +408,8 @@ static func fit_heavy(d: Dictionary) -> void:
 static func hardware_issue(design: Dictionary, records: Dictionary, research: Array=[]) -> String:
 	var size := Technology.limits(records,research)
 	for part: Dictionary in design.parts+Assembly.fittings(design):
+		if part.get("payload")=="scout" and not Technology.allowed("trail",records,research):
+			return "Recover Oru and back to unlock Trail."
 		if "option" in part and not Technology.available(part.option,records,research):
 			return "Research "+Technology.NODES[part.option].name+" or remove this upgrade."
 		if not Technology.allowed("pipit" if Assembly.solid(part) else part.kind,records,research):

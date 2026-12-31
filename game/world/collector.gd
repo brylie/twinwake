@@ -22,7 +22,7 @@ var last_time := -1.0
 var outlet: Node3D
 
 
-func build() -> void:
+func build(sieve: bool=false) -> void:
 	# Two forks with a single cross shaft. Bucket lips face opposite
 	# directions to feed the central return elevator.
 	cradle = pivot(self,PIN)
@@ -63,6 +63,11 @@ func build() -> void:
 		strut(sleeve,Vector3.BACK*0.498,Vector3.BACK*0.549,0.039,STEEL)
 		strut(ram,Vector3.ZERO,Vector3.FORWARD*0.414,0.019,ALLOY)
 	bin = pivot(self,BED)
+	if sieve:
+		# A slotted screen on the leading half of the transfer bed.
+		for i in range(-9,10):
+			block(bin,Vector3(i*0.051,0.302,-0.517),Vector3(0.023,0.019,0.205),INCONEL)
+		strut(bin,Vector3(-0.512,0.312,-0.412),Vector3(0.512,0.312,-0.412),0.023,HONEY)
 	plate(bin,Vector3(0,0,-0.309),Vector3(1.09,0.052,0.655),STEEL,0.017)
 	for d: float in [-1,1]:
 		var wall := plate(bin,Vector3(d*0.526,0.157,-0.311),Vector3(0.047,0.315,0.658),ALLOY,0.015)

@@ -7,7 +7,8 @@ Fly missions from the first short hop or start in Free flight to
 experiment with every part. Both modes launch from the ground.
 
 **New in 0.11.3** · Start with a command pod, build your rocket and
-adapt it for the next mission. Choose [where to land on Oru](#choose-a-landing-on-oru).
+adapt it for the next mission. Choose [where to land on Oru](#choose-a-landing-on-oru)
+and [build a rover](#build-trail) to explore it.
 Each program has its own terrain and discoveries. Drive or walk beyond the base radio circle.
 Follow the arrow to Lark and use the shaded map to find your partner.
 On a spacewalk, drag to aim your suit, fly forward with **W** and turn
@@ -85,6 +86,39 @@ Lark, Trail and the expanded habitat. Each uses the same metre and the
 same 1.94 m suited astronaut. Try adding the habitat to the rover.
 Watch the deck drop as the load compresses the suspension.
 
+## Build Trail
+
+Bring the crew home from **Oru and back** to unlock the rover in your
+program. Choose **First tracks**, fit the Lark lunar stage above your
+capsule and select it. Choose **Load Trail frame → Build Trail**.
+In Free flight, use the arrows on Lark to choose the rover. The sandbox
+starts with a complete example that you can strip to the 90 kg frame.
+
+Click a part or press **1–5** to cycle a row. **Delete** removes the
+last selected part. Drag to turn the model, scroll to zoom and press **C**
+to reset the view. Each player can inspect Trail. **R** releases or
+reserves Lark so you can take turns editing. Switch pallets on the same
+stage to compare payload mass without losing your edits. Save the rocket
+with Trail loaded to keep the rover after quitting.
+
+| Choose | What changes on Oru |
+| --- | --- |
+| Drive | Hauler pulls harder with cargo. Scout is light and fast on the flat. Traverse balances both. |
+| Wheels | Cleats improve grip when cornering or climbing. Wire mesh rolls more easily. |
+| Battery | The 4.2 MJ pack stores more energy than the 2.4 MJ pack and adds 16 kg to every burn on the way out. |
+| Survey mast | Telephoto reads from 12 m. Stereo saves 6 kg and works within 8 m. |
+| Collector | The rotary sieve gathers 26% more per metre and draws 48% more collector power than the twin drums. |
+
+Fit all five parts, then press **B** to brake from 5 m/s in Oru gravity.
+Add a 285 kg habitat with **G**, test again and compare the distances.
+Only your local test stand carries the extra weight. Each player can test
+independently. **Esc** returns to the rocket. The build weighs 219–276 kg
+before the crew boards. Watch the carrier’s Δv change as you fit parts.
+
+After you claim the site and recover, the next shipment uses the rover
+you left there. To replace it, fly **First tracks** back to that beacon
+with another build. Surveying elsewhere leaves the original rover in place.
+
 ## Choose a landing on Oru
 
 With Lark attached in a stable Oru orbit, open **Landing** with **G**.
@@ -101,6 +135,9 @@ steep approach. If it goes negative, try a lower orbit or a point closer
 to the blue track. The estimate assumes no refuelling on the ground.
 Extend the legs and agree on time warp for any long coasts. Watch the final
 radar reading. Steeper slopes need a slower, longer powered approach.
+After touchdown, open **Operations** with **O**. Compare the measured slope
+and remaining fuel with the return estimate you saw in orbit. Before unloading,
+the estimate assumes you finish the delivery and take the planned cases back.
 
 A safe touchdown names the area. Visit **Campus → Tracking → Surface**
 to page through the landing log. Fly **First tracks** to measure the local
@@ -121,12 +158,14 @@ explore elsewhere. Existing bases keep their terrain and equipment.
    on the field map. **T** switches between chase and overhead. **H** shows
    mouse controls. **C** resets the camera.
 2. The engineer picks a route with **1–3**, turns the scanner with
-   **Q/E** and holds **Shift** for fine aim. Park inside 8 m. Centre the
+   **Q/E** and holds **Shift** for fine aim. Park within 8 m with stereo
+   optics or 12 m with telephoto. Centre the
    dot, press **F** and hold still for the scan. Use **M** to compare
    readings. For each scan the report estimates the water and energy
    balance for four days of growing greens. Gold deficits mean more
    supplies from Ardin. Solo, operate both seats.
-3. Measure a second site. Mark a surveyed site with **F**, drive back to
+3. Measure a second site. Stop within 8 m of a surveyed site,
+   mark it with **F**, drive back to
    Lark and park with **F**. For a stuck vehicle, stop and choose
    **Esc → Tow to Lark**.
 4. In the lab, use **Esc** to revisit a completed cargo delivery.
@@ -632,6 +671,10 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   altitude chart, post-landing spray and terrain and cloud stability.
   The motion comparison requires 1280 × 800 captures and reports the
   actual size if the viewport differs.
+- `./scripts/test-visuals --minimize rover_shop_views landing_views` builds
+  and brakes a hauler, checks its crew fit, flies it to a chosen landing
+  and inspects the survey log. The headless `rover_parts` suite drives
+  all 48 builds and exercises a guest disconnect and handoff.
 - `./scripts/test-visuals --minimize workshop_views` follows a failed
   flight, refit, recovery, research purchases and staging tests. The
   `partners` suite adds a two-seat research suggestion and science

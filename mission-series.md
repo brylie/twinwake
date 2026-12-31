@@ -385,7 +385,14 @@ Open the Oru page in Mission Control. **First tracks** and **Waystation core**
 can fly in either order. The first finds a site on the ground. The
 second establishes a radio link for the later deliveries.
 
-**First tracks.** Check that Lark carries Trail. Fly the lunar
+**First tracks.** Select Lark in assembly and choose **Load Trail frame**.
+Open [Build Trail](README.md#build-trail). Choose a drive, wheels, battery,
+survey mast and collector. Try a light, fast survey vehicle. Then change
+the drive and test it with a habitat on the rack. Which would you rather
+have waiting for you when you start construction? Compare the carrier’s
+Δv before launch and the estimated return margin in Oru orbit.
+
+Fly the lunar
 landing from **Oru and back** and seal a rock sample. The engineer selects **Board
 Trail**. On the first flight you unload the rover itself. Later flights
 find it parked beside the landing pad.
@@ -394,7 +401,8 @@ find it parked beside the landing pad.
   the displayed stopping distance as the slope changes. At speed, a
   sharp corner can demand more sideways force than the tyres can supply.
   Slow down before turning. T gives a view from above.
-- **Engineer** · Select A, B or C with 1–3. Once parked within 8 m,
+- **Engineer** · Select A, B or C with 1–3. Once parked within 8 m
+  with stereo optics or 12 m with telephoto,
   turn the mast with Q/E to centre the dot. Shift slows the movement.
   Press F and keep the instrument steady for 2.4 s. The mast holds its
   compass heading as the rover turns. Measure at least two separate sites.
@@ -408,7 +416,7 @@ find it parked beside the landing pad.
   measurement gives a place its name. Which resource will run short
   after four days growing greens? Which soil will make foundations faster?
   Stop and choose **Return without beacon** twice to fly another survey
-  before settling. To complete First tracks, park at a measured site and press
+  before settling. To complete First tracks, park within 8 m of a measured site and press
   **F** to plant the beacon. On a replay the existing beacon stays put.
   You can still add readings for the third site.
 

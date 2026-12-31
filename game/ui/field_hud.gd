@@ -299,7 +299,7 @@ func draw(v) -> void:
 	var destination := Ground.site_at(target,e)
 	var dist := p.distance_to(destination)
 	var title: String = Ground.title(target,e) if target>=0 else "Lark"
-	var radius := Expedition.PARK_M if target<0 else (Expedition.SURVEY_M if e.phase=="survey" else Expedition.WORK_M)
+	var radius := Expedition.PARK_M if target<0 else (Expedition.scan_range(e) if e.phase=="survey" else Expedition.WORK_M)
 	var near := dist<=radius
 	var here := Expedition.nearest(p,[],e)
 	var aligned := near and absf(Expedition.error_angle(r,target,e))<=Expedition.ALIGN
@@ -346,7 +346,8 @@ func draw(v) -> void:
 	elif op=="claim_site":
 		hint = "M compares sites. Mark this one or drive to another."
 		caption = "Mark site   F"
-		available = engineer and (e.site<0 or here==e.site)
+		available = engineer and (e.site<0 or here==e.site) and p.distance_to(Ground.site_at(here,e))<=Expedition.SURVEY_M
+		if not available: hint = "Move within 8 m of the site to place a beacon."
 		if e.site>=0 and here!=e.site: hint = "Return to the first beacon at "+Ground.title(e.site,e)+"."
 	elif here in e.samples:
 		hint = "This site is charted. Select another with 1–3."
@@ -529,7 +530,7 @@ func report(v, e: Dictionary, x: float, y: float, engineer: bool) -> void:
 			v.label(x+17,top+64,"4 days of greens",13,UI.MUTED)
 			v.label(x+140,top+64,"%+.1f L" % net.water,13,UI.GOLD if net.water<0 else UI.SEA,true)
 			v.label(x+213,top+64,"%+.1f kWh" % net.power,13,UI.GOLD if net.power<0 else UI.SEA,true)
-		else: v.label(x+17,top+64,"Stop inside 8 m and aim at the rock.",13,UI.MUTED)
+		else: v.label(x+17,top+64,"Stop inside %.0f m and aim at the rock." % Expedition.scan_range(e),13,UI.MUTED)
 		if e.phase=="survey":
 			v.button("field:site_"+str(i),Rect2(x+268,top,100,34),"Route   "+str(i+1),UI.FIELD,engineer,14)
 		v.line(x+17,top+75,x+369,top+75)

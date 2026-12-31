@@ -155,6 +155,7 @@ static func capacity_issue(p: Dictionary) -> String:
 
 
 static func set_plan(kit: Dictionary, p: Dictionary) -> void:
+	kit.erase("rover_kit")
 	kit.payload = "empty"
 	kit.manifest = p.duplicate(true)
 	kit.manifest.back = int(p.back)

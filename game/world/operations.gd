@@ -189,11 +189,12 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int, seat: String) 
 			if not rover:
 				rover = Trail.new()
 				site.add_child(rover)
-				rover.build("empty" if Expedition.scouting(e) else e.cargo)
+				rover.build("empty" if Expedition.scouting(e) else e.cargo,true,e.get("rover_kit",Expedition.Rover.Kit.STOCK))
 				tracks = Tracks.new()
 				site.add_child(tracks)
-			var r: Dictionary = e.rover if not e.rover.is_empty() else Expedition.Rover.initial("empty")
-			rover.update(site.ground,r,aboard,e.working>=0,pilot,Expedition.Soil.equipped(e),s.time)
+			var r: Dictionary = e.rover if not e.rover.is_empty() else Expedition.Rover.initial("empty",e.get("rover_kit",{}))
+			var mining: bool = Expedition.Soil.equipped(e) or ("rover_kit" in e and r.cargo=="empty")
+			rover.update(site.ground,r,aboard,e.working>=0,pilot,mining,s.time)
 			if camp.press and camp.press.visible and rover.collector:
 				camp.press.transfer(rover.collector.outlet,r)
 			var receiving := Vector3.ZERO

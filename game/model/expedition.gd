@@ -39,6 +39,7 @@ func touchdown(s: Dictionary) -> void:
 		e = begin("scout","scout",Outpost.initial())
 		e.base = s.expedition.base
 		e.platform = s.expedition.platform
+		if "rover_kit" in s.expedition: e.rover_kit = s.expedition.rover_kit.duplicate()
 		e.recon = true
 		s.expedition = e
 	e.region = where
@@ -57,6 +58,7 @@ static func begin(job: String, freight: String, base: Dictionary) -> Dictionary:
 		"project":job if job in Plan.KINDS else "","cores":base.cores.duplicate(),"sensors":base.sensors.duplicate(),
 		"rover":{},"setup":{},"crop":base.crop,"platform":Outpost.at_launch(base),"placed":-1.0,"started":-1.0}
 	if "region" in base: result.region = base.region.duplicate(true)
+	if "rover_kit" in base and job!="scout": result.rover_kit = base.rover_kit.duplicate()
 	if base.freight.flights:
 		result.stock = {}
 		for k: String in ["rack","depot","truss","pier","cold","fuel","parts"]: result.stock[k] = base.freight[k]
@@ -206,11 +208,15 @@ static func check_kit(e: Dictionary, who: String) -> String:
 	return ""
 
 
+static func scan_range(e: Dictionary) -> float:
+	return Assembly.TrailKit.part(e,"scanner").reach
+
+
 static func check_work(e: Dictionary, site: int) -> String:
 	if e.phase not in ["survey","haul","collect"] or site<0: return "Choose a field site first."
 	var r: Dictionary = e.rover
 	var distance := Rover.position(r).distance_to(Ground.site_at(site,e))
-	if distance>(SURVEY_M if e.phase=="survey" else WORK_M): return "Move inside the work circle."
+	if distance>(scan_range(e) if e.phase=="survey" else WORK_M): return "Move inside the work circle."
 	if not stopped(r): return "Brake and hold position."
 	if e.phase=="collect": return ""
 	if e.phase=="survey" and site in e.samples: return "This site is already surveyed."
@@ -240,7 +246,7 @@ static func command(s: Dictionary, events: Array, cmd: Dictionary) -> String:
 		if not scouting(e) and not e.synced: return "Download the site fix in Oru orbit first."
 		e.phase = "survey" if scouting(e) else "haul"
 		e.started = s.time
-		e.rover = Rover.initial("empty" if scouting(e) or e.job=="builder" else e.cargo)
+		e.rover = Rover.initial("empty" if scouting(e) or e.job=="builder" else e.cargo,e.get("rover_kit",{}))
 		if "trip" in e and e.cargo=="empty":
 			e.trip.done.append("empty")
 			e.phase = "collect"
@@ -322,7 +328,7 @@ static func command(s: Dictionary, events: Array, cmd: Dictionary) -> String:
 			if e.job=="builder": return "Use the lab menu to restart at this site."
 			if not stopped(r): return "Stop before requesting a recovery tow."
 			# Recover to the pad with the same cargo, battery and survey.
-			var tow := Rover.initial(r.cargo)
+			var tow := Rover.initial(r.cargo,e.get("rover_kit",{}))
 			for k: String in ["charge","odometer","remote","hopper"]: tow[k] = r[k]
 			Rover.settle(tow,e)
 			e.rover = tow
@@ -561,6 +567,8 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 		if s.ops.manifest.slots.size()!=1 or s.ops.manifest.slots[0].kind not in Cargo.HARDWARE: return false
 		if s.ops.state!="docked" or s.ops.target!="waystation": return false
 	if "region" in e and not Ground.Atlas.valid_region(e.region): return false
+	if "rover_kit" in e and not Assembly.TrailKit.valid(e.rover_kit): return false
+	if e.get("job")=="scout" and e.get("rover_kit")!=s.ops.get("rover_kit"): return false
 	if "mapped" in e and not Assembly.whole(e.mapped,0,7): return false
 	if "recon" in e and (e.recon!=true or e.get("job")!="scout" or e.get("site")!=-1): return false
 	if "region" in e and "landed" in s.get("oru",{}):
@@ -624,6 +632,7 @@ static func valid(s: Dictionary, allow_lab: bool=false) -> bool:
 		if s.ops.remote or e.chosen>=0 or (e.placed>=0 and job!="builder"): return false
 	elif e.phase!=("survey" if scouting(e) else "haul") or s.ops.remote or e.placed>=0 or e.chosen>=0: return false
 	var r: Dictionary = e.rover
+	if r.get("rover_kit")!=e.get("rover_kit") or ("rover_kit" in r)!=("rover_kit" in e): return false
 	var load: String = e.cargo if e.phase=="haul" else "empty"
 	if shipping and e.phase=="return" and e.trip.loaded: load = Cargo.case_name(e.trip.back)
 	if r.get("cargo")!=load or r.get("remote")!=s.ops.remote: return false

@@ -101,7 +101,7 @@ static func yield_per_metre(e: Dictionary, ground: Ground, axle: Transform3D) ->
 		if not loose(e,p): continue
 		var bite := ground.elevation(p)+RADIUS-shaft.y
 		kg += 0.5*KG_PER_M*ground.concentrate(p)*smoothstep(0.0,0.012,bite)
-	return kg
+	return kg*Assembly.TrailKit.part(e,"drums").yield_ratio
 
 
 static func loose(e: Dictionary, point: Vector2) -> bool:

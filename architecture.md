@@ -533,11 +533,18 @@ by 240. This groups fixes on either side of the date line and near a
 pole. A surface region is a seed and an actual landing fix. Both seats
 derive the same terrain, inclined touchdown plane, three work areas,
 rocks and mineral deposits. A gentler final approach on steep slopes
-uses additional propellant. The log records only successful landings
+uses additional propellant. The landing chart estimates the two plane
+changes, descent, climb and rendezvous. After landing, Operations uses
+the measured fuel load and actual orbital planes to update the return
+margin. Only scheduled deliveries can leave their outbound cargo on
+the surface. A planned return load counts against the estimate.
+The log records only successful landings
 and the three-bit set of surveyed sites. Names come from the region and
 survey index. Recording a discovery is independent of mission rewards.
 The host retains up to 10,000 entries. The repeated LAN snapshot includes
-the most recent 96. The beacon and base remain in the outpost record.
+the 96 most recently visited regions. A revisit brings its original
+readings back into the shared log. The beacon and base remain in the
+outpost record.
 Crews with an earlier base retain the original local coordinate system.
 
 The surface uses metres east and south of Lark. A 97 m circle marks
@@ -563,15 +570,31 @@ pitch. The walking camera pulls in at obstructions and eases back out
 after clearing them. The rover camera follows heading independently
 of pitch and bank.
 
+`RoverKit` stores five part IDs on Lark. A missing kit denotes the original
+226 kg Trail. An explicit empty dictionary denotes the bare 90 kg chassis.
+Partial kits survive design saves. Only complete kits fly. The host checks
+the Lark reservation, revision, technology and socket when an edit arrives.
+Both seats run local brake stands with the flight integrator on flat ground.
+Only part IDs cross the wire. `Assembly` and `Payload` calculate the actual
+launch and descent mass from those IDs. Unloading transfers that mass off
+Lark once. The outpost retains the kit after recovery. Later deliveries,
+tows and unlocked surface practice all use it. A survey elsewhere cannot
+replace a rover at the original beacon.
+
 Trail's wheelbase is 2.08 m and its track is 1.80 m. Each of four motors
-provides up to 75 N·m at a tyre radius of 0.365 m. Tractive force divided
+provides up to 57, 75 or 101 N·m at a tyre radius of 0.365 m. Tractive force divided
 by vehicle mass gives acceleration, limited by available grip and
 adjusted for slope and rolling resistance. Steering curvature uses
 tan(angle) / wheelbase and a lateral grip limit. Braking deceleration
-on level ground is the smaller of 1,280 N / mass and 0.88 g. Each
-7,600 N/m spring carries a quarter of the static load. The 496 kg
+on level ground is the smaller of 1,280 N / mass and 0.88 g times
+the tyre grip coefficient. Cleats multiply grip by 1.22 and rolling drag
+by 1.34. Each 7,600 N/m spring carries a quarter of the static load. The stock 496 kg
 crewed rover settles 50 mm. The habitat adds 285 kg, increasing sag to
 79 mm. The HUD estimates stopping distance from speed, load and grade.
+Motor and collector work drain a 2.4 or 4.2 MJ battery. The optional
+sieve multiplies collector power by 1.48 and yield by 1.26. The 12 m
+telephoto mast extends the 8 m survey radius. Placing the beacon still
+requires the crew to approach within 8 m.
 The delivery chart samples ground height every 0.5 m out to 256 m
 and caps longer profiles at 512 intervals. A continuous path check
 locates the first solid obstruction independently of chart resolution.

@@ -6,6 +6,7 @@ const Ground := preload("res://game/model/lunar_ground.gd")
 const Size := preload("res://game/model/dimensions.gd")
 const Assembly := preload("res://game/model/assembly.gd")
 const Soil := preload("res://game/model/regolith.gd")
+const Kit := Assembly.TrailKit
 const MAX_SPEED := 7.6
 const BRAKE := 1280.0
 const TORQUE := 75.0
@@ -22,12 +23,14 @@ const SEATED := Size.CREW_PAIR+2.0*Size.PACK_KG
 const WHEELS := [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]
 
 
-static func initial(load: String) -> Dictionary:
-	return {"x":Ground.HOME.x,"z":Ground.HOME.y,"h":0.0,"vertical":0.0,"yaw":0.0,"roll":0.0,"pitch":0.0,
+static func initial(load: String, kit: Dictionary={}) -> Dictionary:
+	var r := {"x":Ground.HOME.x,"z":Ground.HOME.y,"h":0.0,"vertical":0.0,"yaw":0.0,"roll":0.0,"pitch":0.0,
 		"speed":0.0,"steer":0.0,"odometer":0.0,"spin":0.0,"spring":0.0,"force":0.0,"grade":0.0,
 		"charge":1.0,"grounded":true,"remote":false,"cargo":load,"gas":0.0,"turn":0.0,"brake":true,"drive_ttl":0.0,
 		"pan":0.0,"angle":0.0,"pan_ttl":0.0,"blocked":"","away":0,
 		"hopper":0.0,"scoop":false,"depth":0.0,"unload":0.0,"stopped_cut":0}
+	if not kit.is_empty(): r.rover_kit = kit.duplicate()
+	return r
 
 
 static func position(r: Dictionary) -> Vector2:
@@ -40,7 +43,7 @@ static func aboard(r: Dictionary, seat: int) -> bool:
 
 static func mass(r: Dictionary) -> float:
 	var people := int(aboard(r,1))+int(aboard(r,2))
-	return Size.ROVER_KG+SEATED*0.5*people+Assembly.CARGO_KG[r.cargo]+r.hopper
+	return Assembly.freight_kg("scout",r)+SEATED*0.5*people+Assembly.CARGO_KG[r.cargo]+r.hopper
 
 
 static func sag(r: Dictionary) -> float:
@@ -48,7 +51,7 @@ static func sag(r: Dictionary) -> float:
 
 
 static func decel(r: Dictionary) -> float:
-	return minf(BRAKE/mass(r),0.88*Ground.G)
+	return minf(BRAKE/mass(r),0.88*Ground.G*Kit.part(r,"wheels").grip)
 
 
 static func braking_distance(r: Dictionary) -> float:
@@ -200,29 +203,32 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, peo
 	var normal := g*cos(here.y)*cos(here.z)
 	var old_yaw: float = r.yaw
 	if r.grounded:
-		var drive: float = 4.0*TORQUE*r.gas/Size.TYRE
-		var max_v := (MAX_SPEED if r.gas>=0.0 else 4.2)*lerpf(0.35,1.0,smoothstep(0,0.12,r.charge))
+		var motors := Kit.part(r,"drive")
+		var wheels := Kit.part(r,"wheels")
+		var drive: float = 4.0*motors.torque*r.gas/Size.TYRE
+		var max_v: float = (motors.speed if r.gas>=0.0 else 4.2)*lerpf(0.35,1.0,smoothstep(0,0.12,r.charge))
 		if r.scoop: max_v = minf(max_v,Soil.CRAWL)
 		if r.speed*r.gas>0: drive *= 1.0-smoothstep(0.77*max_v,max_v,absf(r.speed))
 		if r.brake: drive = 0.0
-		var accel := clampf(drive/kg,-0.79*normal,0.79*normal)-g*sin(here.y)
+		var traction: float = 0.79*normal*wheels.grip
+		var accel := clampf(drive/kg,-traction,traction)-g*sin(here.y)
 		r.speed += accel*dt
-		var drag := 0.045*normal
+		var drag: float = 0.045*normal*wheels.drag
 		if r.brake:
 			drag = decel(r)
 		elif absf(r.gas)<0.001:
 			drag += 0.31
 		r.speed = move_toward(r.speed,0.0,drag*dt)
-		r.speed = clampf(r.speed,-maxf(4.5,max_v),MAX_SPEED+0.9)
+		r.speed = clampf(r.speed,-maxf(4.5,max_v),minf(9.0,motors.speed+0.9))
 		# Lateral tyre grip sets a lower bound on turning radius at speed.
 		var curvature := tan(r.steer)/Size.WHEELBASE
-		var bound := 0.92*normal/maxf(0.1,r.speed*r.speed)
+		var bound: float = 0.92*normal*wheels.grip/maxf(0.1,r.speed*r.speed)
 		r.yaw = wrapf(r.yaw+r.speed*clampf(curvature,-bound,bound)*dt,-PI,PI)
 		# Motor work in joules. A reserve circuit provides a crawl home.
 		var work := absf(drive*r.speed)+absf(drive)*0.11
-		if r.scoop: work += 115.0+absf(r.speed)*380.0
+		if r.scoop: work += (115.0+absf(r.speed)*380.0)*Kit.part(r,"drums").power
 		var solar_watts := ground.resources(position(r)).y
-		r.charge = clampf(r.charge+(solar_watts-work)*dt/2400000.0,0.0,1.0)
+		r.charge = clampf(r.charge+(solar_watts-work)*dt/Kit.part(r,"battery").joules,0.0,1.0)
 	var p := position(r)
 	var direction := signf(prev_speed+r.speed)
 	var axis := Ground.forward(r.yaw)*direction

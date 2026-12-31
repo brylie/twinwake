@@ -401,7 +401,10 @@ static func lunar(state: Dictionary) -> Dictionary:
 				return cue("Sampling Oru","Wait for the drill to retract before lifting off.")
 			if not l.sample:
 				var where := Lander.Atlas.name_for(Lander.Atlas.surface(s)) if "landed" in s.get("oru",{}) else "On Oru"
-				return cue(where+"   ·   %.2f m/s touchdown" % l.touch,"Collect a rock while the parked ship continues around Oru.","sample_rock","Take sample")
+				var tip := "Collect a rock while the parked ship continues around Oru."
+				if "landed" in s.get("oru",{}):
+					tip = "Collect a rock. Check O for slope and return margin."
+				return cue(where+"   ·   %.2f m/s touchdown" % l.touch,tip,"sample_rock","Take sample")
 			if s.get("expedition",{}).get("phase")=="packed":
 				var load: String = Program.Assembly.MANIFEST[s.expedition.cargo]
 				if "trip" in s.expedition and s.expedition.cargo=="empty": load = "Sample pickup"

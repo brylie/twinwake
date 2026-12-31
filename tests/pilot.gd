@@ -62,6 +62,10 @@ func assemble(target: Dictionary = {}) -> void:
 			act("resize",{"id":item.id,"length":kit.length,"diameter":kit.diameter},engineer)
 		if kit.get("payload","empty") != "empty":
 			act("load_"+kit.kind,{"id":item.id,"payload":kit.payload},engineer)
+			if kit.payload=="scout" and "rover_kit" in item:
+				var plan: Dictionary = kit.get("rover_kit",Assembly.TrailKit.STOCK)
+				for slot: String in plan:
+					act("rover_part",{"id":item.id,"revision":d.revision,"slot":slot,"part":plan[slot]},engineer)
 	act("release",{},engineer)
 	check(Program.hardware_issue(d,host.records,host.research)=="","Assembled with earned hardware")
 

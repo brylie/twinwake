@@ -60,7 +60,7 @@ const NODES := {
 const STANDARD := {
 	"hop":["shield"], "edge":["decoupler","stretch"], "arc":["heron","wide"],
 	"orbit":["radial","sensors","power","mapper","bay"], "relay":["arm","port"],
-	"station":["cabin"], "oru":["lander"], "platform":["heavy_tank"]
+	"station":["cabin"], "oru":["lander"], "land":["trail"], "platform":["heavy_tank"]
 }
 const KIT_NODES := {"gravity":"sensors","light":"sensors","radio":"power","solar":"power"}
 

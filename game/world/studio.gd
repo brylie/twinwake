@@ -55,6 +55,21 @@ func setup(dimensions: Vector2i, in_bay: bool = true) -> void:
 	add_child(fill)
 
 
+func measurement_floor(height: float, turntable: bool) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://game/world/assembly_floor.gdshader")
+	mat.set_shader_parameter("backdrop",world_3d.environment.background_color)
+	mat.set_shader_parameter("turntable",turntable)
+	var surface := PlaneMesh.new()
+	surface.size = Vector2(90,90)
+	var base := MeshInstance3D.new()
+	base.mesh = surface
+	base.material_override = mat
+	base.position.y = height
+	add_child(base)
+	return mat
+
+
 func show_design(design: Dictionary, count: int, with_pair: bool = true) -> void:
 	var key := hash([design.parts, design.get("kits", []), design.get("lander",{}), with_pair])
 	if key == design_key and part_count == count:

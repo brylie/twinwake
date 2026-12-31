@@ -196,6 +196,20 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 				if l.remote and l.phase=="handover": what = "Clamps locked. The researchers stay on Oru."
 				c.paragraph(x,y+406,348,what,15,UI.PAPER,21)
 			return
+		if l.phase=="surface" and "landed" in s.get("oru",{}):
+			var region := Flight.Lander.Atlas.surface(s)
+			var slope := Flight.Lander.Atlas.slope(region)
+			var margin := Flight.Lander.surface_margin(s)
+			var packed: bool = s.get("expedition",{}).get("phase")=="packed"
+			c.metric(x,y+328,354,"Ground slope","%.1f°" % slope)
+			c.metric(x,y+358,354,"Lark payload","%.0f kg" % l.cargo_kg)
+			c.metric(x,y+388,354,"Margin after delivery" if packed else "Return margin","%+.0f m/s" % margin,UI.GOLD if margin<0 else UI.SEA)
+			var note := "Steep ground needed a longer burn. " if slope>=3.0 else "A gentle slope saved landing fuel. "
+			note += "The estimate covers liftoff and the turn back to the orbiter."
+			if margin<0:
+				note = "Little fuel for reunion. On the next try, lower the orbit or land nearer its track."
+			c.paragraph(x,y+435,348,note,15,UI.MUTED,21)
+			return
 		if s.get("expedition",{}).is_empty():
 			c.paragraph(x,y+348,348,Program.FLIGHTS.land.why,16,UI.PAPER)
 		else:
@@ -284,8 +298,7 @@ func controls(c: UI, state: Dictionary, pilot: bool) -> void:
 		c.paragraph(x,y+466,348,"Follow the prompts below. Approach on small jets and let the velocity settle before capture.",15,UI.MUTED)
 	elif "lander" in o.kits and not o.lander_gone:
 		var hardware: Dictionary = state.design.lander
-		var freight_kg: float = Assembly.CARGO_KG[o.freight]
-		if "manifest" in o: freight_kg = Program.Cargo.mass(Program.Cargo.ground(o.manifest))
+		var freight_kg := Flight.Lander.payload_kg(o)
 		var stage := {"xl":Program.Cargo.wide(o.get("manifest",{})),"fuel":Assembly.fuel_kg(hardware),"cargo_kg":freight_kg}
 		var landing: bool = not "manifest" in o or Program.Cargo.landing(o.manifest)
 		c.metric(x,y+368,354,"Lark propellant","%.0f kg reserved" % stage.fuel,UI.SEA)

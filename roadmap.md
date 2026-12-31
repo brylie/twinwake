@@ -230,7 +230,9 @@
   independently for each player, see a bearing home and use shaded maps
   to find each other. Low outcrops ride under the wheels. Braking distance
   and upcoming obstacles have separate readouts.
-
+- Assemble Trail from a chassis, drives, wheels, battery, survey mast
+  and collector. Test the brakes with two crew and an optional habitat.
+  Fly your build to a beacon and reuse it during construction and resupply.
 - Plot a course to any Oru coordinate and pay for both changes of
   plane. Log landings, name measured outcrops, compare supply needs
   and choose a beacon over one or several flights. Later missions

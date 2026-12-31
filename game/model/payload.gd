@@ -65,6 +65,7 @@ static func initial(d: Dictionary) -> Dictionary:
 		"passengers":0,"lander_gone":false}
 	result.merge(proximity())
 	var kit := Assembly.kit(d,"lander")
+	if "rover_kit" in kit: result.rover_kit = kit.rover_kit.duplicate()
 	if not kit.is_empty():
 		result.fairing_at = -1.0
 		result.spent = {}
@@ -98,7 +99,7 @@ static func passenger_mass(o: Dictionary) -> float:
 
 
 static func lander_mass(o: Dictionary, exchanged: int) -> float:
-	var wet: float = Assembly.LARK_DRY+Assembly.LARK_FUEL+Assembly.CARGO_KG[o.get("freight","empty")]
+	var wet: float = Assembly.LARK_DRY+Assembly.LARK_FUEL+Assembly.freight_kg(o.get("freight","empty"),o)
 	if "manifest" in o: wet += Cargo.wet_extra(o.manifest,exchanged)
 	return wet
 
@@ -315,6 +316,8 @@ static func valid(o: Variant, time: float, d: Dictionary) -> bool:
 		return false
 	var fitted := initial(d)
 	if o.get("freight")!=fitted.freight or not o.get("remote") is bool: return false
+	if ("rover_kit" in o)!=("rover_kit" in fitted): return false
+	if "rover_kit" in o and (not Assembly.TrailKit.valid(o.rover_kit) or o.rover_kit!=fitted.rover_kit): return false
 	if o.kits!=fitted.kits or o.get("cargo")!=fitted.cargo:
 		return false
 	if "lander" in d:

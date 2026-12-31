@@ -24,7 +24,7 @@ func operations() -> void:
 	var kg := Flight.Lander.dry(f.s.lander)
 	check(host.command(1,{"op":"deploy_rover"})!="","The engineer loads Trail even in free flight")
 	act("deploy_rover",{},2)
-	check(is_equal_approx(kg-Flight.Lander.dry(f.s.lander),Assembly.CARGO_KG[e.cargo]),"Cargo transferred once")
+	check(is_equal_approx(kg-Flight.Lander.dry(f.s.lander),Assembly.freight_kg(e.cargo,e)),"Cargo transferred once")
 	check(host.command(2,{"op":"deploy_rover"})!="","No duplicate transfer")
 	check(Link.valid_snapshot(host.snapshot()),"Rover telemetry")
 	if e.job=="scout":

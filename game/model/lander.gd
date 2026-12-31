@@ -28,6 +28,7 @@ const PLUME_CLEARANCE := 18.0
 const SPEED_LIMIT := 2.5
 const JOIN_RESERVE := 75.0
 const CLIMB_DV := 353.0
+const MIN_ASCENT := 530.0
 const SAMPLE_TIME := 2.75
 const COAST := ["parking","window","transfer"]+Course.COAST
 const PHASES := ["descent","surface","ascending","berth","docking","handover"]+COAST
@@ -67,7 +68,7 @@ static func budget(l: Dictionary) -> float:
 
 static func payload_kg(ops: Dictionary) -> float:
 	if "manifest" in ops: return Cargo.mass(Cargo.ground(ops.manifest))
-	return Assembly.CARGO_KG[ops.get("freight","empty")]
+	return Assembly.freight_kg(ops.get("freight","empty"),ops)
 
 
 static func margin(s: Dictionary, pin: Dictionary) -> float:
@@ -84,12 +85,36 @@ static func margin(s: Dictionary, pin: Dictionary) -> float:
 	var l := {"xl":Cargo.wide(plan),"cargo_kg":payload_kg(s.ops)}
 	l.fuel = capacity(l)
 	consume(l,descent)
-	l.cargo_kg = plan.get("back",0)*Cargo.CASE_KG
+	return budget(return_vehicle(s,l))-return_requirement(high,turn)
+
+
+static func return_vehicle(s: Dictionary, l: Dictionary) -> Dictionary:
+	# Cargo carried as ballast on an unrelated mission remains aboard.
+	# Predict the return only for a scheduled delivery. Once complete,
+	# use actual cases, crew and any fuel pumped on the surface.
+	var e: Dictionary = s.get("expedition",{})
+	if e.get("phase")!="packed" or e.get("job")=="platform": return l
+	var projected := l.duplicate()
+	projected.cargo_kg = s.ops.get("manifest",{}).get("back",0)*Cargo.CASE_KG
+	projected.remote = e.get("job")=="crew"
+	return projected
+
+
+static func return_requirement(high: float, turn: float) -> float:
+	# Turn is the chord between unit plane normals. The velocity change
+	# at the return node is the parking speed times this chord.
 	var low := Orbit.LUNAR_R+PARK
 	var top := Orbit.LUNAR_R+high
 	var circular := sqrt(Orbit.LUNAR_MU/low)
 	var depart := circular*(sqrt(2.0*top/(low+top))-1.0)
-	return budget(l)-CLIMB_DV-circular*turn-depart-JOIN_RESERVE
+	return maxf(MIN_ASCENT,CLIMB_DV+circular*turn+depart+JOIN_RESERVE)
+
+
+static func surface_margin(s: Dictionary) -> float:
+	var l: Dictionary = s.lander
+	var turn := 0.0
+	if "original" in l: turn = sqrt(maxf(0.0,2.0-2.0*Course.dot(l.original,l.normal)))
+	return budget(return_vehicle(s,l))-return_requirement(Orbit.metrics(l.parked).ap,turn)
 
 
 static func hold_distance(l: Dictionary) -> float:
@@ -150,7 +175,7 @@ static func command(s: Dictionary, events: Array, op: String, orbiter_port: floa
 		"ascend":
 			if l.phase!="surface" or not l.sample:
 				return "Secure a lunar sample before ascent."
-			if budget(l)<530.0:
+			if budget(l)<MIN_ASCENT:
 				return "Insufficient ascent reserve. Restore the orbiter checkpoint."
 			l.phase = "ascending"
 			Objectives.record(events,s,"ascend","Lifted off from Oru")
@@ -554,7 +579,7 @@ static func valid(l: Variant, s: Dictionary) -> bool:
 	if "manifest" in s.ops:
 		if not Logistics.valid_trip(s.expedition,s) or l.get("xl")!=Cargo.wide(s.ops.manifest): return false
 		if l.get("cargo_kg")!=Logistics.expected_cargo(s.expedition) or s.ops.cases!=0: return false
-	elif "xl" in l or l.get("cargo_kg")!=(Assembly.CARGO_KG[s.ops.freight] if packed else 0.0): return false
+	elif "xl" in l or l.get("cargo_kg")!=(payload_kg(s.ops) if packed else 0.0): return false
 	for k: String in ["fuel","gear_at","touch","date","arrival","dv","gap","closing","burn_at","sample_at"]:
 		if not Assembly.number(l.get(k),-1,1e12):
 			return false

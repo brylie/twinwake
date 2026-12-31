@@ -82,6 +82,8 @@ func _init(design: Dictionary, guided: bool = true, assignment: String = "", out
 		if assignment=="courier":
 			s.ops.collect = mini(2,s.expedition.get("stock",{}).get("cold",0))
 			s.ops.cases = 0
+	if "rover_kit" in s.ops and Expedition.scouting(s.expedition):
+		s.expedition.rover_kit = s.ops.rover_kit.duplicate()
 	if assignment == "hop":
 		s.recovery.auto = false
 	radar = not Assembly.kit(design, "mapper").is_empty()

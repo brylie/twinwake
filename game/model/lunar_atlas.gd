@@ -23,7 +23,7 @@ static func region(seed_value: int, point: Dictionary) -> Dictionary:
 
 static func same_field(a: Dictionary, b: Dictionary) -> bool:
 	if a.is_empty() or b.is_empty(): return a.is_empty() and b.is_empty()
-	return a.seed==b.seed and Course.same(a.point,b.point)
+	return a.seed==b.seed and sector(a.point)==sector(b.point)
 
 
 static func sector(point: Dictionary) -> Vector3i:
@@ -69,8 +69,14 @@ static func visit(chart: Dictionary, point: Dictionary, samples: Array) -> bool:
 	for i: int in samples: mask |= 1<<i
 	var entry := entry_at(chart,point)
 	if not entry.is_empty():
-		if (int(entry.mask)|mask)==int(entry.mask): return false
+		# Revisits belong in the recent window even if the observations
+		# have not changed. Retain the original pin and cumulative assays.
+		var recent: bool = is_same(chart.places.back(),entry)
+		if recent and (int(entry.mask)|mask)==int(entry.mask): return false
 		entry.mask = int(entry.mask)|mask
+		if not recent:
+			chart.places.erase(entry)
+			chart.places.append(entry)
 		return true
 	if chart.places.size()>=10000: chart.places.pop_front()
 	chart.places.append({"point":point.duplicate(),"mask":mask})

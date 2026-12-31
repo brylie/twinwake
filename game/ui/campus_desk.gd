@@ -240,7 +240,7 @@ func select(c: UI, id: String) -> void:
 
 
 func has_landing(c: UI) -> bool:
-	return c.link.state.outpost.site>=0 or not c.link.state.moon.places.is_empty()
+	return (c.link.state.assignment!="" and c.link.state.outpost.site>=0) or not c.link.state.moon.places.is_empty()
 
 
 func viewed_site(c: UI) -> Dictionary:
@@ -254,10 +254,11 @@ func landing_log(c: UI) -> void:
 	var o: Dictionary = c.link.state.outpost
 	log_entries.clear()
 	log_index = 0
-	if o.site>=0: log_entries.append({})
+	var home: bool = c.link.state.assignment!="" and o.site>=0
+	if home: log_entries.append({})
 	for i in range(moon.places.size()-1,-1,-1):
 		var entry: Dictionary = moon.places[i]
-		if "region" in o and o.region.seed==moon.seed and Ground.Atlas.Course.same(entry.point,o.region.point): continue
+		if home and "region" in o and Ground.Atlas.same_field(o.region,Ground.Atlas.region(moon.seed,entry.point)): continue
 		log_entries.append(entry)
 
 
@@ -373,4 +374,5 @@ func feeds(c: UI, o: Dictionary) -> void:
 	c.button("reset_feed",Rect2(x,584,301,40),"Reset camera    C",UI.FIELD,true,15)
 	c.button("program:waystation" if scope.orbital else "program:oru",Rect2(x,638,144,44),"Station map" if scope.orbital else "Oru missions",UI.FIELD,true,15)
 	c.button("logistics",Rect2(x+154,638,147,44),"Freight   J",UI.GOLD,true,15)
-	c.footer("Drag to look around. Scroll to zoom. Tracking never spends supplies.")
+	var warning: String = c.link.state.get("moon_warning","")
+	c.footer(warning if warning!="" else "Drag to look around. Scroll to zoom. Tracking never spends supplies.")

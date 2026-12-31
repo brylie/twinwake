@@ -12,6 +12,8 @@ const Program := preload("res://game/model/program.gd")
 const MissionMap := preload("res://game/ui/program_map.gd")
 const FreightDesk := preload("res://game/ui/freight_desk.gd")
 const FlightWorkshop := preload("res://game/ui/flight_workshop.gd")
+const RoverWorkshop := preload("res://game/ui/rover_workshop.gd")
+var trail := RoverWorkshop.new()
 var bench := FlightWorkshop.new()
 var radial_engines := false
 var logistics := FreightDesk.new()
@@ -122,6 +124,10 @@ func prepare_hangar() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if trail.scene:
+		if trail.scene.handle(event): accept_event()
+		else: super(event)
+		return
 	if logistics.showing or bench.page!="":
 		super(event)
 		return
@@ -178,6 +184,11 @@ func _draw() -> void:
 		prepare_hangar()
 		browsing = false
 	var design: Dictionary = link.state.design
+	if trail.scene:
+		if trail.current(self):
+			trail.draw(self)
+			return
+		trail.close(self)
 	if design.parts.is_empty() and not was_empty:
 		# A host clear also resets the guest's pending socket and old pan offset.
 		choice = ""
@@ -217,6 +228,7 @@ func _draw() -> void:
 	var help := "Select a part to reserve it. Your crewmate can work on a different part." if current=="" else str(Program.FLIGHTS[current].crew)
 	if current in Program.SUBORBITAL and not link.state.guided:
 		help = "Hand flight   ·   Test a cutoff with R. The pilot controls thrust with W / S and cuts with X."
+	if link.state.get("moon_warning","")!="": help = link.state.moon_warning
 	footer(help)
 
 
@@ -611,6 +623,8 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 	var waiting: bool = current=="hop" and "command" in fitted_kinds and "nose" in fitted_kinds and "engine" not in fitted_kinds and design.parts[-1].kind=="tank"
 	var building := selected.is_empty() and not steps.is_empty()
 	label(930,136,Program.FLIGHTS[current].name.to_upper() if building else ("FLIGHT BRIEF" if selected.is_empty() and current!="" else "INSPECTOR"),14,MUTED,true)
+	if selected.is_empty() and not building and design.get("lander",{}).get("payload")=="scout":
+		button("trail:open",Rect2(1096,113,139,34),"Inspect Trail",FIELD,true,14,"View the shared rover or reserve Lark to change parts.")
 	if selected.is_empty() and waiting:
 		choose_engine()
 	elif building:
@@ -685,10 +699,13 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 			button("freight:empty",Rect2(1122,309,110,36),"Unload",FIELD,true,15,"Clear Lark’s racks and keep the lander on your rocket.")
 		elif selected.kind=="lander":
 			var cargo: String = selected.payload
-			var idx := Assembly.FREIGHT.find(cargo)
-			label(930,208,"FREIGHT    /    %.0f kg" % Assembly.CARGO_KG[cargo],14,MUTED,true)
+			var loads := Assembly.FREIGHT.duplicate()
+			if current!="" and not Technology.allowed("trail",link.state.records,link.state.research):
+				loads.erase("scout")
+			var idx := loads.find(cargo)
+			label(930,208,"FREIGHT    /    %.0f kg" % Assembly.freight_kg(cargo,selected),14,MUTED,true)
 			for j in [-1,1]:
-				var key_name: String = Assembly.FREIGHT[posmod(idx+j,Assembly.FREIGHT.size())]
+				var key_name: String = loads[posmod(idx+j,loads.size())]
 				button("freight:"+key_name,Rect2(930 if j<0 else 1191,217,41,38),"‹" if j<0 else "›",FIELD,true,20,Assembly.MANIFEST[key_name])
 			centered(Rect2(975,217,212,38),Assembly.MANIFEST[cargo],16,SEA)
 			label(930,283,"%.2f m stage   ·   %d kg fuel   ·   %d kg wet" % [Assembly.length_m(selected),shape.reserve,Assembly.dry_kg(selected)+shape.reserve],14,PAPER,true)
@@ -697,8 +714,10 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 				label(930,313,"Food %.0f kg    ·    Water %.0f L" % [pack.food,pack.water],15,MUTED)
 				label(930,339,"Oxygen %.0f kg    ·    Cells %.0f kWh" % [pack.air,pack.power],15,MUTED)
 			elif cargo=="scout":
-				label(930,313,"Trail    %.2f × %.2f m deployed" % [Assembly.Size.ROVER_LENGTH,Assembly.Size.ROVER_WIDTH],15,MUTED)
-				label(930,339,"2 seats    ·    %.2f m wheels" % (2*Assembly.Size.TYRE),15,MUTED)
+				var kit: Dictionary = selected.get("rover_kit",Assembly.TrailKit.STOCK)
+				button("trail:open",Rect2(930,299,302,43),"Build Trail    ·    %d / 5 parts" % kit.size(),SEA if kit.size()==5 else GOLD,true,16)
+			elif cargo=="empty" and current=="scout":
+				button("freight:scout",Rect2(930,299,302,43),"Load Trail frame",GOLD,true,16)
 			else:
 				label(930,313,"Twin engines    ·    19 kN combined",15,MUTED)
 				label(930,339,"Separates above the return pod.",15,MUTED)
@@ -785,6 +804,7 @@ func stepper(y: int, title: String, field: String, low: float, high: float) -> v
 
 
 func close_section() -> void:
+	trail.close(self)
 	if section:
 		section.queue_free()
 		section = null
@@ -795,6 +815,11 @@ func close_section() -> void:
 func press(id: String) -> void:
 	var param := id.get_slice(":", 1)
 	match id.get_slice(":", 0):
+		"trail":
+			if param=="open":
+				dragging = false
+				trail.open(self)
+			else: trail.press(self,id)
 		"bench":
 			dragging = false
 			bench.press(self,id)
@@ -832,7 +857,7 @@ func press(id: String) -> void:
 				scene.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			if param=="open":
 				param = "cabin" if not Assembly.kit(link.state.design,"cabin").is_empty() else "command"
-			section.show_cabin(param)
+			section.show_cabin(param,Section.crew_rover(link.state))
 		"fit_close":
 			close_section()
 		"fit_load":
@@ -963,6 +988,9 @@ func press(id: String) -> void:
 
 
 func key(code: Key, echo: bool) -> void:
+	if trail.scene:
+		if not echo: trail.key(self,code)
+		return
 	if bench.page!="":
 		if bench.page=="tech" and code in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_ENTER]:
 			if not echo or code!=KEY_ENTER: bench.tree.key(self,code)
