@@ -704,7 +704,7 @@ func inspector(design: Dictionary, shape: Dictionary) -> void:
 				label(930,339,"Separates above the return pod.",15,MUTED)
 			if current=="":
 				var hint := "Fly Lark in Oru orbit"
-				if cargo!="empty": hint = "Free survey   ·   Choose a site" if cargo=="scout" else "Trial delivery   ·   Copper Ridge"
+				if cargo!="empty": hint = "Free survey   ·   Choose a site" if cargo=="scout" else "Trial delivery   ·   Pick a landing in orbit"
 				for required: String in ["solar","radio","port"]:
 					if Assembly.kit(design,required).is_empty():
 						hint = "To land, fit "+Assembly.NAMES[required].to_lower()
@@ -845,6 +845,8 @@ func press(id: String) -> void:
 			open_campus(true)
 		"network","orbit_feed","site_feed":
 			desk.watch(self,id!="site_feed")
+		"visit": desk.show_visit(self,int(param))
+		"assay": desk.inspect_sample(self,int(param))
 		"reset_feed":
 			desk.scope.reset()
 		"crop","pack","run_shift":

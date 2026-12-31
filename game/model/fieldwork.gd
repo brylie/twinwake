@@ -44,12 +44,12 @@ const HIGH := 1.96
 const REACH := 1.87
 
 
-static func vibration(r: Dictionary, station: int) -> float:
+static func vibration(r: Dictionary, station: int, e: Dictionary={}) -> float:
 	# A teaching signal in relative units, not a calibrated seismogram.
 	# Wheel loading and motion excite the soil. Geometric spreading and
 	# damping reduce the signal as Trail moves away from the receiver.
 	if not r.grounded: return 0.0
-	var distance := Rover.position(r).distance_to(Walk.sensor(station))
+	var distance := Rover.position(r).distance_to(Walk.sensor(station,e))
 	var contact := Rover.mass(r)/496.0
 	var motion := absf(r.speed)/Rover.MAX_SPEED
 	var axle := absf(r.force)*0.065+absf(r.vertical)*0.18
@@ -176,6 +176,12 @@ static func locked(e: Dictionary) -> Array:
 	return result
 
 
+static func needs_core(e: Dictionary) -> bool:
+	# A core from the original scouting trip counts too. Earlier outposts
+	# predate the local assay and keep their original commissioning test.
+	return "region" in e and e.project=="annex" and e.phase=="build" and e.build.get("stage")=="ready" and e.site not in e.cores
+
+
 static func material(e: Dictionary) -> String:
 	if e.build.is_empty(): return ""
 	return {"plan":"level","pave":"sinter","anchor":"driver","frame":"welder","ready":"check"}[e.build.stage]
@@ -187,19 +193,19 @@ static func fitting_name(e: Dictionary, i: int) -> String:
 
 
 static func point(e: Dictionary, tool: String, i: int, stand: bool=false) -> Vector2:
-	if tool=="core": return Walk.rock(i)
-	if tool=="sensor": return Walk.sensor(i)
+	if tool=="core": return Walk.rock(i,e)
+	if tool=="sensor": return Walk.sensor(i,e)
 	if tool in ["take","lift","sinter"]:
 		var dropped: Dictionary = e.build.dropped[i]
 		if not dropped.is_empty(): return Vector2(dropped.x,dropped.z)
 		var d := -1.0 if i==0 else 1.0
-		return Ground.site_at(e.site)+Ground.STORES+Vector2(d*(1.60 if stand else 0.435),0.632)
+		return Ground.site_at(e.site,e)+Ground.STORES+Vector2(d*(1.60 if stand else 0.435),0.632)
 	if tool=="mount":
 		var kind: String = "habitat" if e.project=="annex" else e.project
 		var angle := Plan.fitting(e.layout,kind,i,mini(STOPS-1,e.build.courses[i]))
 		var radial := Plan.axis(e.layout,kind,angle)
-		return Ground.site_at(e.site)+Plan.offset(e.layout,kind)+radial*(Plan.RING[kind]+(1.05 if stand else 0.0))
-	return Ground.site_at(e.site)+Plan.socket(e.layout,e.project,i,stand)
+		return Ground.site_at(e.site,e)+Plan.offset(e.layout,kind)+radial*(Plan.RING[kind]+(1.05 if stand else 0.0))
+	return Ground.site_at(e.site,e)+Plan.socket(e.layout,e.project,i,stand)
 
 
 static func progress(e: Dictionary) -> Array:
@@ -228,7 +234,7 @@ static func available_soil(e: Dictionary, i: int) -> float:
 
 static func targets(e: Dictionary, who: String) -> Array:
 	var tasks := []
-	if e.phase=="build":
+	if e.phase=="build" and not needs_core(e):
 		for i in range(2):
 			var tool := next(e,who,i)
 			if tool=="" or i in progress(e) or reserved(e,who,tool,i): continue
@@ -245,12 +251,13 @@ static func nearest(e: Dictionary, who: String, construction_only: bool=false) -
 	var best := {}
 	var distance := INF
 	for pair: Array in targets(e,who):
-		if construction_only and pair[0] in ["core","sensor"]: continue
+		var reference: bool = needs_core(e) and pair[0]=="core" and pair[1]==e.site
+		if construction_only and pair[0] in ["core","sensor"] and not reference: continue
 		var p := point(e,pair[0],pair[1])
 		var d := Walk.position(w).distance_to(p)
 		# Prefer a reachable target, then unfinished construction over
 		# optional geology when they are both further afield.
-		var score := d+(120.0 if e.phase=="build" and pair[0] in ["core","sensor"] and d>REACH else 0.0)
+		var score := d+(120.0 if e.phase=="build" and not reference and pair[0] in ["core","sensor"] and d>REACH else 0.0)
 		# A finished stack remains usable even with no loose material left.
 		# Guide the suit to it instead of the slightly nearer empty press.
 		if pair[0]=="sinter" and available_soil(e,pair[1])<Soil.BATCH: score += 60.0
@@ -261,7 +268,7 @@ static func nearest(e: Dictionary, who: String, construction_only: bool=false) -
 
 
 static func footprint_clear(e: Dictionary) -> String:
-	var centre := Ground.site_at(e.site)
+	var centre := Ground.site_at(e.site,e)
 	for item: Vector3 in Plan.bodies(e.layout,e.project):
 		var p := centre+Vector2(item.x,item.z)
 		if p.distance_to(Rover.position(e.rover))<item.y+1.79: return "Move Trail clear of the pad."
@@ -379,7 +386,7 @@ static func survey(s: Dictionary, events: Array, index: int) -> void:
 		e.working = -1
 	if e.waypoint==index: e.waypoint = -1
 	var id: String = ["survey_one","survey_two","survey_three"][e.samples.size()-1]
-	Objectives.record(events,s,id,"Measured light and ice at "+Ground.SITES[index].name)
+	Objectives.record(events,s,id,"Measured light and ice at "+Ground.title(index,e))
 
 
 static func step(s: Dictionary, events: Array, who: String, dt: float) -> void:
@@ -398,7 +405,7 @@ static func step(s: Dictionary, events: Array, who: String, dt: float) -> void:
 		var rate := -0.5 if w.reverse else 1.0
 		if w.tool=="sinter" and not w.reverse:
 			# Same die temperature, longer exposure at a shaded site.
-			rate = Ground.SITES[e.site].sun/93.0
+			rate = Ground.site(e.site,e).sun/93.0
 		w.age = clampf(w.age+dt*rate,0,SECONDS[w.tool])
 		return
 	w.age += dt
@@ -409,7 +416,7 @@ static func step(s: Dictionary, events: Array, who: String, dt: float) -> void:
 	match w.tool:
 		"core":
 			e.cores.append(w.index)
-			Objectives.record(events,s,"core","Suit 0%s sealed a core of %s" % [who,Walk.ROCKS[w.index].to_lower()])
+			Objectives.record(events,s,"core","Suit 0%s sealed a core of %s" % [who,Walk.mineral(w.index,e).to_lower()])
 			survey(s,events,w.index)
 			Walk.report(w,"Core sealed")
 		"sensor":

@@ -156,17 +156,29 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int, seat: String) 
 	if not jets.is_empty():
 		force = module.basis.transposed()*local*Vector3(jets.x,jets.y,jets.z)
 	module.motion(s,seconds,force)
-	if not site:
-		site = Terrain.new()
-		add_child(site)
 	var e: Dictionary = s.get("expedition",{})
+	var altitude := maxf(0,Orbit.distance(s)-Orbit.LUNAR_R)
+	# At this point the direct descent has cancelled transverse drift.
+	# Preload the same surface the feet and wheels will sample at contact.
+	if not site and (altitude<1200.0 or not "seed" in s.get("oru",{})):
+		var region := Lander.Atlas.surface(s)
+		if region.is_empty(): region = e.get("region",{})
+		site = Terrain.new(region)
+		add_child(site)
 	var focus := Vector2.ZERO
 	if Expedition.active(s) and not e.rover.is_empty():
 		focus = Expedition.Rover.position(e.rover)
 		if seat in e.walkers and e.phase!="commission":
 			focus = Expedition.Walk.position(e.walkers[seat])
-	site.update(s,local,maxf(0,Orbit.distance(s)-Orbit.LUNAR_R),focus)
-	if site.visible and not e.is_empty():
+	if site: site.update(s,local,altitude,focus)
+	if site and altitude<14.0:
+		# Ease the legs onto the plane sampled by the tyres and suit boots.
+		# Lift the pivot so all four feet, rather than one pair, touch.
+		var grade := site.ground.grade*(1.0-smoothstep(0.0,14.0,altitude))
+		var up := Vector3(-grade.x,1.0,-grade.y).normalized()
+		module.basis = Basis(Quaternion(Vector3.UP,up))*module.basis
+		module.position.y = Lark.FEET*(1.0/up.y-1.0)
+	if site and site.visible and not e.is_empty() and (s.lander.phase!="descent" or "region" in e and e.job!="scout"):
 		if not camp:
 			camp = Camp.new()
 			site.add_child(camp)
@@ -186,7 +198,7 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int, seat: String) 
 				camp.press.transfer(rover.collector.outlet,r)
 			var receiving := Vector3.ZERO
 			if Expedition.Soil.equipped(e) and r.hopper>0 and not r.scoop:
-				var centre := Expedition.Ground.site_at(e.site)
+				var centre := Expedition.Ground.site_at(e.site,e)
 				receiving = Vector3(centre.x,centre.y,Expedition.Soil.DROP)
 			site.terrain.set_shader_parameter("receiving",receiving)
 			tracks.update(site.ground,r,s.time)
@@ -209,7 +221,7 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int, seat: String) 
 	gap = relative(s,parked)
 	craft.visible = gap.length()<RANGE
 	if not craft.visible: return
-	var aim := Lander.tangent(l.normal,parked)
+	var aim := Lander.tangent(l.get("original",l.normal),parked)
 	var prograde := (local*Vector3(aim.x,aim.y,aim.z)).normalized()
 	if l.phase=="descent":
 		# Each vehicle has its own local horizon. Preserve the inertial

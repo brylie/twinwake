@@ -435,7 +435,7 @@ func boot_camera(e: Dictionary, dt: float) -> void:
 	if e.site>=0:
 		for k: String in Operations.Expedition.Tools.locked(e):
 			if k not in Operations.Expedition.Plan.KINDS: continue
-			var centre := Operations.Expedition.Ground.site_at(e.site)+Operations.Expedition.Plan.offset(e.layout,k)
+			var centre := Operations.Expedition.Ground.site_at(e.site,e)+Operations.Expedition.Plan.offset(e.layout,k)
 			roofs.append(Vector4(centre.x,centre.y,Operations.Expedition.Plan.RADIUS[k],terrain.ground.elevation(centre)+4.22))
 	var across := Vector2(frame.z.x,frame.z.z)
 	var clear_span := INF
@@ -497,7 +497,7 @@ func trail_camera(e: Dictionary, dt: float) -> void:
 			offset = lerpf(offset,5.92,blend)
 		var setting: bool = e.phase=="commission"
 		if setting:
-			var site := Operations.Expedition.Ground.site_at(e.site)
+			var site := Operations.Expedition.Ground.site_at(e.site,e)
 			var center := Operations.Expedition.Plan.offset(e.layout,e.project)
 			var mount: String = "habitat" if e.project=="annex" else e.project
 			plant_target = terrain.to_global(terrain.ground.point(site+center,4.59 if e.project=="annex" else 1.61))

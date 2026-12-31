@@ -342,17 +342,25 @@ to land and climb back.
 2. Launch east. The cover splits above 6.5 km. Keep Lark attached.
    Power the radio and fly the transfer and capture from **Around Oru**. Aim for
    a circular orbit near 15 km. Check both high and low points in **I**.
+   Press **G** to choose a landing. Pick a point near the blue track for a
+   cheaper trip. Compare the extra Δv with a polar landing. The engineer
+   sets the course, or chooses **Fly direct** to land downrange.
 3. At 1× the pilot chooses **Separate Lark** or presses **Space**.
    Springs open the joint. Small jets move the lander sideways so the
    exhaust will miss the ship. The engineer selects **Extend legs**.
-   The main engines start after nine seconds.
+   After nine seconds Lark can brake directly or coast to the next
+   burn. For a selected landing, watch the countdown and agree on warp.
+   A change of plane turns the orbit when the two paths cross.
 4. Check **O** together. First lose sideways speed to avoid skidding.
    With no air on Oru, only thrust can slow the fall. The landing computer
    lets gravity pull you down before braking. The feet must lock at least
-   two seconds before touchdown. Aim for 2.5 m/s or less.
+   two seconds before touchdown. Aim for 2.5 m/s or less. Below 115 m
+   check the slope on radar. A steep approach costs more fuel. Only a
+   safe touchdown adds the landing to **Tracking → Surface**.
 5. The engineer chooses **Take sample**. Wait for the drill to retract.
    The pilot selects **Lift off**. Lark climbs to a 3.1 km parking orbit.
    It circles faster down here, so you can catch up with the orbiter.
+   Lark may need to coast to the next crossing to turn back into its plane.
 6. **Plan reunion** and compare paths in **M**. Agree on fast coasts
    between the two timed burns. The first raises the high point. The
    second matches velocity. The ships hold about 23 m apart. The port
@@ -396,8 +404,11 @@ find it parked beside the landing pad.
   A second hold at the nearby instrument point installs a seismometer.
   Try comparing two passes at different speeds. The outcrop at Lark
   is for practice and does not qualify as one of the three sites.
-- **Together** · Compare sunlight and ice in **M**. Which resource will
-  run short if you grow food here? Park at a measured site and press
+- **Together** · Compare sunlight, ice and ore in **M**. Each new
+  measurement gives a place its name. Which resource will run short
+  after four days growing greens? Which soil will make foundations faster?
+  Stop and choose **Return without beacon** twice to fly another survey
+  before settling. To complete First tracks, park at a measured site and press
   **F** to plant the beacon. On a replay the existing beacon stays put.
   You can still add readings for the third site.
 

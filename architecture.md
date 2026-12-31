@@ -485,6 +485,23 @@ relative guidance arrest the separation speed, translate radially by
 and consumes Lark fuel. The craft slews to retrograde while moving
 clear. The camera follows the two origins through the change of frame.
 
+A pin in `LandingCourse` is a pair of integer millidegrees on the
+body-fixed sphere. The next node is the intersection of the current
+plane and the closest plane containing the target. Bracket the time
+on the Kepler ellipse. Rotate the transverse velocity there, retaining
+the radial component, and charge Lark for the impulse. Brake 0.175 radians
+before the pin and close the remaining distance with the engines.
+Keep the parked ship on its original path. After ascent any reverse
+plane change happens at an intersection before planning the rendezvous.
+A direct descent retains the original downrange approach.
+
+The chart uses a conservative estimate calibrated against the steepest
+landings from 5–26 km. Apply the rocket equation to the loaded descent,
+unload the pallet, add return cases and budget 353 m/s for ascent, the
+second plane change, the first rendezvous burn and 75 m/s in reserve.
+An estimate can warn the crew without ruling out a flight. The actual
+trajectory and any refuelling use the regular physical model.
+
 Assisted descent and ascent integrate thrust, fuel use and gravity.
 The two engines produce up to 19 kN combined with 2,240 m/s exhaust velocity. Landing
 requires deployed legs and speed ≤ 2.5 m/s. The drill takes 2.75 seconds.
@@ -509,6 +526,19 @@ orbiter with its remaining fuel. The empty lander departs on its own
 conic and remains on the Oru chart. Both ships use the same clock.
 
 ## Oru field and research
+
+Each host keeps a separate Oru seed for its program and sandbox.
+`LunarAtlas` groups nearby fixes using the rounded unit vector scaled
+by 240. This groups fixes on either side of the date line and near a
+pole. A surface region is a seed and an actual landing fix. Both seats
+derive the same terrain, inclined touchdown plane, three work areas,
+rocks and mineral deposits. A gentler final approach on steep slopes
+uses additional propellant. The log records only successful landings
+and the three-bit set of surveyed sites. Names come from the region and
+survey index. Recording a discovery is independent of mission rewards.
+The host retains up to 10,000 entries. The repeated LAN snapshot includes
+the most recent 96. The beacon and base remain in the outpost record.
+Crews with an earlier base retain the original local coordinate system.
 
 The surface uses metres east and south of Lark. A 97 m circle marks
 nominal radio coverage. Crossing it has no effect on motion, control
@@ -614,8 +644,9 @@ while the driver makes another trip.
 
 The host and renderer use the same sprung deck transform and 398 mm
 fork. A depth follower samples the ground under the moving axle. Each
-drum earns up to 9 kg per metre of actual travel, depending on tooth
-penetration. This requires ground contact at both ends of the step and
+drum recovers a nominal 9 kg per metre of travel at full tooth penetration.
+A distance-weighted ore index and local noise multiply the recovery
+by 0.60–1.43. Local light controls solar recharge and press speed. This requires ground contact at both ends of the step and
 clearance from the apron, geology sites, buildings and landing area.
 There is a 2.15 m/s crawl setting. At capacity the drums lift, the brake
 applies and a held throttle cannot run away. The 180 kg hopper adds

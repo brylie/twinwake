@@ -18,6 +18,12 @@ const BuildRecord := preload("res://game/model/build_record.gd")
 const LUNAR_FOLDER := "lunar-start"
 const LUNAR_CHECKPOINT := "res://game/lunar-start.json"
 var lunar_start := false
+const Moon := preload("res://game/model/lunar_atlas.gd")
+var program_moon := Moon.fresh()
+var free_moon := Moon.fresh()
+var moon_warning := ""
+var damaged_free_moon := false
+var logged_samples := -1
 var debug_shortcuts := false:
 	set(value): debug_shortcuts = value and OS.is_debug_build()
 var building := {}
@@ -68,6 +74,13 @@ func _init(directory: String = "", lunar: bool = false, program: bool = false) -
 	lunar_start = lunar
 	if lunar and directory!="": directory = directory.path_join(LUNAR_FOLDER)
 	archive = Archive.new(directory)
+	if archive.exists(Archive.FREE_MOON):
+		var sky := archive.read(Archive.FREE_MOON)
+		if Moon.valid(sky):
+			free_moon = sky
+		else:
+			damaged_free_moon = true
+			moon_warning = "Unreadable Free flight chart. Discoveries stay in memory."
 	if archive.exists(Archive.WORKSHOP):
 		var saved := Workshop.decode(archive.read(Archive.WORKSHOP))
 		if saved.is_empty():
@@ -105,6 +118,12 @@ func _init(directory: String = "", lunar: bool = false, program: bool = false) -
 			records = saved.records
 			outpost = saved.outpost
 			Outpost.normalize(outpost)
+			if Moon.valid(saved.get("moon")) and (not "region" in outpost or saved.moon.seed==outpost.region.seed):
+				program_moon = saved.moon
+			elif "moon" in saved or "region" in outpost:
+				if "region" in outpost: program_moon.seed = outpost.region.seed
+				program_error = "Unreadable lunar chart. Progress stays in memory."
+				damaged_program = true
 			if saved.format<7: saved.research = []
 			if Technology.valid(saved.get("research"),records):
 				research = saved.research
@@ -157,6 +176,7 @@ func connect_survey() -> void:
 
 func snapshot() -> Dictionary:
 	var result := {
+		"moon":Moon.snapshot(moon_chart()),"moon_warning":moon_warning,
 		"practices":practice_options(),
 		"lunar_start":lunar_start,
 		"building_error":building_error,"has_building":not building.is_empty(),
@@ -316,9 +336,51 @@ func select_flight(player: int, id: Variant, keep: bool=false) -> String:
 	return ""
 
 
+func moon_chart() -> Dictionary:
+	return free_moon if assignment=="" else program_moon
+
+
+func prepare_moon() -> void:
+	logged_samples = -1
+	var s := flight.s
+	if "lander" not in s.ops.kits or s.ops.lander_gone: return
+	if "oru" not in s: s.oru = {"target":{}}
+	var e: Dictionary = s.expedition
+	if assignment!="" and e.get("site",-1)>=0 and not "region" in e:
+		# Original programs have no recorded latitude. Keep those structures
+		# on their original terrain, with the original beacon and supply loop.
+		return
+	var chart := moon_chart()
+	if "seed" in s.oru and chart.places.is_empty(): chart.seed = s.oru.seed
+	s.oru.seed = chart.seed
+	if e.get("job")=="scout" and s.oru.target.is_empty():
+		if "region" in e: s.oru.target = e.region.point.duplicate()
+		elif not chart.places.is_empty(): s.oru.target = chart.places[-1].point.duplicate()
+
+
+func log_landing() -> void:
+	var s := flight.s
+	if s.lander.get("phase")!="surface" or not "landed" in s.get("oru",{}): return
+	var e: Dictionary = s.expedition
+	var samples: Array = e.get("samples",[])
+	if logged_samples==samples.size(): return
+	logged_samples = samples.size()
+	var chart := moon_chart()
+	var point: Dictionary = s.oru.landed
+	var changed := Moon.visit(chart,point,samples)
+	if not e.is_empty(): e.mapped = Moon.entry_at(chart,point).mask
+	if not changed or archive.root=="": return
+	# Geographic observations survive a failed return. Project awards,
+	# buildings and deliveries still go through award() at recovery.
+	if assignment!="":
+		store_program()
+	elif not damaged_free_moon:
+		moon_warning = archive.write(Archive.FREE_MOON,free_moon)
+
+
 func store_program() -> void:
 	if not damaged_program and archive.root!="":
-		var data := {"format":Program.FORMAT,"records":records,"research":research,"outpost":outpost}
+		var data := {"format":Program.FORMAT,"records":records,"research":research,"outpost":outpost,"moon":program_moon}
 		if not recovered_design.is_empty(): data.rocket = recovered_design
 		program_error = archive.write(Archive.PROGRAM, data)
 
@@ -493,10 +555,14 @@ func practice(task: String="practice", site: int=2, fresh: bool=false) -> String
 	var gate := practice_issue(task)
 	if gate!="": return gate
 	if task=="builder" and not building.is_empty() and not fresh: site = int(building.site)
+	elif "region" in outpost and not debug_shortcuts: site = int(outpost.site)
 	var reason := start_simulator(Program.blueprint("scout" if task in ["practice","builder"] else task,design.next_id))
 	if reason!="": return reason
 	var s := flight.s
 	s.expedition = Expedition.yard(site,lab_round) if task=="builder" else Expedition.training_field(s.ops.freight,site,lab_round)
+	if "region" in outpost and not debug_shortcuts:
+		s.expedition.region = outpost.region.duplicate(true)
+		flight.field.ground = Expedition.Ground.new(outpost.region)
 	var issue := Flight.Lander.command(s,flight.events,"detach",flight.port_offset())
 	if issue!="":
 		finish_practice()
@@ -782,6 +848,7 @@ func command(player: int, cmd: Dictionary) -> String:
 			locks.clear()
 			guided = cmd.guided
 			flight = Flight.new(design,guided,assignment,outpost)
+			prepare_moon()
 			logging_attempt = assignment in Program.SUBORBITAL+["orbit"]
 			if crew.size()==2 and assignment in Program.SUBORBITAL:
 				flight.s.recovery.auto = false
@@ -884,6 +951,7 @@ func advance(delta: float) -> void:
 		if not lab_return.is_empty():
 			save_building(true)
 			return
+		log_landing()
 		write_delay -= delta
 		if write_delay <= 0.0:
 			flush_survey()
@@ -933,6 +1001,7 @@ func restore(op: String) -> String:
 		scored = op == "finish"
 		design = loaded.design
 		flight = loaded.flight
+		prepare_moon()
 		guided = flight.s.guided
 		logging_attempt = op!="finish" and assignment in Program.SUBORBITAL+["orbit"]
 		connect_survey()

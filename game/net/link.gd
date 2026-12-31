@@ -246,7 +246,8 @@ func receive(message: Dictionary) -> void:
 
 
 static func valid_snapshot(body: Dictionary) -> bool:
-	if not body.get("practices",[]) is Array: return false
+	if not Session.Moon.valid(body.get("moon"),true) or not body.get("moon_warning") is String: return false
+	if not body.get("practices") is Array: return false
 	for task: Variant in body.get("practices",[]):
 		if not task is String or task not in Session.Program.PRACTICE_MISSIONS: return false
 	if not body.get("lunar_start",false) is bool: return false
@@ -284,6 +285,7 @@ static func valid_snapshot(body: Dictionary) -> bool:
 		return false
 	if body.vessel.get("body") not in [Session.Flight.Orbit.HOME,Session.Flight.Orbit.MOON] or not Session.Flight.Lander.valid(body.vessel.get("lander"),body.vessel):
 		return false
+	if body.vessel.get("oru",{}).get("seed",body.moon.seed)!=body.moon.seed: return false
 	if not Session.Expedition.valid(body.vessel,true): return false
 	if not body.get("radar") is bool or not body.get("survey_error") is String or Survey.decode(body.get("survey")).is_empty():
 		return false

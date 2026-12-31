@@ -40,7 +40,7 @@ func sample(e: Dictionary, time: float, seat: String) -> void:
 	var p := Walk.position(e.walkers[seat]) if seat in e.walkers else Rover.position(e.rover)
 	var site: int = e.sensors[0]
 	for id: int in e.sensors:
-		if p.distance_to(Walk.sensor(id))<p.distance_to(Walk.sensor(site)): site = id
+		if p.distance_to(Walk.sensor(id,e))<p.distance_to(Walk.sensor(site,e)): site = id
 	if receiver!=site or time<last_reading or time-last_reading>0.5:
 		receiver = site
 		trace.resize(80)
@@ -49,13 +49,13 @@ func sample(e: Dictionary, time: float, seat: String) -> void:
 	if time-last_reading<0.064: return
 	last_reading = time
 	trace.remove_at(0)
-	trace.append(Tools.vibration(e.rover,receiver))
+	trace.append(Tools.vibration(e.rover,receiver,e))
 
 
 func monitor(v, e: Dictionary, x: float, y: float) -> void:
 	if receiver<0 or receiver not in e.sensors: return
 	var r: Dictionary = e.rover
-	var distance := Rover.position(r).distance_to(Walk.sensor(receiver))
+	var distance := Rover.position(r).distance_to(Walk.sensor(receiver,e))
 	var last_signal := trace[-1]
 	v.plate(Rect2(x,y,328,90))
 	v.label(x+13,y+23,"S 0%d   ·   Ground vibration" % (receiver+1),14,UI.SEA,true)
@@ -153,15 +153,16 @@ static func destination(e: Dictionary, who: String, id: int) -> Dictionary:
 	if id==0: return {"name":"Trail","at":Rover.position(e.rover)}
 	if id in [1,2,3,4]:
 		var i := id-1
-		var point := Walk.sensor(i) if i in e.cores else Walk.rock(i)
-		return {"name":"Station 0%d" % id if i in e.cores else Walk.ROCKS[i],"at":point}
+		var point := Walk.sensor(i,e) if i in e.cores else Walk.rock(i,e)
+		return {"name":"Station 0%d" % id if i in e.cores else Walk.mineral(i,e),"at":point}
 	if id==5 and maxi(e.site,e.chosen)>=0:
 		var site := maxi(e.site,e.chosen)
 		if e.phase=="build":
+			if Tools.needs_core(e): return {"name":"Lab reference core","at":Walk.rock(e.site,e)}
 			var job := Tools.nearest(e,who,true)
 			if not job.is_empty() and job.tool not in ["core","sensor"]:
 				return {"name":Plan.NAMES[e.project],"at":job.point}
-		return {"name":Ground.SITES[site].name,"at":Ground.site_at(site)}
+		return {"name":Ground.title(site,e),"at":Ground.site_at(site,e)}
 	if id==6:
 		var other := "1" if who=="2" else "2"
 		if other in e.walkers: return {"name":"Partner","at":Walk.position(e.walkers[other])}
@@ -273,6 +274,9 @@ static func side_text(e: Dictionary, i: int) -> String:
 
 static func sites(v, e: Dictionary, who: String) -> void:
 	if e.phase!="build": return
+	if Tools.needs_core(e):
+		tag(v,Walk.rock(e.site,e),1.98,"Lab core   ·   "+Walk.mineral(e.site,e),UI.GOLD)
+		return
 	if e.build.stage=="pave":
 		var here := Walk.position(e.walkers[who]) if who in e.walkers else Rover.position(e.rover)
 		for i in 2:
@@ -302,7 +306,7 @@ static func sites(v, e: Dictionary, who: String) -> void:
 		return
 	var tool := Tools.material(e)
 	if tool=="check":
-		tag(v,Ground.site_at(e.site)+Plan.offset(e.layout,e.project),3.7,"Frame ready",UI.SEA)
+		tag(v,Ground.site_at(e.site,e)+Plan.offset(e.layout,e.project),3.7,"Frame ready",UI.SEA)
 		return
 	var current := Tools.progress(e)
 	var point := Walk.position(e.walkers[who]) if who in e.walkers else Rover.position(e.rover)
@@ -392,7 +396,7 @@ func draw(v) -> void:
 	var title := "Field survey"
 	var reason := ""
 	if tool!="":
-		title = phase_text(e) if tool not in ["core","sensor"] else Walk.ROCKS[nearest.index]
+		title = phase_text(e) if tool not in ["core","sensor"] else Walk.mineral(nearest.index,e)
 		hint = task_text(tool)
 		if tool=="take":
 			title = "%s   ·   %s" % [Plan.NAMES[e.project],Tools.CASES[e.project][nearest.index]]
@@ -447,6 +451,9 @@ func draw(v) -> void:
 	if e.phase=="build" and not following and not ready and tool in ["","core","sensor"] and route<0:
 		title = phase_text(e)
 		hint = "Your partner has the last job. Press 6 to find them."
+		if Tools.needs_core(e):
+			title = "Calibrate the lab   ·   "+Walk.mineral(e.site,e)
+			hint = "5   Find the reference rock. Stand beside it and hold F."
 	if w.fade>0 and not busy:
 		var result: String = w.result
 		if result in ["Too loose","Too tight","Missed band"]: result += "   ·   Try again. Release inside the teal band."
@@ -540,7 +547,7 @@ static func supplies(v, e: Dictionary, centre: Vector2, ratio: float, labels: bo
 		var drop: Dictionary = e.build.dropped[i]
 		if drop.is_empty(): continue
 		var p := Vector2(drop.x,drop.z)
-		if p.distance_to(Ground.site_at(e.site))<Plan.ZONE: continue
+		if p.distance_to(Ground.site_at(e.site,e))<Plan.ZONE: continue
 		var pos := centre+p*ratio
 		v.box(Rect2(pos-Vector2(5,5),Vector2(10,10)),UI.GOLD,2,UI.BG)
 		if labels:
@@ -566,13 +573,13 @@ func field_map(v, e: Dictionary, who: String) -> void:
 	for axis: Vector2 in [Vector2.RIGHT,Vector2.DOWN]:
 		v.draw_line(centre-axis*135,centre+axis*135,UI.EDGE,1)
 	if radius<=340:
-		for rock: Vector3 in Ground.ROCKS: v.draw_circle(centre+Vector2(rock.x,rock.z)*ratio,rock.y*ratio,UI.MUTED)
+		for rock: Vector3 in Ground.rocks_for(e): v.draw_circle(centre+Vector2(rock.x,rock.z)*ratio,rock.y*ratio,UI.MUTED)
 	else:
 		v.box(Rect2(centre-Vector2(4,4),Vector2(8,8)),UI.PAPER,2)
 		v.label(centre.x+15,centre.y+9,"Lark",13,UI.PAPER,true)
 	var site := maxi(e.site,e.chosen)
 	if site>=0 and radius<=340:
-		var base := centre+Ground.site_at(site)*ratio
+		var base := centre+Ground.site_at(site,e)*ratio
 		v.draw_arc(base,Plan.ZONE*ratio,0,TAU,32,Color(UI.SKY,0.65),1.2,true)
 		for k: String in Plan.KINDS:
 			var point := base+Plan.offset(e.layout,k)*ratio
@@ -584,7 +591,7 @@ func field_map(v, e: Dictionary, who: String) -> void:
 		v.draw_arc(marker,10,0,TAU,26,UI.GOLD,2.1,true)
 	if radius<=340:
 		for i in range(4):
-			var spot := centre+Walk.rock(i)*ratio
+			var spot := centre+Walk.rock(i,e)*ratio
 			v.draw_circle(spot,5,UI.SEA if i in e.cores else UI.GOLD)
 			v.label(spot.x-4,spot.y-13,str(i+1),13,UI.PAPER,true)
 	supplies(v,e,centre,ratio,true)
@@ -602,12 +609,12 @@ func field_map(v, e: Dictionary, who: String) -> void:
 		var available := not destination(e,who,k).is_empty()
 		v.button("field:route_"+str(k),Rect2(x+13+i*124,y+333,120,31),label,UI.SEA if route==k else UI.FIELD,available,13)
 	for i in range(4):
-		var id: String = Ground.SITES[i].name if i<3 else "Lark"
+		var id: String = Ground.title(i,e) if i<3 else "Lark"
 		var label := "Station live" if i in e.sensors else ("Collected" if i in e.cores else "Open")
 		var at := y+371+34*i
 		var row := Rect2(x+13,at,368,31)
 		var hover: bool = v.hot("field:route_"+str(i+1),row)
 		v.box(row,UI.FIELD.lightened(0.13) if hover else UI.FIELD,6,UI.SEA if route==i+1 else UI.EDGE)
 		v.label(x+20,at+21,str(i+1)+"   "+id,13,UI.PAPER,true)
-		v.label(x+157,at+21,Walk.ROCKS[i],13,UI.MUTED)
+		v.label(x+157,at+21,Walk.mineral(i,e),13,UI.MUTED)
 		v.label(x+284,at+21,label,13,UI.SEA if i in e.cores else UI.GOLD,true,89,HORIZONTAL_ALIGNMENT_RIGHT)

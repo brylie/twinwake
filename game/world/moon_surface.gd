@@ -15,15 +15,16 @@ var basalt := ShaderMaterial.new()
 var grains := ShaderMaterial.new()
 var spray := MultiMeshInstance3D.new()
 var rock_seed := RandomNumberGenerator.new()
-var ground := Ground.new()
+var ground: Ground
 var patch := Patch.new()
 var rubble_cells := {}
 var chips: ArrayMesh
 var origin := {}
 
 
-func _init() -> void:
-	rock_seed.seed = 40671
+func _init(region: Dictionary={}) -> void:
+	ground = Ground.new(region)
+	rock_seed.seed = Ground.Atlas.code(region) if not region.is_empty() else 40671
 	terrain.shader = Soil
 	terrain.set_shader_parameter("mineral",ReliefNoise.volume())
 	basalt.shader = Soil
@@ -70,7 +71,7 @@ func stone() -> ArrayMesh:
 
 
 func scatter() -> void:
-	for rock: Vector3 in Ground.ROCKS:
+	for rock: Vector3 in ground.boulders:
 		var boulder := MeshInstance3D.new()
 		boulder.mesh = stone()
 		boulder.material_override = basalt

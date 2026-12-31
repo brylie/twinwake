@@ -68,6 +68,10 @@ func assemble(target: Dictionary = {}) -> void:
 
 func prepare(id: String) -> void:
 	host = Session.new(folder)
+	# Exercise a reproducible world in long flight chains. Geography tests
+	# cover many seeds independently of the test driver's approach route.
+	if host.program_moon.places.is_empty(): host.program_moon.seed = 734051
+	if host.free_moon.places.is_empty(): host.free_moon.seed = 159373
 	host.join()
 	act("assignment",{"id":id})
 	check(host.assignment == id,"assignment "+id)
@@ -500,9 +504,11 @@ func landing(field_job: Callable=Callable()) -> void:
 	check(host.command(2,{"op":"ascend"})!="","pilot and sample required")
 	host.advance(4.0)
 	act("gear",{},2)
-	for i in range(500):
+	for i in range(650):
+		if l.phase in Flight.Lander.Course.OUTBOUND and f.restriction()=="" and f.rate==1:
+			for who in host.crew: act("warp",{"rate":200},who)
 		host.advance(1.0)
-		if f.s.impacted or l.phase!="descent":
+		if f.s.impacted or l.phase not in ["descent"]+Flight.Lander.Course.OUTBOUND:
 			break
 	print("  Feet ",l.phase," ",l.touch," m/s  fuel ",l.fuel,"  altitude ",Orbit.metrics(f.s).alt)
 	check(l.phase=="surface" and not f.s.impacted and l.touch<=2.5,"lunar touchdown")
@@ -521,9 +527,11 @@ func landing(field_job: Callable=Callable()) -> void:
 		field_job.call()
 		if failures: return
 	act("ascend")
-	for i in range(240):
+	for i in range(280):
+		if l.phase=="plane_home" and f.restriction()=="" and f.rate==1:
+			for who in host.crew: act("warp",{"rate":200},who)
 		host.advance(1)
-		if f.s.impacted or l.phase!="ascending":
+		if f.s.impacted or l.phase not in ["ascending","plane_home"]:
 			break
 	host.advance(6)
 	print("  Return ",l.phase," ",Orbit.metrics(f.s)," fuel ",l.fuel)

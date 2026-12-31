@@ -20,6 +20,14 @@ static func cue(title: String, detail: String, op: String="", caption: String=""
 static func separate_lark(state: Dictionary, title: String, detail: String) -> Dictionary:
 	var issue := Flight.lark_issue(state)
 	if issue!="": return cue("Lark still coupled",issue)
+	var pin: Dictionary = state.vessel.get("oru",{}).get("target",{})
+	if not pin.is_empty():
+		detail = "Landing   "+Lander.Course.coordinates(pin)+"   ·   Review with G."
+		if Lander.margin(state.vessel,pin)<0.0:
+			title = "Low return margin"
+			detail = "Review G. Lower the orbit or pick a closer landing."
+	else:
+		detail = "Press G to pick a coordinate, or separate to brake on the current track."
 	return cue(title,detail,"detach","Separate Lark")
 
 
@@ -366,23 +374,34 @@ static func lunar(state: Dictionary) -> Dictionary:
 	var l: Dictionary = s.lander
 	var a := Orbit.metrics(s)
 	match l.phase:
+		"plane_out","brake_point","plane_home":
+			var burn: String = {"plane_out":"Turn toward the site","brake_point":"Brake for landing","plane_home":"Match the orbiter’s plane"}[l.phase]
+			var wait := maxf(0,l.date-s.time)
+			if not l.gear and l.phase!="plane_home":
+				return cue(burn+"   ·   T−%.1f s" % wait,"Extend the legs before braking over the selected site.","gear","Extend legs")
+			return cue(burn+"   ·   T−%.1f s" % wait,"Both seats can vote for warp. The clock slows before the burn." if wait>6.0 else "Watch the crossing. Guidance will burn at zero.")
 		"descent":
 			if "release" in l:
 				var remaining: float = Lander.RELEASE_TIME-(s.time-l.parked.time)
 				var text := "Jets move us clear so the exhaust misses the orbiter."
-				return cue("Lark free   ·   Braking in %.1f s" % remaining,text,"gear" if not l.gear else "","Extend legs" if not l.gear else "")
+				return cue("Lark free   ·   Clear in %.1f s" % remaining,text,"gear" if not l.gear else "","Extend legs" if not l.gear else "")
 			if not l.gear:
 				return cue("Lander free   ·   %.1f m/s sideways" % a.vt,"Extend the legs. Oru has no air to fill a parachute.","gear","Extend legs")
 			if a.vt>1:
 				return cue("Braking   ·   %.1f m/s sideways" % a.vt,"Cancel horizontal motion to keep the feet from sliding.")
 			if s.throttle<0.01:
 				return cue("Free fall   ·   %.1f m/s down" % -a.vr,"The landing computer waits to save fuel before braking.")
+			if a.alt<115.0 and "seed" in s.get("oru",{}):
+				var grade := Lander.Atlas.slope(Lander.Atlas.surface(s))
+				return cue("Radar   ·   %.1f° slope   ·   %.2f m/s down" % [grade,-a.vr],
+					"Sloped ground. A slower touchdown costs extra fuel." if grade>=3 else "Gentle ground. Watch the descent rate as the legs settle.")
 			return cue("Powered descent   ·   %.2f m/s down" % -a.vr,"Thrust slows the fall. Touch down below 2.5 m/s.")
 		"surface":
 			if not l.sample and l.sample_at>=0.0:
 				return cue("Sampling Oru","Wait for the drill to retract before lifting off.")
 			if not l.sample:
-				return cue("On Oru   ·   %.2f m/s touchdown" % l.touch,"Collect a rock while the parked ship continues around Oru.","sample_rock","Take sample")
+				var where := Lander.Atlas.name_for(Lander.Atlas.surface(s)) if "landed" in s.get("oru",{}) else "On Oru"
+				return cue(where+"   ·   %.2f m/s touchdown" % l.touch,"Collect a rock while the parked ship continues around Oru.","sample_rock","Take sample")
 			if s.get("expedition",{}).get("phase")=="packed":
 				var load: String = Program.Assembly.MANIFEST[s.expedition.cargo]
 				if "trip" in s.expedition and s.expedition.cargo=="empty": load = "Sample pickup"
@@ -392,6 +411,8 @@ static func lunar(state: Dictionary) -> Dictionary:
 				var msg := "%.0f kg in cases   ·   %.0f kg refuelled   ·   %.0f m/s Δv" % [pickup.back*Program.Cargo.CASE_KG,pickup.taken,Lander.budget(l)]
 				return cue("Trail parked   ·   Ready for ascent",msg,"ascend","Lift off")
 			if s.ops.remote: return cue("Researchers inside","Return Lark uncrewed using the relay.","ascend","Remote lift")
+			if "log_only" in s.expedition:
+				return cue("Readings logged   ·   No new beacon","Compare the landing log in Tracking before flying again.","ascend","Lift off")
 			return cue("Sample aboard   ·   %.0f m/s reserve" % Lander.budget(l),"Launch into a lower orbit to catch up with the ship.","ascend","Lift off")
 		"ascending":
 			return cue("Climbing   ·   %.0f m/s sideways" % a.vt,"Build horizontal speed to stay in a 3.1 km parking orbit.")

@@ -13,7 +13,7 @@ const Logistics := Outpost.Logistics
 const Expedition := preload("res://game/model/expedition.gd")
 const SLIDE := preload("res://game/model/rendezvous.gd").SIDE
 const SYSTEMS := ["course","queue","call_cut","trial","deploy","auto_chutes","plan","deorbit","rendezvous",
-	"meet_harbor","meet_kite","meet_waystation","dock","gear","sample_rock","plot_join","beam"]+Expedition.ENGINEER+Payload.ACTIONS+SLIDE
+	"meet_harbor","meet_kite","meet_waystation","dock","gear","sample_rock","plot_join","beam","aim_landing","clear_landing"]+Expedition.ENGINEER+Payload.ACTIONS+SLIDE
 const Technology := preload("res://game/model/technology.gd")
 const FORMAT := 7
 const TRIAL_LIMIT := 60
@@ -114,9 +114,9 @@ const FLIGHTS := {
 		"parts":["chute","shield","gravity","light"], "steps":["home_orbit","transfer_burn","encounter","capture_burn","lunar_orbit","return_burn","return","safe"]},
 	"land":{
 		"name":"Oru and back", "needs":["oru","station"], "award":"Trail rover and Waystation",
-		"goal":"Fit Lark above the pod. Separate in low Oru orbit, land and take a sample. Dock again to bring it home.",
+		"goal":"Fit Lark above the pod. Pick a landing on Oru with G or follow your ground track. Land, sample and dock again.",
 		"why":"Oru has no air. Burn against orbital motion first, then control vertical speed with thrust. Save fuel to reach the waiting orbiter.",
-		"crew":"Engineer deploys legs, takes a sample and plans reunion. Pilot flies both ships and docks.",
+		"crew":"Engineer plots the landing, deploys legs, takes a sample and plans reunion. Pilot separates Lark and docks.",
 		"parts":["chute","shield","radio","solar","port","lander"], "steps":["lunar_orbit","detach","landed","sample_rock","ascend","rejoin","return_burn","safe"]},
 	"scout":{
 		"name":"First tracks", "needs":["land"], "award":"Construction site",

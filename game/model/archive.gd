@@ -12,6 +12,7 @@ const COAST := "campaign.json"
 const RECORD := "oru.json"
 const FINISH := "recovery.json"
 const SURVEY := "ardin.json"
+const FREE_MOON := "free-oru.json"
 const PROGRAM := "program.json"
 const BUILDER := "building-lab.json"
 const WORKSHOP := "workshop.json"
@@ -33,6 +34,9 @@ func write(name: String, data: Dictionary) -> String:
 		return "Cannot create the host save folder."
 	var path := root.path_join(name)
 	var serialized := JSON.stringify(data, "  ", false, true)
+	# Large atlases spend more space on indentation than measurements.
+	if "moon" in data or name==FREE_MOON:
+		if serialized.to_utf8_buffer().size()>MAX_BYTES: serialized = JSON.stringify(data,"",false,true)
 	if serialized.to_utf8_buffer().size() > MAX_BYTES:
 		return "Save file too large."
 	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)

@@ -7,7 +7,8 @@ Fly missions from the first short hop or start in Free flight to
 experiment with every part. Both modes launch from the ground.
 
 **New in 0.11.3** · Start with a command pod, build your rocket and
-adapt it for the next mission. Drive or walk beyond the base radio circle on Oru.
+adapt it for the next mission. Choose [where to land on Oru](#choose-a-landing-on-oru).
+Each program has its own terrain and discoveries. Drive or walk beyond the base radio circle.
 Follow the arrow to Lark and use the shaded map to find your partner.
 On a spacewalk, drag to aim your suit, fly forward with **W** and turn
 toward the ship with **Y**. Both players need this build.
@@ -84,16 +85,47 @@ Lark, Trail and the expanded habitat. Each uses the same metre and the
 same 1.94 m suited astronaut. Try adding the habitat to the rover.
 Watch the deck drop as the load compresses the suspension.
 
+## Choose a landing on Oru
+
+With Lark attached in a stable Oru orbit, open **Landing** with **G**.
+The blue line shows the ground track. Click anywhere on the chart, including
+the poles, to preview a gold approach path. The arrows move the pin by 1°.
+Hold **Alt/Option** for 0.05° or **Shift** for 0.001°. In a two-player
+program the engineer commits the pin with **Set course** or **Enter**.
+**Fly direct** removes it. The pilot separates Lark with **Space**.
+
+For the first trip, try a pin on the blue line. A distant pin costs fuel
+twice. Lark has to turn into the landing plane and turn back after liftoff.
+The estimated return margin includes both turns, the payload and a
+steep approach. If it goes negative, try a lower orbit or a point closer
+to the blue track. The estimate assumes no refuelling on the ground.
+Extend the legs and agree on time warp for any long coasts. Watch the final
+radar reading. Steeper slopes need a slower, longer powered approach.
+
+A safe touchdown names the area. Visit **Campus → Tracking → Surface**
+to page through the landing log. Fly **First tracks** to measure the local
+resources. Only measured outcrops have names and readings. The crew keeps
+these observations even after an unsuccessful return. To compare locations
+across flights, stop after a scan and choose **M → Return without beacon**.
+Confirm, park Trail and fly home. This leaves First tracks open.
+
+To settle, survey two sites on one trip, mark a site and recover on Ardin.
+The beacon fixes the outpost location. Later deliveries use **Sync with
+Waystation** to return there. Replay a survey or fly a sample mission to
+explore elsewhere. Existing bases keep their terrain and equipment.
+
 ## Drive on Oru
 
 1. Fly **First tracks** or return to **Rover Lab**. The pilot drives with **W/S**,
-   steers with **A/D** and brakes with **Space**. Aim for Sunrise Shelf
-   straight ahead. **T** switches between chase and overhead. **H** shows
+   steers with **A/D** and brakes with **Space**. Start with the nearest signal
+   on the field map. **T** switches between chase and overhead. **H** shows
    mouse controls. **C** resets the camera.
 2. The engineer picks a route with **1–3**, turns the scanner with
    **Q/E** and holds **Shift** for fine aim. Park inside 8 m. Centre the
    dot, press **F** and hold still for the scan. Use **M** to compare
-   readings. Solo, operate both seats.
+   readings. For each scan the report estimates the water and energy
+   balance for four days of growing greens. Gold deficits mean more
+   supplies from Ardin. Solo, operate both seats.
 3. Measure a second site. Mark a surveyed site with **F**, drive back to
    Lark and park with **F**. For a stuck vehicle, stop and choose
    **Esc → Tow to Lark**.
@@ -111,7 +143,7 @@ they touch the soil. Come at the rim slowly to keep more steering control.
 
 ### Explore beyond the base
 
-Try a trip north in **Rover Lab**. Hold **W** past Sunrise Shelf and keep
+Try a trip north in **Rover Lab**. Hold **W** past the survey area and keep
 going over the ridges. The **braking distance** display estimates how far
 Trail will roll if you brake now. Shallow sample outcrops lift the tyres.
 Trail can brush past the side of a boulder and slows on a direct approach
@@ -214,7 +246,9 @@ Each new foundation turns 120 kg of soil into 96 kg of blocks. The sieve
 removes 24 kg of coarse rock. A full 180 kg hopper leaves 60 kg in the
 bin for the next project. Two full loads can supply all three pads.
 The drums stop when you have enough soil for all remaining foundations.
-A site with less sun heats the dies more slowly. The press uses its own
+Mineral-rich ground fills the hopper faster. Watch the ore index and
+collection rate while driving. A site with less sun recharges Trail
+and heats the dies more slowly. The press uses its own
 reflectors, so the first power plant can be built from a cold start.
 
 | Project | Fit and finish | Test together |
@@ -222,7 +256,7 @@ reflectors, so the first power plant can be built from a cold start.
 | Habitat | Fit the hatch rails, windows and insulation, then weld the seams. | Set cabin pressure and airflow. |
 | Power and ice | Wire the array drive and drill, then crimp the terminals. | Aim the array and set drill depth. |
 | Greenhouse | Clip in the glazing, then check each seal under pressure. | Supply water and light to the nursery beds. |
-| Field laboratory · campaign | Fit the oven and detector kits, then align the optics. | Set oven temperature and the reference wavelength. |
+| Field laboratory · campaign | Fit the oven and detector kits, then align the optics. | Take a core at the beacon outcrop, or use one recovered earlier. Set the oven temperature and reference wavelength. |
 
 The lab is separate from the flight program. In the program, choose
 your site in **First tracks** and deploy **Waystation core**. Plan from Life support
@@ -498,7 +532,7 @@ mission unlocks unchanged.
    wings and connect the radio. If you brought Kite, open the bay, release
    it, check the signal and close the doors.
 4. Fly the transfer and capture as above. In a nearly circular Oru orbit
-   around 15 km, settle at 1×. The pilot presses **Space** or chooses
+   around 15 km, settle at 1×. Choose a landing with **G**. The pilot presses **Space** or chooses
    **Separate Lark**. The orbiter keeps circling. Small jets move Lark
    clear before its two engines brake. Choose **Extend legs** before
    touchdown. Use **O** to watch the remaining fuel and vertical speed.
@@ -526,7 +560,7 @@ change the outpost and its stores.
 | --- | --- |
 | Ship camera | Drag with either button to orbit with the horizon level. Option/Alt-drag for unrestricted rotation over either pole. `[` / `]` rolls the camera. Scroll or pinch to zoom. C resets. |
 | Overlays | P checklist, O operations, I instruments, N science, L log, Esc menu. Flight continues in menus. |
-| Maps | M flight map. H switches between altitude profile and orbit during early climbs. T star system. G shared radar and site pins. F follows your ground track in G. |
+| Maps | M flight map. H switches between altitude profile and orbit during early climbs. T star system. G shared radar and site pins at Ardin, or landing chart in Oru orbit with Lark. F follows the ground track on Ardin. |
 | Map camera | Drag, use two fingers or press arrows to pan. Right-drag or Shift-drag to rotate the orbital view. Pinch or scroll over a point to zoom, or use + and −. F follows the ship on the orbital map. C fits the view. Each player controls their own camera. |
 | Observation | J tracks Aster. B looks down from the pod above 180 m. In N choose sunrise, reefs, aurora, storm or lightning and agree on a fast coast. |
 | Flight | W/S throttle, Z full, X cut, Space stage. A/D pitch, Q/E heading. I offers prograde and retrograde. |
@@ -562,6 +596,8 @@ stores the three shared variants and the latest attempt from the first
 four missions. Returning to the hangar after a short flight records
 its climb even if you stopped it early. A save during a coast preserves
 the recorded climb. Flights saved before 0.11 have no recorded trace.
+A program stores its lunar seed, landing fixes and survey results in
+`program.json`. Free flight uses a separate `free-oru.json` on the host.
 A previous orbital habitat keeps its stored cargo. The truss, pier and
 courier open through play.
 Opening an older lander design moves Lark to the nose and preserves

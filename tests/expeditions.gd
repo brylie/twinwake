@@ -29,13 +29,13 @@ func operations() -> void:
 	check(Link.valid_snapshot(host.snapshot()),"Rover telemetry")
 	if e.job=="scout":
 		for index: int in [0,2]:
-			check(Driver.travel(host,Ground.site_at(index)),"Survey traverse")
+			check(Driver.travel(host,Ground.site_at(index,e)),"Survey traverse")
 			if failures: return
 			check(Driver.scan(host,index),"Site scan")
 		act("claim_site",{},2)
 	else:
 		var prior := Driver.Rover.mass(e.rover)
-		check(Driver.travel(host,Ground.site_at(e.site)),"Haul to outpost")
+		check(Driver.travel(host,Ground.site_at(e.site,e)),"Haul to outpost")
 		if failures: return
 		check(Driver.scan(host,e.site,false),"Confirm delivery")
 		if e.job in Driver.Commission.JOBS:

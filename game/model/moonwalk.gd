@@ -29,12 +29,18 @@ static func position(w: Dictionary) -> Vector2:
 	return Vector2(w.x,w.z)
 
 
-static func rock(index: int) -> Vector2:
-	return Ground.outcrop(index)
+static func rock(index: int, e: Dictionary={}) -> Vector2:
+	return Ground.outcrop(index,e)
 
 
-static func sensor(index: int) -> Vector2:
-	return rock(index)+Plan.SEISMIC
+static func sensor(index: int, e: Dictionary={}) -> Vector2:
+	return rock(index,e)+Plan.SEISMIC
+
+
+static func mineral(index: int, e: Dictionary) -> String:
+	if index==3 or "region" not in e: return ROCKS[index]
+	if index not in e.cores and not Ground.Atlas.charted(e,index): return "Unidentified rock"
+	return Ground.site(index,e).rock
 
 
 static func stopped(r: Dictionary) -> bool:
@@ -76,8 +82,8 @@ static func clear(p: Vector2, e: Dictionary, who: String, blocks: Array, margin:
 		if p.distance_squared_to(Vector2(piece.x,piece.z))<pow(piece.y+RADIUS+margin,2): return false
 	# Keep the sampling face free for a drill and don't exit onto the rock.
 	for i in ROCKS.size():
-		if p.distance_squared_to(rock(i))<pow(Ground.OUTCROP_RADIUS+RADIUS+margin,2): return false
-	for stone: Vector3 in Ground.ROCKS:
+		if p.distance_squared_to(rock(i,e))<pow(Ground.OUTCROP_RADIUS+RADIUS+margin,2): return false
+	for stone: Vector3 in Ground.rocks_for(e):
 		if p.distance_squared_to(Vector2(stone.x,stone.z))<pow(stone.y+RADIUS,2): return false
 	return true
 

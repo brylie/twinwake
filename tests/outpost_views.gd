@@ -25,7 +25,7 @@ class FieldPilot extends Pilot:
 			super()
 			return
 		act("deploy_rover")
-		check(Driver.travel(host,Ground.site_at(e.site)),"Site arrival")
+		check(Driver.travel(host,Ground.site_at(e.site,e)),"Site arrival")
 		moments[id+"-loaded"] = host.snapshot()
 		check(Driver.scan(host,e.site,false),"Delivery")
 		if e.phase=="commission":

@@ -105,10 +105,10 @@ static func contacts(ground: Ground, r: Dictionary) -> Vector4:
 		(left+aft_r-right-aft_l)*0.25)
 
 
-static func settle(r: Dictionary) -> void:
+static func settle(r: Dictionary, e: Dictionary={}) -> void:
 	# All four deploy positions must start in contact, even where the
 	# landing field departs slightly from the tangent plane.
-	var pose := contacts(Ground.new(),r)
+	var pose := contacts(Ground.new(e.get("region",{})),r)
 	r.h = pose.x
 	r.pitch = pose.y
 	r.grade = pose.y
@@ -116,9 +116,9 @@ static func settle(r: Dictionary) -> void:
 	r.spring = sag(r)
 
 
-static func obstruction(p: Vector2, obstacles: Array) -> String:
+static func obstruction(p: Vector2, obstacles: Array, rocks: Array=Ground.ROCKS) -> String:
 	if p.length()<LARK_LIMIT: return "Lark"
-	for rock: Vector3 in Ground.ROCKS:
+	for rock: Vector3 in rocks:
 		if p.distance_squared_to(Vector2(rock.x,rock.z))<pow(rock.y+CLEARANCE,2): return "Boulder"
 	for module: Vector3 in obstacles:
 		if p.distance_squared_to(Vector2(module.x,module.z))<pow(module.y+CLEARANCE,2): return "Station"
@@ -141,10 +141,10 @@ static func nearer(hit: Dictionary, delta: Vector2, axis: Vector2, radius: float
 	hit.glance = label=="Boulder" and absf(across)>radius*0.78
 
 
-static func path(p: Vector2, axis: Vector2, obstacles: Array, people: Dictionary={}) -> Dictionary:
+static func path(p: Vector2, axis: Vector2, obstacles: Array, people: Dictionary={}, rocks: Array=Ground.ROCKS) -> Dictionary:
 	var hit := {"gap":INF,"label":"","glance":false,"normal":Vector2.ZERO}
 	nearer(hit,-p,axis,LARK_LIMIT,"Lark")
-	for stone: Vector3 in Ground.ROCKS:
+	for stone: Vector3 in rocks:
 		nearer(hit,Vector2(stone.x,stone.z)-p,axis,stone.y+CLEARANCE,"Boulder")
 	for piece: Vector3 in obstacles:
 		nearer(hit,Vector2(piece.x,piece.z)-p,axis,piece.y+CLEARANCE,"Station")
@@ -221,11 +221,12 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, peo
 		# Motor work in joules. A reserve circuit provides a crawl home.
 		var work := absf(drive*r.speed)+absf(drive)*0.11
 		if r.scoop: work += 115.0+absf(r.speed)*380.0
-		r.charge = clampf(r.charge+(75.0-work)*dt/2400000.0,0.0,1.0)
+		var solar_watts := ground.resources(position(r)).y
+		r.charge = clampf(r.charge+(solar_watts-work)*dt/2400000.0,0.0,1.0)
 	var p := position(r)
 	var direction := signf(prev_speed+r.speed)
 	var axis := Ground.forward(r.yaw)*direction
-	var hit := path(p,axis,obstacles,people) if direction!=0.0 else {}
+	var hit := path(p,axis,obstacles,people,ground.boulders) if direction!=0.0 else {}
 	if not hit.is_empty(): limit_speed(r,hit,prev_speed,dt)
 	# Integrate the speed across the step so a constant brake agrees with
 	# the v²/(2a) prediction even when a loaded rover needs a longer run.
@@ -239,7 +240,7 @@ static func step(ground: Ground, r: Dictionary, obstacles: Array, dt: float, peo
 		next = p+axis*hit.gap+tangent*(advance-hit.gap)+hit.normal*SKIN
 		ds = direction*p.distance_to(next)/cos(r.grade)
 		r.speed = move_toward(r.speed,0.0,Ground.G*dt)
-	r.blocked = obstruction(next,obstacles)
+	r.blocked = obstruction(next,obstacles,ground.boulders)
 	if not hit.is_empty() and not hit.glance and hit.gap<=SKIN+0.0001:
 		r.blocked = hit.label
 	for walker: Dictionary in people.values():

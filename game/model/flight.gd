@@ -26,6 +26,7 @@ const GUARD := 5.0
 const RATES := [1, 10, 50, 200]
 const APPROACH := {
 	"join":"Lunar rendezvous burn approaching.",
+	"landing":"Lunar ground track burn approaching.",
 	"air": "Entering the atmosphere.",
 	"impact": "Surface impact ahead.",
 	"enter": "Approaching Oru’s gravity.",
@@ -66,6 +67,7 @@ func _init(design: Dictionary, guided: bool = true, assignment: String = "", out
 	ports = geometry.ports
 	debris = StageDrift.new(design,geometry)
 	s = Vehicle.on_pad(stages, design, guided)
+	if "lander" in s.ops.kits: s.oru = {"target":{}}
 	s.training = Program.initial(assignment)
 	recording_climb = assignment in TestRange.TARGETS
 	recording_profile = assignment in Program.SUBORBITAL
@@ -214,7 +216,7 @@ func restriction() -> String:
 		if s.lander.phase not in Lander.COAST:
 			return "Lander operations run at 1×."
 		if s.lander.date>=0.0 and s.lander.date-s.time<=GUARD+STEP:
-			return APPROACH.join
+			return APPROACH.landing if s.lander.phase in Lander.Course.COAST else APPROACH.join
 	if Payload.busy(s):
 		return "Equipment moving. Wait for it to clear."
 	if s.ops.state!="":
@@ -464,6 +466,10 @@ func control(cmd: Dictionary) -> String:
 		if Attitude.turning(s):
 			return "Wait for the collars to align."
 		return Rendezvous.command(s,events,cmd.op)
+	if cmd.op in ["aim_landing","clear_landing"]:
+		if not s.plan.is_empty() or s.throttle>0 or s.mode!="manual":
+			return "Finish the maneuver before selecting a destination."
+		return Lander.Course.command(s,cmd)
 	if cmd.op in Expedition.ENGINEER+Expedition.PILOT:
 		if rate!=1 or s.mode!="manual" or not s.plan.is_empty() or s.throttle>0 or s.time<s.cool_until:
 			return "Settle at 1× before field operations."
@@ -730,7 +736,9 @@ func tick(dt: float) -> void:
 			Attitude.advance(s,dt)
 			drift(dt)
 		else:
+			var descending: bool = s.lander.phase=="descent"
 			Lander.step(s,events,dt)
+			if descending and s.lander.get("phase")=="surface": field.touchdown(s)
 			if Expedition.active(s): field.step(s,events,dt)
 		return
 	if s.ops.state!="":
@@ -845,7 +853,7 @@ func drift(real_dt: float) -> void:
 	if s.lander.get("date",-1.0)>=0.0:
 		var wait := maxf(0.0,s.lander.date-s.time)
 		if wait<=seconds+GUARD and wait<event.dt:
-			event = {"kind":"join","dt":wait}
+			event = {"kind":"landing" if s.lander.phase in Lander.Course.COAST else "join","dt":wait}
 	# A viewing stop changes only the clock. It never ignites, changes
 	# attitude or teleports the vehicle, even if a vote arrives very late.
 	if not watch.is_empty() and (rate > 1 or not votes.is_empty()):
@@ -883,7 +891,7 @@ func drift(real_dt: float) -> void:
 func encounter(kind: String) -> void:
 	normal()
 	match kind:
-		"join":
+		"join","landing":
 			Lander.impulse(s,events)
 		"insert":
 			if s.training.id == "orbit" and not s.training.insert:

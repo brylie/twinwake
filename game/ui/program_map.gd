@@ -144,7 +144,7 @@ func draw(c: UI) -> void:
 		c.paragraph(622,620,207,"Optional branches stay open as the base grows.",14,MIST,20)
 	elif page=="oru":
 		var o: Dictionary = state.outpost
-		var place: String = Program.Outpost.Ground.SITES[o.site].name if o.site>=0 else "Site not selected"
+		var place: String = Program.Outpost.Ground.title(o.site,o) if o.site>=0 else "Site not selected"
 		c.box(Rect2(36,465,246,199),Color("0c1c33ec"),12,UI.EDGE)
 		c.label(55,497,"FIELD REPORT",13,UI.SKY,true)
 		c.label(55,530,place,19,UI.PAPER,true)

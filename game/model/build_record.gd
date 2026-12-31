@@ -57,7 +57,7 @@ static func restore(e: Dictionary, record: Dictionary, time: float) -> void:
 	e.regolith = record.get("regolith",Soil.initial()).duplicate(true)
 	if not e.rover.is_empty():
 		e.rover.hopper = record.get("hopper",0.0)
-		Expedition.Rover.settle(e.rover)
+		Expedition.Rover.settle(e.rover,e)
 	Expedition.normalize(e)
 	if "garden" in e.modules: e.crop = "greens"
 	if e.project=="":

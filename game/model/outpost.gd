@@ -76,6 +76,7 @@ static func normalize(o: Dictionary) -> void:
 
 static func valid(o: Variant, records: Dictionary) -> bool:
 	if not o is Dictionary or not Assembly.whole(o.get("site"),-1,Ground.SITES.size()-1): return false
+	if "region" in o and (o.site<0 or not Ground.Atlas.valid_region(o.region)): return false
 	if Plan.issue(o.get("layout"))!="" or not Fieldwork.valid_science(o): return false
 	if not valid_samples(o.get("samples")) or (o.site>=0)!=("scout" in records): return false
 	if o.site>=0 and (o.site not in o.samples or o.samples.size()<2): return false
@@ -102,16 +103,10 @@ static func valid(o: Variant, records: Dictionary) -> bool:
 	return Logistics.valid(o,records)
 
 
-static func forecast(o: Dictionary, crop: String="") -> Dictionary:
-	if crop=="": crop = o.crop
-	var result := {"crop":crop,"change":{},"next":{},"short":"","harvest":0.0,"ice":0.0,"sun":0.0}
-	if not o.crew:
-		result.short = "The research crew has not arrived."
-		return result
-	if crop not in CROPS or (crop!="idle" and not o.garden):
-		result.short = "Install the greenhouse first."
-		return result
-	var site: Dictionary = Ground.SITES[int(o.site)]
+static func production(site: Dictionary, crop: String) -> Dictionary:
+	# Reuse the life-support model in the survey report, before there
+	# are residents or tanks. The field estimate ignores storage limits.
+	var result := {"crop":crop,"next":{},"short":""}
 	var bed: Dictionary = CROPS[crop]
 	# Daily model for two. Reclaim 65% of 6 L and scrub 75% of 1.6 kg
 	# oxygen demand. Electrolysis supplies most of the remaining oxygen.
@@ -124,6 +119,19 @@ static func forecast(o: Dictionary, crop: String="") -> Dictionary:
 		"air":(0.36-1.6*0.25)*DAYS,
 		"power":(result.sun-12.5-bed.power)*DAYS,
 	}
+	return result
+
+
+static func forecast(o: Dictionary, crop: String="") -> Dictionary:
+	if crop=="": crop = o.crop
+	var result := {"crop":crop,"change":{},"next":{},"short":"","harvest":0.0,"ice":0.0,"sun":0.0}
+	if not o.crew:
+		result.short = "The research crew has not arrived."
+		return result
+	if crop not in CROPS or (crop!="idle" and not o.garden):
+		result.short = "Install the greenhouse first."
+		return result
+	result = production(Ground.site(int(o.site),o),crop)
 	for k: String in RESOURCES:
 		var after: float = o.stock[k]+result.change[k]
 		# Food grows during the shift. Keep enough to eat until harvest.
@@ -185,7 +193,17 @@ static func complete(o: Dictionary, s: Dictionary) -> bool:
 	# A checkpoint carries the revision it departed with. Never reapply
 	# an already delivered pallet, even on a separate restore of that save.
 	var e: Dictionary = s.expedition
-	if e.is_empty() or e.base!=o.revision or e.job not in JOBS: return false
+	if e.is_empty() or e.base!=o.revision or e.job not in JOBS or "log_only" in e: return false
+	if e.job=="scout" and o.site>=0 and not Ground.Atlas.same_field(e.get("region",{}),o.get("region",{})):
+		# A marker on a later reconnaissance flight leaves the original
+		# beacon, infrastructure, sensors and inventory where they were.
+		if e.phase!="done": return false
+		o.metres += e.rover.odometer
+		o.revision += 1
+		o.freight.elapsed += s.time if not o.platform.is_empty() else 0.0
+		o.last = "Additional survey logged. The outpost beacon is unchanged."
+		return true
+	if not Ground.Atlas.same_field(e.get("region",{}),o.get("region",{})) and o.site>=0 and e.job in SURFACE: return false
 	if "trip" in e: return recover(o,s)
 	if e.job=="courier":
 		var count: int = mini(2,o.freight.cold)
@@ -216,6 +234,7 @@ static func complete(o: Dictionary, s: Dictionary) -> bool:
 			"scout":
 				if o.site<0:
 					o.site = e.chosen
+					if "region" in e: o.region = e.region.duplicate(true)
 					o.samples = e.samples.duplicate()
 				else:
 					for sample: int in e.samples:
@@ -268,6 +287,7 @@ static func recover(o: Dictionary, s: Dictionary) -> bool:
 		if k in Cargo.BASE and k not in e.modules: return false
 	if t.parts.size()==2 and "annex" not in e.modules: return false
 	if landing:
+		if not Ground.Atlas.same_field(e.get("region",{}),o.get("region",{})): return false
 		o.metres += e.rover.odometer
 		o.layout = e.layout.duplicate(true)
 		o.cores = e.cores.duplicate()

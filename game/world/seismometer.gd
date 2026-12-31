@@ -48,7 +48,7 @@ static func lift(age: float) -> float:
 
 
 static func socket(ground: Walk.Ground, w: Dictionary) -> Vector3:
-	var at := Walk.sensor(w.index)
+	var at := Walk.sensor(w.index,ground.context)
 	var side := (Walk.position(w)-at).normalized()*BODY
 	return ground.point(at,COLLAR+lift(w.age))+Vector3(side.x,0,side.y)
 

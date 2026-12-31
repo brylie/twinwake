@@ -9,6 +9,7 @@ const Recovery := preload("res://game/model/recovery.gd")
 const Solar := preload("res://game/model/solar.gd")
 const Chart := preload("res://game/ui/orbital_chart.gd")
 const Atlas := preload("res://game/ui/surface_atlas.gd")
+const LandingChart := preload("res://game/ui/landing_chart.gd")
 const Space := preload("res://game/world/space.gd")
 const Spacewalk := preload("res://game/model/spacewalk.gd")
 const Guidance := preload("res://game/ui/guidance.gd")
@@ -36,6 +37,7 @@ static var shake_enabled := true
 var scene := Space.new()
 var chart := Chart.new()
 var atlas := Atlas.new()
+var landing_chart := LandingChart.new()
 var lessons := MissionPanel.new()
 var tools := Worksite.Tools.new()
 var yard := YardHUD.new()
@@ -109,6 +111,7 @@ func present(delta: float, focused: bool) -> void:
 	progress = Objectives.completed(link.state.events)
 	outside = str(link.seat) in link.state.suits
 	any_outside = not link.state.suits.is_empty()
+	if drawer=="landing" and (not LandingChart.available(s) or any_outside): toggle_drawer("")
 	if drawer=="yard_help" and not Yard.docked(s.ops): toggle_drawer("")
 	pilot = link.state.pilot == link.seat and not s.impacted and not any_outside and s.recovery.phase != "splash"
 	if clock - confirm_at > 4:
@@ -233,6 +236,10 @@ func magnify(factor: float, pointer: Vector2=get_local_mouse_position()) -> void
 
 
 func _gui_input(event: InputEvent) -> void:
+	if drawer=="landing":
+		if landing_chart.pointer(self,event): accept_event()
+		else: super(event)
+		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and outside and Yard.docked(s.ops):
 		var id := hit(event.position)
 		if not event.pressed and yard.driving:
@@ -339,6 +346,10 @@ func _draw() -> void:
 	if not mapping:
 		draw_texture_rect(scene.get_texture(), Rect2(Vector2.ZERO, size), false)
 	if clean:
+		return
+	if drawer=="landing":
+		landing_chart.draw(self)
+		message()
 		return
 	if FieldHUD.visible(s):
 		field.draw(self)
@@ -463,6 +474,8 @@ func nav() -> void:
 		button("board" if outside else "eva", Rect2(x - 428, 16, 97, 34), "Board  V" if outside else "EVA  V", accent, outside or available, 14, hint)
 		if not any_outside and s.mode=="manual":
 			button("ops",Rect2(x-428,57,127,33),"Operations  O",SEA if drawer=="ops" else TILE,true,14,"Cargo, radio, station visits, landing and deorbit")
+			if LandingChart.available(s):
+				button("landing",Rect2(x-293,57,126,33),"Landing   G",SEA if not s.get("oru",{}).get("target",{}).is_empty() else TILE,true,14,"Choose where to land or review a previous touchdown.")
 	if outside:
 		var coupled: bool = link.state.suits[str(link.seat)].get("coupled",false)
 		if not coupled:
@@ -942,6 +955,16 @@ func show_map(on: bool, system: bool = false) -> void:
 
 func press(id: String) -> void:
 	id = id.trim_prefix("guide:")
+	if id.begins_with("landing:"):
+		if drawer=="landing": landing_chart.press(self,id.get_slice(":",1))
+		return
+	if id=="landing":
+		if not any_outside and LandingChart.available(s):
+			clean = false
+			dragging = 0
+			toggle_drawer("landing")
+			landing_chart.open(self)
+		return
 	if id=="pack_controls": id = "instruments"
 	if id=="lab_menu": id = "menu"
 	if id=="locker_lens":
@@ -1175,6 +1198,12 @@ func fly(id: String) -> void:
 
 func key(code: Key, echo: bool) -> void:
 	if s.is_empty():
+		return
+	if drawer=="landing":
+		landing_chart.key(self,code,echo)
+		return
+	if not echo and code==KEY_G and not any_outside and not atlas.visible and LandingChart.available(s):
+		press("landing")
 		return
 	if field.board.showing:
 		if not echo or code in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]: field.board.key(self,code)

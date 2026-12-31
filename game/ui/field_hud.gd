@@ -106,7 +106,7 @@ func read_controls(v, focused: bool) -> void:
 
 static func action(e: Dictionary) -> String:
 	if e.phase=="return": return "park_rover"
-	if e.phase=="survey" and e.samples.size()>=2 and Expedition.nearest(Rover.position(e.rover)) in e.samples:
+	if e.phase=="survey" and e.samples.size()>=2 and Expedition.nearest(Rover.position(e.rover),[],e) in e.samples:
 		return "claim_site"
 	return "field_work"
 
@@ -123,6 +123,14 @@ func press(v, op: String) -> void:
 			v.link.send({"op":op})
 			if op=="recover_seat": v.toggle_drawer("")
 		"chart": chart = not chart
+		"finish_survey":
+			if v.confirm!="finish_survey" or v.clock-v.confirm_at>5:
+				v.confirm = "finish_survey"
+				v.confirm_at = v.clock
+				return
+			v.confirm = ""
+			v.link.send({"op":op})
+			chart = false
 		"controls": expanded = not expanded
 		"aerial":
 			if v.scene.view_mode=="aerial": v.scene.center_camera()
@@ -217,7 +225,7 @@ static func driving_alert(e: Dictionary) -> String:
 	if r.blocked!="":
 		return r.blocked+"   ·   Steer clear"
 	if direction!=0:
-		var hit := Rover.path(p,Ground.forward(r.yaw)*direction,Expedition.obstacles(e),e.walkers)
+		var hit := Rover.path(p,Ground.forward(r.yaw)*direction,Expedition.obstacles(e),e.walkers,Ground.rocks_for(e))
 		if hit.label!="" and not hit.glance and hit.gap<=stop+maxf(1.0,absf(r.speed)):
 			return "%s   ·   %.1f m" % [hit.label,hit.gap]
 	return ""
@@ -288,13 +296,13 @@ func draw(v) -> void:
 		return
 	var target := Expedition.target(e)
 	var p := Rover.position(r)
-	var destination := Ground.site_at(target)
+	var destination := Ground.site_at(target,e)
 	var dist := p.distance_to(destination)
-	var title: String = Ground.SITES[target].name if target>=0 else "Lark"
+	var title: String = Ground.title(target,e) if target>=0 else "Lark"
 	var radius := Expedition.PARK_M if target<0 else (Expedition.SURVEY_M if e.phase=="survey" else Expedition.WORK_M)
 	var near := dist<=radius
-	var here := Expedition.nearest(p)
-	var aligned := near and absf(Expedition.error_angle(r,target))<=Expedition.ALIGN
+	var here := Expedition.nearest(p,[],e)
+	var aligned := near and absf(Expedition.error_angle(r,target,e))<=Expedition.ALIGN
 	var relative := angle_difference(r.yaw,Ground.bearing(destination-p))
 	var bearing := "%d° %s" % [roundi(absf(rad_to_deg(relative))),"right" if relative>0 else "left"]
 	if absf(relative)<0.055: bearing = "Ahead"
@@ -308,7 +316,7 @@ func draw(v) -> void:
 		hint = r.blocked+" nearby. Back away and turn."
 	elif not near:
 		if e.phase=="survey" and not pilot: hint = "Pick a site with 1–3. Q/E turns the scanner."
-		if e.phase=="haul": hint = Assembly.MANIFEST[e.cargo]+"   ·   Brake inside %.2f m" % radius
+		if e.phase=="haul": hint = "Enter from the south along the teal line. Brake inside %.2f m." % radius
 		if e.phase=="return": hint = "Leave Trail at the landing pad for the next flight."
 		if Expedition.more(e): hint = "Return to Lark for "+Assembly.MANIFEST[e.trip.queue[1]]+"."
 		elif e.phase=="collect": hint = "Drive to the beacon to load sample cases."
@@ -339,11 +347,11 @@ func draw(v) -> void:
 		hint = "M compares sites. Mark this one or drive to another."
 		caption = "Mark site   F"
 		available = engineer and (e.site<0 or here==e.site)
-		if e.site>=0 and here!=e.site: hint = "Return to the first beacon at "+Ground.SITES[e.site].name+"."
+		if e.site>=0 and here!=e.site: hint = "Return to the first beacon at "+Ground.title(e.site,e)+"."
 	elif here in e.samples:
 		hint = "This site is charted. Select another with 1–3."
 	elif not aligned:
-		var error := Expedition.error_angle(r,target)
+		var error := Expedition.error_angle(r,target,e)
 		hint = "Turn mast %d° %s   ·   Shift for fine aim" % [roundi(absf(rad_to_deg(error))),"right  E" if error>0 else "left  Q"]
 	else:
 		available = engineer
@@ -371,10 +379,10 @@ func draw(v) -> void:
 		meter(v,e,target,engineer,y-64)
 	if e.phase=="survey" and e.samples.size()>0 and not chart:
 		var recent: int = e.samples[-1]
-		var item: Dictionary = Ground.SITES[recent]
+		var item: Dictionary = Ground.site(recent,e)
 		v.plate(Rect2(w-339,65,323,59))
-		v.label(w-324,89,"Last scan    "+item.name,14,UI.SEA,true)
-		v.label(w-324,111,"Sun %d%%    ·    Ice %d%%    ·    %d of 3" % [item.sun,item.ice,e.samples.size()],14,UI.PAPER)
+		v.label(w-324,89,"Last scan    "+Ground.title(recent,e),14,UI.SEA,true)
+		v.label(w-324,111,"Sun %d%%    ·    Ice %d%%    ·    Ore %d%%" % [item.sun,item.ice,item.ore],14,UI.PAPER)
 	if expanded: manual(v,pilot,engineer)
 	else:
 		v.plate(Rect2(16,134,126,37))
@@ -426,7 +434,7 @@ func site_controls(v, e: Dictionary) -> void:
 	elif Materials.active(e) and Rover.position(e.rover).length()<=Ground.RADIO_RANGE:
 		Materials.inset(v,e,Vector2(v.size.x-125,v.size.y-125))
 		if e.rover.hopper>0 and not e.rover.scoop and not Soil.near(e):
-			var gate := Ground.site_at(e.site)
+			var gate := Ground.site_at(e.site,e)
 			MoonHUD.tag(v,gate,0.36,"Unload    %.1f m" % Rover.position(e.rover).distance_to(gate),UI.SEA)
 	else:
 		if e.phase=="build": MoonHUD.sites(v,e,str(v.link.seat))
@@ -479,7 +487,7 @@ func commission_panel(v, e: Dictionary, pilot: bool, engineer: bool) -> void:
 func marker(v, target: int, state: int, distance: float) -> void:
 	var scene = v.scene
 	if not scene.operations.site: return
-	var spot := Ground.site_at(target)+(Ground.PROBE if state>0 else Vector2.ZERO)
+	var spot := Ground.site_at(target,v.s.expedition)+(Ground.PROBE if state>0 else Vector2.ZERO)
 	var site = scene.operations.site
 	var world: Vector3 = site.to_global(site.ground.point(spot,1.66 if state else 2.71))
 	if scene.camera.is_position_behind(world): return
@@ -493,7 +501,7 @@ func marker(v, target: int, state: int, distance: float) -> void:
 
 
 func meter(v, e: Dictionary, i: int, engineer: bool, y: float) -> void:
-	var error := Expedition.error_angle(e.rover,i)
+	var error := Expedition.error_angle(e.rover,i,e)
 	v.plate(Rect2(16,y,415,56))
 	v.button("field:ccw",Rect2(24,y+9,57,38),"‹   Q",UI.FIELD,engineer,16)
 	v.button("field:cw",Rect2(364,y+9,58,38),"E   ›",UI.FIELD,engineer,16)
@@ -511,25 +519,36 @@ func report(v, e: Dictionary, x: float, y: float, engineer: bool) -> void:
 		return
 	v.panel(x,y,386,355,"Survey sites")
 	for i in range(3):
-		var a: Dictionary = Ground.SITES[i]
+		var a: Dictionary = Ground.site(i,e)
 		var top := y+61+i*84
-		var known: bool = i in e.samples or i in v.link.state.outpost.samples
-		v.label(x+17,top+18,PITCH[i]+"   "+a.name,15,COLORS[i],true)
-		v.label(x+17,top+42,"Sun %d%%    ·    Ice %d%%" % [a.sun,a.ice] if known else "No sample",14,UI.PAPER)
-		v.label(x+17,top+64,a.note if known else "Stop inside 8 m and aim at the rock.",13,UI.MUTED)
+		var known: bool = Ground.Atlas.charted(e,i)
+		v.label(x+17,top+18,PITCH[i]+"   "+Ground.title(i,e),15,COLORS[i],true,245)
+		v.label(x+17,top+42,"Sun %d%%   ·   Ice %d%%   ·   Ore %d%%" % [a.sun,a.ice,a.ore] if known else "No sample",14,UI.PAPER)
+		if known:
+			var net: Dictionary = Expedition.Outpost.production(a,"greens").change
+			v.label(x+17,top+64,"4 days of greens",13,UI.MUTED)
+			v.label(x+140,top+64,"%+.1f L" % net.water,13,UI.GOLD if net.water<0 else UI.SEA,true)
+			v.label(x+213,top+64,"%+.1f kWh" % net.power,13,UI.GOLD if net.power<0 else UI.SEA,true)
+		else: v.label(x+17,top+64,"Stop inside 8 m and aim at the rock.",13,UI.MUTED)
 		if e.phase=="survey":
 			v.button("field:site_"+str(i),Rect2(x+268,top,100,34),"Route   "+str(i+1),UI.FIELD,engineer,14)
 		v.line(x+17,top+75,x+369,top+75)
-	v.label(x+17,y+337,"Sun powers the base. Ice feeds the water loop.",14,UI.PAPER)
+	if e.job=="scout" and e.phase=="survey" and not e.samples.is_empty():
+		var confirm: bool = v.confirm=="finish_survey" and v.clock-v.confirm_at<=5
+		var msg := "No mission credit" if confirm else "Keep exploring or"
+		v.label(x+17,y+337,msg,14,UI.GOLD if confirm else UI.MUTED)
+		v.button("field:finish_survey",Rect2(x+151,y+316,218,32),"Confirm return" if confirm else "Return without beacon",
+			UI.GOLD if confirm else UI.FIELD,engineer and e.working<0 and Expedition.stopped(e.rover),14,"Save these readings and come back on another flight.")
+	else: v.label(x+17,y+337,"Sun powers the press. Rich ore fills Trail faster.",14,UI.PAPER)
 
 
 func route(v, e: Dictionary, x: float, y: float) -> void:
 	var r: Dictionary = e.rover
-	var depot: Dictionary = Ground.SITES[e.site]
+	var depot: Dictionary = Ground.site(e.site,e)
 	var dest := Expedition.target(e)
-	var end: String = depot.name if dest>=0 else "Lark"
+	var end := Ground.title(dest,e)
 	var here := Rover.position(r)
-	var distance := here.distance_to(Ground.site_at(dest))
+	var distance := here.distance_to(Ground.site_at(dest,e))
 	v.panel(x,y,386,355,"Route to "+end)
 	if not v.scene.operations.site: return
 	# On long trips only redraw after a visible change to the profile.
@@ -563,7 +582,8 @@ func route(v, e: Dictionary, x: float, y: float) -> void:
 		v.line(at.x,y+97,at.x,y+174,UI.RED,1.5)
 		v.draw_circle(at,4,UI.RED,true,-1,true)
 		var metres: float = section.metres*section.first/(samples.size()-1)
-		v.label(x+17,y+202,"%s in %.1f m   ·   Steer around it" % [section.reason,metres],14,UI.RED,true)
+		var advice := "Use the south lane" if section.reason=="Station" else "Steer around it"
+		v.label(x+17,y+202,"%s in %.1f m   ·   %s" % [section.reason,metres,advice],14,UI.RED,true)
 	else:
 		v.label(x+17,y+202,"Clear line   ·   Sun %d%%   ·   Ice %d%%" % [depot.sun,depot.ice],14,UI.SEA,true)
 	v.line(x+17,y+217,x+369,y+217)
@@ -612,14 +632,26 @@ func inset(v, e: Dictionary, target: int, center: Vector2) -> void:
 		v.draw_line(center-88*axis,center+88*axis,UI.EDGE,1,true)
 	v.label(center.x-5,center.y-89,"N",12,UI.MUTED,true)
 	if radius<280:
-		for rock: Vector3 in Ground.ROCKS: v.draw_circle(center+Vector2(rock.x,rock.z)*ratio,1.8,UI.MUTED)
+		for rock: Vector3 in Ground.rocks_for(e): v.draw_circle(center+Vector2(rock.x,rock.z)*ratio,1.8,UI.MUTED)
 	var eye := center+p*ratio
-	v.draw_dashed_line(eye,center+Ground.site_at(target)*ratio,UI.GOLD,1.3,4)
+	var endpoint := center+Ground.site_at(target,e)*ratio
+	var origin := eye
+	if e.site>=0 and not Expedition.scouting(e):
+		var gate := Expedition.approach(e)
+		var pass_through := center+gate*ratio
+		var base := Ground.site_at(e.site,e)
+		var via := (target>=0 and p.distance_to(base)>18.0) or (target<0 and p.distance_to(base)<16.0)
+		v.draw_line(pass_through,center+base*ratio,UI.SEA,2,true)
+		v.draw_circle(pass_through,3,UI.SEA,true,-1,true)
+		if via:
+			v.draw_dashed_line(eye,pass_through,UI.GOLD,1.3,4)
+			origin = pass_through
+	if origin.distance_to(endpoint)>0.1: v.draw_dashed_line(origin,endpoint,UI.GOLD,1.3,4)
 	for i in range(-1,3):
 		if i>=0 and (radius>340 or (radius>200 and i!=target)): continue
-		var spot := center+Ground.site_at(i)*ratio
+		var spot := center+Ground.site_at(i,e)*ratio
 		var tint: Color = UI.PAPER if i<0 else COLORS[i]
-		var known: bool = i in e.samples or i in v.link.state.outpost.samples
+		var known: bool = Ground.Atlas.charted(e,i)
 		if i==target and radius<=340: v.draw_arc(spot,11,0,TAU,40,UI.GOLD,1.8,true)
 		if i<0: v.box(Rect2(spot-Vector2(4,4),Vector2(8,8)),tint,2)
 		else: v.draw_circle(spot,5,tint,known,-1.0 if known else 1.8,true)

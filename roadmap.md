@@ -231,6 +231,11 @@
   to find each other. Low outcrops ride under the wheels. Braking distance
   and upcoming obstacles have separate readouts.
 
+- Plot a course to any Oru coordinate and pay for both changes of
+  plane. Log landings, name measured outcrops, compare supply needs
+  and choose a beacon over one or several flights. Later missions
+  use the same local materials, topography and equipment.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
@@ -257,8 +262,10 @@ and ascent are assisted. Its two rendezvous burns are impulsive.
 The crew can fly the last approach. Fine centering and braking near
 the collar protect against an off-axis or fast contact.
 
-The three site choices share one landing field. Exploration extends beyond it.
-Later deliveries return to this field. Tracking shows the installed
+Every generated landing region has three local survey sites. A program
+supports one permanent outpost. Later deliveries return to that field.
+Traverses use a local terrain model. Driving to the coordinates of a
+distant landing does not link the two terrain meshes. Tracking shows the installed
 equipment. Each site has a 13 m construction radius and one kit per
 building type. Kits contain a fixed bill of materials. The collector
 cuts a shallow layer per metre of contact. The tracks are visual.

@@ -156,7 +156,7 @@ func haul() -> void:
 		moment("start-"+kind)
 		check(Link.valid_snapshot(host.snapshot()),"surface load replicates")
 		check(e.rover.cargo==kind and s.lander.cargo_kg==Logistics.expected_cargo(e),"one pallet on Trail")
-		check(Driver.travel(host,Ground.site_at(e.site)),"drive to beacon")
+		check(Driver.travel(host,Ground.site_at(e.site,e)),"drive to beacon")
 		if failures: return
 		if kind!="empty":
 			moment("parked-"+kind)

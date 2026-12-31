@@ -243,7 +243,7 @@ func map(v) -> void:
 			for d: float in [-1,1]:
 				v.draw_line(origin+Vector2(0,192),origin+Vector2(d*8,180),UI.GOLD,2,true)
 		if listing: work_points(v,s)
-		var p := point(Tools.Rover.position(s.rover)-Ground.site_at(site))
+		var p := point(Tools.Rover.position(s.rover)-Ground.site_at(site,s))
 		if p.distance_to(centre)<267:
 			var front := Ground.forward(s.rover.yaw)
 			var side := front.orthogonal()
@@ -254,7 +254,7 @@ func map(v) -> void:
 					v.draw_line(wheel-front*7,wheel+front*7,UI.PANEL,7)
 			v.draw_line(p+front*14-side*11,p+front*14+side*11,UI.PAPER,3)
 		for who: String in s.walkers:
-			var here := point(Tools.Walk.position(s.walkers[who])-Ground.site_at(site))
+			var here := point(Tools.Walk.position(s.walkers[who])-Ground.site_at(site,s))
 			if here.distance_to(centre)<277:
 				v.draw_circle(here,8,UI.PAPER)
 				v.draw_circle(here,5,UI.GOLD if who=="1" else UI.SEA)
@@ -267,7 +267,7 @@ func map(v) -> void:
 
 
 func work_points(v, e: Dictionary) -> void:
-	var local := Ground.site_at(e.site)
+	var local := Ground.site_at(e.site,e)
 	for i in 2:
 		if i in e.build.seams: continue
 		var tint := UI.GOLD if i==0 else UI.SEA
@@ -330,7 +330,8 @@ func materials(v, e: Dictionary, x: float, y: float) -> void:
 			var color := tint if j<count else (Color(tint,0.42) if i in fired else UI.EDGE)
 			v.box(Rect2(x+16+39*j,top+44,34,19),color,3)
 		v.label(x+260,top+60,"%d / 6 laid" % count,14,tint,true,127,HORIZONTAL_ALIGNMENT_RIGHT)
-	v.label(x,y+467,"Solar press     ·     %d%% sun" % Ground.SITES[e.site].sun,17,UI.SEA,true)
+	var assay := Ground.site(e.site,e)
+	v.label(x,y+467,"Solar press   ·   %d%% sun   ·   %d%% ore" % [assay.sun,assay.ore],17,UI.SEA,true)
 	v.paragraph(x,y+494,402,"Each 60 kg charge yields six 8 kg blocks. The sieve leaves 12 kg of coarse rock behind.",15,UI.PAPER,21)
 	var hint := "Heat with F. Release near 1050 °C in the teal band. Hold Shift to cool. Lift with F, press 5 to find the socket and hold F to lay the blocks."
 	if b.stage=="plan": hint = "One suit can level the site with F while Trail collects regolith. Surveying locks this footprint."
@@ -404,7 +405,7 @@ func draw(v) -> void:
 	v.box(Rect2(at,Vector2(1072,706)),Color("081525fb"),16,UI.EDGE)
 	v.label(x+31,y+46,"Parts and tools" if listing else "Oru site plan",26,UI.PAPER,true)
 	var note := "Cases are square. Circles mark the next work points." if listing else "26 m graded pad     ·     Keep the south approach clear."
-	v.label(x+33,y+73,Ground.SITES[site].name+"    /    "+note,15,UI.MUTED)
+	v.label(x+33,y+73,Ground.title(site,data(v))+"    /    "+note,15,UI.MUTED)
 	if has_parts(v):
 		v.button("plan:parts",Rect2(x+738,y+26,168,42),"Site plan   I" if listing else "Parts list   I",UI.SEA,true,15)
 	v.button("plan:close",Rect2(x+920,y+26,123,42),"Close   B",UI.FIELD,true,15)

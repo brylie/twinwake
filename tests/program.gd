@@ -37,14 +37,14 @@ class SurveyPilot extends Pilot:
 		var hiker := Driver.Hiker
 		act("deploy_rover",{},2)
 		for i: int in [0,2]:
-			check(Driver.travel(host,Ground.site_at(i)),"Rover reaches field site")
+			check(Driver.travel(host,Ground.site_at(i,e)),"Rover reaches field site")
 			act("step_out",{},2)
-			var point := hiker.Walk.rock(i)
+			var point := hiker.Walk.rock(i,e)
 			check(hiker.go(host,2,point+Vector2.RIGHT*1.52),"Guest approaches the outcrop")
 			check(hiker.work(host,2,"core",i),"Hand core counts as survey")
 			check(i in e.samples and i in e.cores,"Light, ice and geology logged")
 			if i==2:
-				check(hiker.go(host,2,hiker.Walk.sensor(2)+Vector2(0,1.21)),"Walk to sensor pad")
+				check(hiker.go(host,2,hiker.Walk.sensor(2,e)+Vector2(0,1.21)),"Walk to sensor pad")
 				check(hiker.work(host,2,"sensor",2),"Start the instrument")
 			check(hiker.board(host,2),"Board for next leg")
 			if failures: return

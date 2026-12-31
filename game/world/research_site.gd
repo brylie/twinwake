@@ -63,7 +63,7 @@ func build(ground: Ground, basalt: ShaderMaterial, sample: ArrayMesh) -> void:
 	# The survey instrument points at a real outcrop. No equipment is
 	# installed here until the expedition marks the site.
 	for index in range(4):
-		var stone := pivot(self,ground.point(Walk.rock(index)))
+		var stone := pivot(self,ground.point(Walk.rock(index,ground.context)))
 		var rng := RandomNumberGenerator.new()
 		rng.seed = index+7143
 		var mineral: Color = [Color("ad8561"),Color("adc3d0"),Color("a4563c"),Color("806557")][index]
@@ -91,7 +91,7 @@ func build(ground: Ground, basalt: ShaderMaterial, sample: ArrayMesh) -> void:
 		flags.append(flag)
 		var instrument := Seismometer.new()
 		add_child(instrument)
-		instrument.position = ground.point(Walk.sensor(index))
+		instrument.position = ground.point(Walk.sensor(index,ground.context))
 		instrument.build(index+1)
 		sensors.append(instrument)
 	camp = pivot(self)
@@ -400,7 +400,7 @@ func update(e: Dictionary, time: float) -> void:
 	if not camp: camp = pivot(self)
 	if last_site!=index:
 		last_site = index
-		var site: Dictionary = Ground.SITES[index]
+		var site: Dictionary = Ground.site(index,e)
 		camp.position = Vector3(site.at.x,site.height,site.at.y)
 		beacon = marker(camp)
 	var kit: String = e.project
@@ -431,8 +431,8 @@ func update(e: Dictionary, time: float) -> void:
 		orient(energy,e.layout.grid)
 		var stages := Sequence.progress(e,"grid",time)
 		grid.show_at(stages)
-		var tilt: float = a*live[0].limit if test and kit=="grid" else Ground.SITES[index].tilt
-		var depth: float = b*live[1].limit if test and kit=="grid" else Ground.SITES[index].depth
+		var tilt: float = a*live[0].limit if test and kit=="grid" else Ground.site(index,e).tilt
+		var depth: float = b*live[1].limit if test and kit=="grid" else Ground.site(index,e).depth
 		unfold(stages.w,tilt)
 		bit.position.y = -depth*0.51*stages.w
 		bit.rotation.y = fmod(time*0.954,TAU) if stages.w>0 else 0

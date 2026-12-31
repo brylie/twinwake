@@ -22,7 +22,7 @@ var site_index := -1
 
 func open(o: Dictionary, in_orbit: bool, clock: float) -> void:
 	initial_time = clock
-	orbital = in_orbit
+	orbital = in_orbit or (o.site<0 and not "region" in o)
 	if not platform.is_inside_tree():
 		start(Vector2i(FRAME.size*1.5))
 		add_child(platform)
@@ -50,8 +50,12 @@ func open(o: Dictionary, in_orbit: bool, clock: float) -> void:
 			station.rotation = Vector3(0.28,0.35 if o.freight.pier else PI-0.09,0.12)
 			focus_point = station.basis.y*2.7
 	else:
+		if soil and not Ground.Atlas.same_field(soil.ground.context.get("region",{}),o.get("region",{})):
+			soil.free()
+			soil = null
+			base = null
 		if not soil:
-			soil = Terrain.new()
+			soil = Terrain.new(o.get("region",{}))
 			add_child(soil)
 			soil.build_rows(Terrain.WIDTH)
 		if site_index!=o.site or not base:
@@ -65,11 +69,15 @@ func open(o: Dictionary, in_orbit: bool, clock: float) -> void:
 			if o[key]: modules.append(key)
 		if o.freight.parts.size()==2: modules.append("annex")
 		var known := site_index>=0
-		var point := Ground.site_at(site_index if known else 0)
+		var point := Ground.site_at(site_index,o) if known else Vector2.ZERO
 		stage = {"site":site_index,"chosen":-1,"modules":modules,"placed":-1.0,"job":"view",
 			"cores":o.cores,"sensors":o.sensors,"layout":o.layout,"project":"","stock":o.freight,
 			"regolith":o.regolith}
-		focus_point = soil.ground.point(point+Vector2(0,-3.9 if "grid" in o and o.grid else -4.5),1.25 if known else 0.64)
+		if "region" in o: stage.region = o.region
+		if known: focus_point = soil.ground.point(point+Vector2(0,-3.9 if o.grid else -4.5),1.25)
+		else:
+			var i: int = o.get("inspection",-1)
+			focus_point = soil.ground.point(Ground.outcrop(i,o) if i>=0 else Ground.PAD_ROCK,0.64)
 	reset()
 
 
@@ -89,6 +97,9 @@ func monitor(clock: float, o: Dictionary) -> void:
 		platform.rotation.x = -0.84
 	else:
 		origin = {"body":Orbit.MOON,"x":Orbit.LUNAR_R,"y":0.0,"z":0.0,"time":1680.0+elapsed}
+		if "region" in stage:
+			var up := Ground.Atlas.Course.direction(stage.region.point)
+			for k in ["x","y","z"]: origin[k] = up[k]*Orbit.LUNAR_R
 		stage.crop = o.crop
 		base.update(stage,origin.time)
 	var a := atan2(origin.y,origin.x)
