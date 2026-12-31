@@ -31,9 +31,7 @@ static func decode(raw: Variant) -> Dictionary:
 		if not Assembly.number(last.get(key),0.0,1e14): return {}
 	if last.cutoff>last.time: return {}
 	var samples: Variant = last.get("samples",[])
-	if not samples is Array or samples.size()>1+2*TestRange.MAX_SECONDS: return {}
-	for sample: Variant in samples:
-		if not Assembly.whole(sample,0,TestRange.CEILING): return {}
+	if not TestRange.valid_samples(samples): return {}
 	result.last = {"design":craft,"id":last.id,"guided":last.guided,"outcome":last.outcome,
 		"peak":last.peak,"range":last.range,"time":last.time,"cutoff":last.cutoff,"samples":samples}
 	return result

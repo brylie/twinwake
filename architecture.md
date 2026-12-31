@@ -227,7 +227,10 @@ integrating through drag before using the vacuum apoapsis. This estimate
 is independent of the test plot and of any cue.
 
 The host samples the first climb at half-second intervals within the
-same limits. `Workshop` stores the attempt on impact, splash or return
+same limits. A checkpoint keeps the integer metre readings and whether
+sampling is active. Resuming a climb continues at the next half second.
+Earlier saves without telemetry leave the reference trace empty.
+`Workshop` stores the attempt on impact, splash or return
 to the hangar. Either seat can compare those heights with a new test
 or simulate a saved variant under the same settings. Only the host
 can overwrite shared slots. Refit assigns fresh IDs and regenerates

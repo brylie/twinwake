@@ -355,6 +355,11 @@ func begin() -> void:
 	if failed: return
 	if not stills: check(soundtrack.save(folder,frame),"Synchronized effects")
 	metadata()
+	# The final shot ends under thrust. Stop the live audio channels and
+	# let the driver release its last buffer after collecting the film mix.
+	if effects.enabled: effects.toggle()
+	views.append(seat)
 	await close_crew()
+	await settle(4)
 	print(frame," paired frames: ",int(failed)," failures")
 	quit(1 if failed else 0)

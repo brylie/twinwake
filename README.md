@@ -501,7 +501,8 @@ recorded milestones and start with no purchases or challenge scores.
 The separate `workshop.json` (format 1)
 stores the three shared variants and the latest attempt from the first
 four missions. Returning to the hangar after a short flight records
-its climb even if you stopped it early.
+its climb even if you stopped it early. A save during a coast preserves
+the recorded climb. Flights saved before 0.11 have no recorded trace.
 A previous orbital habitat keeps its stored cargo. The truss, pier and
 courier open through play.
 Opening an older lander design moves Lark to the nose and preserves

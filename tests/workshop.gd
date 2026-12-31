@@ -165,12 +165,33 @@ func fast_trace() -> void:
 		for i in range(250):
 			if Orbit.distance(f.s)>Orbit.R+Orbit.AIR: break
 			f.advance(0.25)
+	var archive := Archive.new(p.folder.path_join("climb"))
+	p.check(archive.save_flight(Archive.COAST,d,slow)=="","save an ascending coast above the air")
+	var saved := archive.read(Archive.COAST)
+	var result := archive.restore(Archive.COAST)
+	p.check(not result.is_empty(),"restore the measured climb")
+	if result.is_empty(): return
+	var resumed: Flight = result.flight
+	p.check(resumed.recording_climb and resumed.climb_log==slow.climb_log,"keep readings made under thrust")
 	var problem := fast.vote(1,[1],200)
 	p.check(problem=="" and fast.rate==200,"fast test coast "+problem)
 	fast.advance(0.1)
 	slow.advance(fast.s.time-slow.s.time)
 	p.check(fast.climb_log.size()==slow.climb_log.size() and fast.climb_log.size()>100,"equal trace lengths at both speeds")
 	p.check(fast.climb_log==slow.climb_log,"same half-second heights through fast coast")
+	resumed.advance(slow.s.time-resumed.s.time)
+	p.check(resumed.climb_log==slow.climb_log,"resume at the next half second without missing or repeated samples")
+	for invalid: Variant in [null,{},{"active":1,"samples":[0]},{"active":true,"samples":[1]},
+			{"active":false,"samples":[-1]},{"active":false,"samples":[1.25]},{"active":false,"samples":[40001]}]:
+		saved.climb = invalid
+		p.check(archive.write(Archive.COAST,saved)=="" and archive.restore(Archive.COAST).is_empty(),"reject broken climb history")
+	saved.erase("climb")
+	p.check(archive.write(Archive.COAST,saved)=="","legacy coast fixture")
+	result = archive.restore(Archive.COAST)
+	p.check(not result.is_empty(),"older flights still resume")
+	if result.is_empty(): return
+	result.flight.advance(1.0)
+	p.check(not result.flight.recording_climb and result.flight.climb_log.is_empty(),"never invent an older flight's missing history")
 
 
 func fit_hop() -> void:

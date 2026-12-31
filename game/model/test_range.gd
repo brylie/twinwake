@@ -18,6 +18,13 @@ static func valid_mark(seconds: Variant, turn: Variant) -> bool:
 	return Assembly.number(seconds,0.5,MAX_SECONDS) and seconds*2.0==floorf(seconds*2.0) and Assembly.whole(turn,0,1500) and int(turn) in TURNS
 
 
+static func valid_samples(samples: Variant) -> bool:
+	if not samples is Array or samples.size()>1+2*MAX_SECONDS: return false
+	for sample: Variant in samples:
+		if not Assembly.whole(sample,0,CEILING): return false
+	return true
+
+
 static func goal(id: String) -> float:
 	match id:
 		"hop": return 1500.0
