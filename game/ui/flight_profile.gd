@@ -56,7 +56,7 @@ func observe(state: Dictionary) -> void:
 
 
 func predict(vessel: Dictionary) -> void:
-	var key := [vessel.mode,vessel.stage,vessel.recovery.phase,vessel.throttle>0,vessel.impacted]
+	var key := [vessel.mode,vessel.stage,vessel.recovery.phase,vessel.recovery.auto,vessel.throttle>0,vessel.impacted]
 	if key==last_change and vessel.time-forecast_at<0.24: return
 	last_change = key
 	forecast_at = vessel.time
@@ -68,6 +68,7 @@ func predict(vessel: Dictionary) -> void:
 	var solid: bool = Vehicle.Assembly.solid(stages[s.stage]) and s.throttle>0
 	prediction = "After solid burnout" if solid else ("If cut now" if s.throttle>0 else "No further inputs")
 	if not solid: s.throttle = 0.0
+	s.fuel = vessel.fuel.duplicate()
 	s.recovery = vessel.recovery.duplicate()
 	forecast.append(current)
 	# Limit work on exotic escape trajectories. A curve only reaches the
@@ -76,11 +77,15 @@ func predict(vessel: Dictionary) -> void:
 		var dt := 0.5
 		if s.throttle>0:
 			dt = minf(dt,s.fuel[s.stage]/Vehicle.flow(s,stages))
-		if Recovery.capsule(s) and Recovery.auto_deploy(s):
-			var chute := "drogue" if s.recovery.drogue<0 else "mains"
-			s.recovery[chute] = s.time
-			s.recovery.phase = chute
-		s = Vehicle.integrate(s,stages,dt)
+		if s.recovery.phase=="inbound" and s.body==Orbit.HOME and s.throttle==0:
+			# Flight.encounter releases the pod at the air boundary even
+			# with manual parachutes. Spend only the rest of the step in air.
+			var entry := Orbit.crossing(s,"air",dt)
+			var coast := minf(entry,dt)
+			s.merge(Orbit.after(s,coast),true)
+			if entry<=dt: Recovery.release_pod(s)
+			dt -= coast
+		if dt>0: s = flight_step(s,dt)
 		if s.fuel[s.stage]<0.00001: s.throttle = 0.0
 		var point := Vector2(s.time-s.release_at,Orbit.distance(s)-Orbit.R)
 		if point.y<=0:
@@ -91,6 +96,20 @@ func predict(vessel: Dictionary) -> void:
 		forecast.append(point)
 		if point.y>peak.y: peak = point
 		if point.y>60000: break
+
+
+func flight_step(s: Dictionary, dt: float) -> Dictionary:
+	if not Recovery.capsule(s): return Vehicle.integrate(s,stages,dt)
+	if Recovery.auto_deploy(s): Recovery.deploy(s)
+	Recovery.heat(s,dt)
+	var next := Vehicle.integrate(s,stages,dt)
+	if not Recovery.auto_deploy(next): return next
+	# Opening the mains half a second late can move splashdown by several
+	# seconds. Resolve just the two deployment intervals at the flight rate.
+	while next.time-s.time>1e-10:
+		if Recovery.auto_deploy(s): Recovery.deploy(s)
+		s = Vehicle.integrate(s,stages,minf(Vehicle.STEP,next.time-s.time))
+	return s
 
 
 func draw(c) -> void:

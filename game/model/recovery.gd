@@ -42,6 +42,21 @@ static func can_release(s: Dictionary) -> bool:
 	return a.vr < 0.0 and a.pe < Orbit.AIR and a.alt > 1200.0
 
 
+static func release_pod(s: Dictionary) -> void:
+	s.recovery.released = s.time
+	s.recovery.phase = "capsule"
+	s.cool_until = s.time + 2.0
+	s.throttle = 0.0
+	s.plan = {}
+	s.mode = "manual"
+	s.fuel.fill(0.0)
+
+
+static func deploy(s: Dictionary) -> void:
+	s.recovery.phase = "mains" if s.recovery.drogue >= 0 else "drogue"
+	s.recovery[s.recovery.phase] = s.time
+
+
 static func density(altitude: float) -> float:
 	return 0.11 * exp(-maxf(0.0, altitude) / 1350.0) if altitude < Orbit.AIR else 0.0
 

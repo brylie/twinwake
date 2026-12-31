@@ -73,7 +73,10 @@ func check_motion() -> void:
 		view_at(t)
 		var current := await capture("fine-motion-%d"%i)
 		# The regions above are calibrated for this specific viewport.
-		if current.get_size()!=Vector2i(1280,800): return
+		if current.get_size()!=Vector2i(1280,800):
+			printerr("FAIL: Motion capture %d requires 1280×800, got %d×%d" % [i,current.get_width(),current.get_height()])
+			failures += 1
+			return
 		if previous:
 			for j in range(regions.size()):
 				var rect: Rect2i = regions[j]

@@ -68,6 +68,8 @@ func save_flight(name: String, design: Dictionary, f: Flight) -> String:
 	var data := {"format": FORMAT, "design": design, "vessel": f.s, "events": f.events}
 	if not f.climb_log.is_empty():
 		data.climb = {"samples":f.climb_log,"active":f.recording_climb}
+	if not f.profile_log.is_empty():
+		data.profile = {"samples":f.profile_log,"active":f.recording_profile}
 	return write(name,data)
 
 
@@ -77,7 +79,7 @@ static func restore_climb(f: Flight, climb: Variant) -> bool:
 	var s := f.s
 	if s.training.id not in Flight.TestRange.TARGETS or not Assembly.number(s.get("release_at"),0,s.time): return false
 	var elapsed: float = s.time-s.release_at
-	var expected := 1+floori(2.0*minf(elapsed+1e-8,Flight.TestRange.MAX_SECONDS))
+	var expected := Flight.TestRange.sample_count(elapsed,Flight.TestRange.MAX_SECONDS)
 	if climb.samples.size()>expected: return false
 	# Never fill a gap by extrapolating a coast backwards through a burn.
 	if climb.active and (climb.samples.size()!=expected or elapsed>=Flight.TestRange.MAX_SECONDS or s.body!=Orbit.HOME or Orbit.dot_rv(s)<0):
@@ -85,9 +87,14 @@ static func restore_climb(f: Flight, climb: Variant) -> bool:
 	# JSON decodes numbers as floats. Match the live integer metre readings.
 	for value: Variant in climb.samples: f.climb_log.append(int(value))
 	f.recording_climb = climb.active
-	if s.training.id in Flight.Program.SUBORBITAL:
-		f.profile_log = f.climb_log.duplicate()
-		f.recording_profile = climb.active
+	return true
+
+
+static func restore_profile(f: Flight, profile: Variant) -> bool:
+	if not profile is Dictionary or not profile.get("active") is bool: return false
+	if not Flight.TestRange.valid_profile(profile.get("samples"),f.s,profile.active): return false
+	for value: Variant in profile.samples: f.profile_log.append(int(value))
+	f.recording_profile = profile.active
 	return true
 
 
@@ -149,9 +156,14 @@ func restore(name: String) -> Dictionary:
 	if not valid_vessel(s, design, f.stages, name == FINISH) or not valid_events(raw.get("events"), s):
 		return {}
 	f.s = s
-	# Older checkpoints have no measured climb. Leave recording off for
-	# those flights instead of inventing a trajectory from the current state.
 	if "climb" in raw and not restore_climb(f,raw.climb): return {}
+	if "profile" in raw:
+		if not restore_profile(f,raw.profile): return {}
+	elif "climb" in raw and s.training.id in Flight.Program.SUBORBITAL:
+		# Older checkpoints have at most the ascent. Never fill a gap
+		# between the last measured height and the current position.
+		f.profile_log = f.climb_log.duplicate()
+		f.recording_profile = f.recording_climb
 	f.s.stage = int(s.stage)
 	f.s.beam = int(s.beam)
 	f.s.course = int(s.course)

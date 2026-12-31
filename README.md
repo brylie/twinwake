@@ -1,4 +1,4 @@
-# Twinwake 0.11.1
+# Twinwake 0.11.2
 
 A 3D space program for one or two people. Design a rocket, map Ardin,
 service a satellite, dock at Harbor and fly to Oru. Choose a research
@@ -6,9 +6,11 @@ site together, build a lunar outpost and plan the next supply flight.
 Start with a short hop, open the hangar with every part available or
 step straight onto Oru to practise driving, sampling and building.
 
-**New in 0.11.1** · Press **M** during the first three flights to see the
-climb and projected descent. Watch released stages fall to the ocean
-and try the improved cloud and terrain rendering on the way up.
+**New in 0.11.2** · Press **M** on the first three flights to see your
+climb and descent, even after resuming a save or joining your crewmate
+mid-flight. On the way home from orbit, the forecast accounts for
+automatic capsule separation and your parachute settings. Watch the
+last spent stages splash down even after your own capsule lands.
 
 [Build your first rocket](#first-splash), test two
 versions side by side and fly the one you like. A failed launch leaves
@@ -542,6 +544,10 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   `./scripts/test-visuals --minimize fit campus_views field_views boots outpost_views`.
   Use `./scripts/test-visuals --minimize freight_views waystation_views terminal_views`
   for planning, docking, shipment, orbital storage and return checks.
+- `./scripts/test-visuals --minimize school entry weather` checks the
+  altitude chart, post-landing spray and terrain and cloud stability.
+  The motion comparison requires 1280 × 800 captures and reports the
+  actual size if the viewport differs.
 - `./scripts/test-visuals --minimize workshop_views` follows a failed
   flight, refit, recovery, research purchases and staging tests. The
   `partners` suite adds a two-seat research suggestion and science
@@ -583,7 +589,7 @@ instead of reusing an older checkpoint. The last recovery remains viewable.
   on Linux for pull requests. To share a build with your crew, use
   **Actions → Desktop builds → Run workflow**, choose the branch and
   download its desktop artifact when the build finishes. A matching
-  version tag such as `v0.11.1` publishes the ZIPs on GitHub Releases in
+  version tag such as `v0.11.2` publishes the ZIPs on GitHub Releases in
   a repository with release permissions. There is no in-game updater.
 
 The standard `scripts/export macos` archive uses an ad hoc signature.

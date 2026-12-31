@@ -15,6 +15,7 @@ const Workshop := Session.Workshop
 const TestRange := Flight.TestRange
 const Vehicle := Flight.Vehicle
 const Coach := preload("res://game/ui/coach.gd")
+const FlightProfile := preload("res://game/ui/flight_profile.gd")
 var p := Pilot.new()
 var host := Session.new(p.folder)
 var server := Link.new()
@@ -168,6 +169,7 @@ func fast_trace() -> void:
 	var archive := Archive.new(p.folder.path_join("climb"))
 	p.check(archive.save_flight(Archive.COAST,d,slow)=="","save an ascending coast above the air")
 	var saved := archive.read(Archive.COAST)
+	var readings := slow.climb_log.duplicate()
 	var result := archive.restore(Archive.COAST)
 	p.check(not result.is_empty(),"restore the measured climb")
 	if result.is_empty(): return
@@ -181,6 +183,20 @@ func fast_trace() -> void:
 	p.check(fast.climb_log==slow.climb_log,"same half-second heights through fast coast")
 	resumed.advance(slow.s.time-resumed.s.time)
 	p.check(resumed.climb_log==slow.climb_log,"resume at the next half second without missing or repeated samples")
+	var profile_only := saved.duplicate()
+	profile_only.erase("climb")
+	p.check(archive.write(Archive.COAST,profile_only)=="","profile-only coast fixture")
+	result = archive.restore(Archive.COAST)
+	p.check(not result.is_empty() and result.flight.recording_profile and
+		result.flight.profile_log==readings and result.flight.climb_log.is_empty(),"profile restores independently")
+	for invalid: Variant in [null,{},{"active":1,"samples":readings},{"active":true,"samples":[0]},
+			{"active":false,"samples":[1.25]},{"active":false,"samples":readings+[0]}]:
+		saved.profile = invalid
+		p.check(archive.write(Archive.COAST,saved)=="" and archive.restore(Archive.COAST).is_empty(),"reject broken profile history")
+	saved.erase("profile")
+	p.check(archive.write(Archive.COAST,saved)=="","climb-only coast fixture")
+	result = archive.restore(Archive.COAST)
+	p.check(not result.is_empty() and result.flight.recording_profile and result.flight.profile_log==readings,"older ascending saves seed the profile from the climb")
 	for invalid: Variant in [null,{},{"active":1,"samples":[0]},{"active":true,"samples":[1]},
 			{"active":false,"samples":[-1]},{"active":false,"samples":[1.25]},{"active":false,"samples":[40001]}]:
 		saved.climb = invalid
@@ -192,6 +208,41 @@ func fast_trace() -> void:
 	if result.is_empty(): return
 	result.flight.advance(1.0)
 	p.check(not result.flight.recording_climb and result.flight.climb_log.is_empty(),"never invent an older flight's missing history")
+	p.check(not result.flight.recording_profile and result.flight.profile_log.is_empty(),"no profile without measurements")
+
+
+func resume_descent() -> void:
+	var f := host.flight
+	for i in range(500):
+		if not f.recording_climb: break
+		host.advance(0.25)
+	host.advance(3.0)
+	p.check(Orbit.dot_rv(f.s)<0 and f.profile_log.size()>f.climb_log.size(),"measured descent after the peak")
+	p.act("save")
+	if not server.host(0,"127.0.0.1",p.folder):
+		p.check(false,server.notice)
+		return
+	server.send({"op":"resume"})
+	var resumed := server.authority.flight
+	p.check(resumed!=null,"resume Across the bay during descent")
+	if not resumed:
+		server.stop()
+		return
+	p.check(not resumed.recording_climb and resumed.recording_profile,"only the map is still recording")
+	p.check(resumed.profile_log==f.profile_log and resumed.profile_log.back() is int,"restore all whole-metre samples")
+	host.advance(2.0)
+	server.tick(2.0)
+	guest.join("127.0.0.1",server.server.get_local_port())
+	exchange()
+	var received: Array = guest.state.get("profile",[]).map(func(h): return int(h))
+	p.check(guest.agreed and received==f.profile_log,"late join receives the uninterrupted profile")
+	p.check(resumed.climb_log==f.climb_log,"descent does not extend the workshop climb")
+	if "vessel" in guest.state:
+		var chart := FlightProfile.new()
+		chart.observe(guest.state)
+		p.check(chart.history.size()==f.profile_log.size() and chart.history[-1].y==f.profile_log[-1],"guest sees measured descent on first view")
+	guest.stop()
+	server.stop()
 
 
 func fit_hop() -> void:
@@ -268,6 +319,7 @@ func hand_launch(id: String, seconds: float) -> void:
 	p.act("call_cut")
 	p.check(f.s.throttle>0 and "Engineer" in Coach.lesson(host.snapshot(),1).detail,"cutoff call reaches pilot")
 	p.act("cut")
+	if id=="arc": resume_descent()
 	if id=="orbit":
 		p.act("queue")
 		host.advance(130)

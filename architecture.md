@@ -775,18 +775,27 @@ visible part of the globe. `Solar` places Ardin on an 84,000 km circular path ab
 Aster with a 1,600,000 s year. Aster drives sunlight, eclipses, measurements
 and the system view. Flight uses the two local gravity frames.
 
-`FlightProfile` plots height against time from clamp release. Early flights
-send the host's half-second climb measurements with the regular snapshots.
-Each seat extends the trace locally and applies the flight integrator to
-a copy of the vessel. Forecasts assume an immediate liquid cutoff, or
-solid burnout, then coast with the current chute settings. The preview
-stops on contact, after 400 seconds or above 60 km.
+`FlightProfile` plots height against time from clamp release. On the first
+three flights the host records up to 900 seconds of half-second readings,
+including descent. Snapshots carry this history to a joining seat. A
+checkpoint saves the profile and its recording flag independently of the
+shorter workshop climb. Older saves can supply the climb alone. Sampling
+can resume only from a continuous series of readings.
+
+Each seat forecasts on a copy of the vessel with its own fuel and recovery
+state. The preview assumes an immediate liquid cutoff or solid burnout.
+On an inbound coast it finds the atmospheric crossing, separates the
+capsule there and applies the current chute settings. The preview stops
+on contact, after 400 seconds or above 60 km.
 
 `StageDrift` gives each discarded stage the carrier velocity plus a
-separation impulse at its mount. The host integrates gravity and drag
-without changing the crewed trajectory. A piece leaves the live snapshot
-after a three-second impact effect, a change of gravity frame or 6 km
-of separation. These transient bodies are outside the saved flight.
+separation impulse at its mount. Lark carries its fitted racks, fuel and
+current pallet load. The host integrates gravity and drag without changing
+the crewed trajectory. Each piece's `at` time follows the flight clock,
+then continues at 1× after splashdown or impact. Both seats use that time
+for spin and water spray. A piece leaves the live snapshot after a
+three-second impact effect, a change of gravity frame or 6 km of separation.
+These transient bodies are outside the saved flight.
 
 The sky shader intersects camera rays with the two spheres. Ardin has
 body-fixed relief normals, biome colors, a sea corridor, shelf depth,

@@ -97,6 +97,12 @@ static func passenger_mass(o: Dictionary) -> float:
 	return o.get("passenger_kg",PASSENGER_KG)*o.passengers
 
 
+static func lander_mass(o: Dictionary, exchanged: int) -> float:
+	var wet: float = Assembly.LARK_DRY+Assembly.LARK_FUEL+Assembly.CARGO_KG[o.get("freight","empty")]
+	if "manifest" in o: wet += Cargo.wet_extra(o.manifest,exchanged)
+	return wet
+
+
 static func mass_change(o: Dictionary) -> float:
 	var difference := passenger_mass(o)
 	if "collect" in o: difference += o.cases*Cargo.CASE_KG
@@ -105,10 +111,9 @@ static func mass_change(o: Dictionary) -> float:
 	if o.delivered or not o.deployed.is_empty():
 		difference -= Assembly.LOAD_MASS[o.cargo]
 	if o.lander_gone:
-		difference -= Assembly.LARK_DRY+Assembly.LARK_FUEL+Assembly.CARGO_KG[o.get("freight","empty")]
-		if "manifest" in o:
-			difference -= Cargo.wet_extra(o.manifest)
-			difference += o.cases*Cargo.CASE_KG
+		# The original stage mass still includes the launch manifest.
+		difference -= lander_mass(o,0)
+		if "manifest" in o: difference += o.cases*Cargo.CASE_KG
 	elif "manifest" in o:
 		difference += Cargo.mass(Cargo.loaded(o.manifest,o.exchanged))-Cargo.mass(Cargo.loaded(o.manifest))
 	if o.get("remote",false): difference -= Assembly.Size.CREW_PAIR

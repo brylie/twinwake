@@ -8,6 +8,7 @@ const Orbit := Vehicle.Orbit
 const Recovery := Vehicle.Recovery
 # Beyond the corners of the flight camera's 2.5 km far plane.
 const RANGE := 6000.0
+const SPRAY_SECONDS := 3.0
 var pieces := {}
 var ports: Array
 var pair: Dictionary
@@ -34,7 +35,7 @@ func release(s: Dictionary, stages: Array, pod: bool) -> void:
 		# A short test can end with both side boosters still fitted.
 		kg = Vehicle.mass(s,stages) - Recovery.mass(s) - (kg if stage.kind=="radial" else 0.0)
 		if "lander" in s.ops.kits and not s.ops.lander_gone:
-			var fore := Assembly.LARK_DRY + Assembly.LARK_FUEL
+			var fore := Vehicle.Payload.lander_mass(s.ops,s.ops.get("exchanged",0))
 			add(s,"fore",Vector3.UP*(ports[1]+Assembly.Size.POD)*0.5,Vector3(0,3.45,-0.36),fore,3.5)
 			kg -= fore
 		length = length - ports[2] + Assembly.Size.POD
@@ -53,17 +54,21 @@ func add(s: Dictionary, kind: String, origin: Vector3, kick: Vector3, kg: float,
 		"area_mass":0.76*PI*diameter*diameter/(4.0*maxf(kg,50.0))}
 
 
-func advance(s: Dictionary) -> void:
+func advance(s: Dictionary, seconds: float) -> void:
+	var stopped: bool = s.impacted or s.recovery.phase=="splash"
 	for key: String in pieces.keys():
 		var p: Dictionary = pieces[key]
 		if p.body!=s.body or s.time<p.released:
 			pieces.erase(key)
 			continue
-		while p.at<s.time and p.impact<0.0:
+		# Each piece follows the host's flight clock through warp. Once
+		# the ship stops, its last tick may cover only part of a step.
+		var now: float = maxf(s.time,p.at+seconds) if stopped else s.time
+		while p.at<now and p.impact<0.0:
 			# Vacuum coasts can run at warp. Shorter steps resolve air drag.
 			var r := Orbit.distance(p)
 			var alt := r - Orbit.radius(p.body)
-			var dt := minf(s.time-p.at,0.1 if alt<Orbit.AIR else 1.0)
+			var dt := minf(now-p.at,0.1 if alt<Orbit.AIR else 1.0)
 			var g := -Orbit.mu(p.body)/(r*r*r)
 			var drag := 0.0
 			if p.body==Orbit.HOME:
@@ -84,12 +89,15 @@ func advance(s: Dictionary) -> void:
 			if Orbit.norm(p.x-s.x,p.y-s.y,p.z-s.z)>RANGE:
 				pieces.erase(key)
 				break
-		if p.impact>=0 and s.time-p.impact>=3.0:
+		p.at = now
+		if p.impact>=0 and p.at-p.impact>=SPRAY_SECONDS:
 			pieces.erase(key)
 
 
 static func valid(data: Variant, stages: Array, design: Dictionary, s: Dictionary) -> bool:
 	if not data is Dictionary or data.size()>stages.size()+2: return false
+	if not s.get("recovery") is Dictionary or not s.get("impacted") is bool: return false
+	var latest: float = 1e12 if s.impacted or s.recovery.get("phase")=="splash" else s.time+0.00001
 	for key: Variant in data:
 		var p: Variant = data[key]
 		if not p is Dictionary or not Assembly.whole(p.get("stage"),0,stages.size()-1): return false
@@ -99,9 +107,10 @@ static func valid(data: Variant, stages: Array, design: Dictionary, s: Dictionar
 		if p.kind=="core" and (stage+1>=stages.size() or stages[stage].kind!="core"): return false
 		if p.kind=="fore" and "lander" not in design: return false
 		if p.get("body")!=s.body or not Assembly.number(p.get("released"),0,s.time): return false
-		if not Assembly.number(p.get("at"),p.released,s.time+0.00001): return false
+		if not Assembly.number(p.get("at"),p.released,latest): return false
 		if not Assembly.number(p.get("area_mass"),0.0,1.0): return false
-		if p.get("impact")!=-1.0 and not Assembly.number(p.get("impact"),p.released,s.time+0.00001): return false
+		if p.get("impact")!=-1.0:
+			if not Assembly.number(p.get("impact"),p.released,p.at) or p.at-p.impact>=SPRAY_SECONDS: return false
 		for field: String in ["x","y","z","vx","vy","vz","pitch","heading"]:
 			if not Assembly.number(p.get(field),-1e9,1e9): return false
 	return true

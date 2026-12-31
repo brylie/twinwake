@@ -6,6 +6,8 @@ const Flight := preload("res://game/model/flight.gd")
 const Assembly := preload("res://game/model/assembly.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Recovery := preload("res://game/model/recovery.gd")
+const Link := preload("res://game/net/link.gd")
+const FlightProfile := preload("res://game/ui/flight_profile.gd")
 var failures := 0
 
 
@@ -60,8 +62,75 @@ func falling_stages() -> void:
 	check("2service" not in pieces and f.s.recovery.phase!="splash","Spray clears before recovery")
 
 
+func terminal_stages(recover: bool) -> void:
+	var folder := OS.get_temp_dir().path_join("twinwake-terminal-%d-%d"%[OS.get_process_id(),Time.get_ticks_usec()])
+	var host := Link.Session.new(folder)
+	host.join()
+	host.command(1,{"op":"launch","guided":false,"revision":1})
+	var f := host.flight
+	f.control({"op":"ignite"})
+	f.manual()
+	f.s.merge({"time":40.0,"x":Orbit.R+1500.0,"vx":-6.0},true)
+	f.separate()
+	f.release_pod()
+	if recover:
+		f.deploy()
+		f.deploy()
+	# One booster hits just before the pod, the service section just after.
+	f.s.x = Orbit.R+0.6
+	var early: Dictionary = f.debris.pieces["0left"]
+	var late: Dictionary = f.debris.pieces["1service"]
+	early.x = Orbit.R+0.2
+	late.x = Orbit.R+2.0
+	host.advance(0.15)
+	check(f.s.impacted!=recover and (f.s.recovery.phase=="splash")==recover,"expected terminal condition")
+	if recover: check(host.record_status=="Recovery saved","save recovery while the other pieces are falling")
+	check(early.impact>=0 and late.impact<0,"one splash in progress and one stage still falling")
+	check(absf(early.at-40.15)<1e-8,"include the unused fraction of the contact frame")
+	var ship := f.s.duplicate(true)
+	var events := f.events.duplicate(true)
+	host.advance(0.5)
+	check(late.impact>ship.time and early.at>ship.time,"both detached clocks advance past the final ship time")
+	var wire: Dictionary = JSON.parse_string(JSON.stringify(host.snapshot(),"",false,true))
+	check(Link.valid_snapshot(wire),"guest accepts spray after the flight ends")
+	var bad := wire.duplicate(true)
+	bad.detached["1service"].impact = late.at+1.0
+	check(not Link.valid_snapshot(bad),"reject impact after the stage clock")
+	wire.vessel.impacted = false
+	wire.vessel.recovery.phase = "capsule"
+	check(not Link.valid_snapshot(wire),"live flight rejects detached clocks in the future")
+	host.advance(2.5)
+	check("0left" not in f.debris.pieces and "1service" in f.debris.pieces,"expire each splash three seconds after its own impact")
+	host.advance(120.0)
+	check("detached" not in host.snapshot() and f.s==ship and f.events==events,"finish debris without advancing the vessel or its events")
+
+
+func inbound_forecast(altitude: float, radial: float, east: float) -> void:
+	for auto_chutes: bool in [true,false]:
+		var f := inbound()
+		f.s.training = Flight.Program.initial("orbit")
+		f.s.merge({"time":150.0,"x":Orbit.R+altitude,"vx":radial,"vy":east},true)
+		f.s.recovery.auto = auto_chutes
+		var before := f.s.duplicate(true)
+		var chart := FlightProfile.new()
+		chart.observe({"vessel":f.s,"stages":f.stages})
+		chart.predict(f.s)
+		check(f.s==before,"forecast leaves real fuel, attitude and chutes untouched")
+		check(not chart.forecast.is_empty(),"profile available on the inbound coast")
+		if chart.forecast.is_empty(): return
+		f.advance(300.0)
+		check(Recovery.capsule(f.s) and (f.s.recovery.phase=="splash")==auto_chutes,"only automatic chutes recover this inbound flight")
+		var actual: float = f.s.time-f.s.release_at
+		var end := chart.forecast[-1]
+		check(end.y==0 and absf(end.x-actual)<0.25,"inbound forecast with auto=%s ends at %.2f s, flew %.2f s"%[auto_chutes,end.x,actual])
+
+
 func _initialize() -> void:
 	falling_stages()
+	terminal_stages(true)
+	terminal_stages(false)
+	inbound_forecast(6630.0,-162.0,748.0)
+	inbound_forecast(7500.0,-25.0,540.0)
 	var manual := inbound()
 	check(manual.control({"op":"deploy"}) != "", "no chutes on the attached service stage")
 	check(manual.control({"op":"release_pod"}) == "", "release equipment")
