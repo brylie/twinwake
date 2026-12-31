@@ -102,6 +102,38 @@ func fly(lat: float, lon: float, tilt: float=0.0, alt: float=15000.0, ecc: float
 	check(not s.impacted and l.phase=="berth" and absf(l.gap-Lander.hold_distance(l))<0.5,"arrive behind the return collar")
 
 
+func off_target() -> void:
+	var f := orbit()
+	var s := f.s
+	s.oru.seed = 73371
+	check(f.control({"op":"aim_landing","latitude":42.0,"longitude":65.0})=="","set an inclined descent")
+	check(f.control({"op":"detach"})=="" and f.control({"op":"gear"})=="","depart and lower legs")
+	f.advance(9.1)
+	var l: Dictionary = s.lander
+	if l.phase=="plane_out": coast(f)
+	if l.phase=="brake_point": coast(f)
+	check(l.phase=="descent" and "original" in l,"rotated landing plane")
+	# Touch down half a metre along the track, outside the pin tolerance.
+	var up := Course.direction(s.oru.target)
+	var offset := Course.cross(l.normal,up)
+	for axis: String in Course.AXES:
+		s[axis] = up[axis]*(Orbit.LUNAR_R+0.001)+0.5*offset[axis]
+		s["v"+axis] = -0.5*up[axis]
+	f.advance(0.1)
+	check(l.phase=="surface" and s.oru.target.is_empty() and Course.same(s.oru.landed,Course.at(s)),"credit actual touchdown after a miss")
+	check(Lander.valid(l,s) and Lander.Atlas.valid_nav(s),"missed pin leaves valid landing data")
+	if not Lander.valid(l,s): return
+	check(f.control({"op":"sample_rock"})=="","collect at actual landing")
+	f.advance(3.0)
+	check(f.control({"op":"ascend"})=="","ascend after a miss")
+	for i in 260:
+		if l.phase!="ascending" or s.impacted: break
+		f.advance(1.0)
+	check(l.phase=="plane_home" and Lander.valid(l,s),"find a return node without a pin")
+	if l.phase=="plane_home": coast(f)
+	check(l.phase=="parking" and Course.dot(Lander.orbital_normal(s),Lander.orbital_normal(l.parked))>0.999999999,"rejoin the parked plane after a miss")
+
+
 func _initialize() -> void:
 	var f := orbit()
 	for point in [[-91,0],[90.1,120],[0,181],[NAN,0],[0,null],["north","west"]]:
@@ -113,5 +145,6 @@ func _initialize() -> void:
 	fly(-35.42,179.91,31.0,21000.0,0.016)
 	fly(62.1,-110.9,93.0,13000.0,-0.01)
 	fly(89.999,0.001,0.0,25400.0)
+	off_target()
 	print(checks," landing course checks: ",failures," failures")
 	quit(int(failures>0))

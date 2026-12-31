@@ -144,7 +144,9 @@ to page through the landing log. Fly **First tracks** to measure the local
 resources. Only measured outcrops have names and readings. The crew keeps
 these observations even after an unsuccessful return. To compare locations
 across flights, stop after a scan and choose **M → Return without beacon**.
-Confirm, park Trail and fly home. This leaves First tracks open.
+Confirm and press **M** for the route back to Lark. Park Trail and fly
+home. This leaves First tracks open. If you survey a new deposit at an
+existing base, Tracking keeps those readings on a separate survey page.
 
 To settle, survey two sites on one trip, mark a site and recover on Ardin.
 The beacon fixes the outpost location. Later deliveries use **Sync with

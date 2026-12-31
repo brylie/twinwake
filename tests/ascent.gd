@@ -64,9 +64,35 @@ func trim_turn() -> void:
 	check(f.s.rcs.mode=="hold" and f.s.throttle==0.0,"Explicit cutoff stops the pitch command")
 
 
+func staged_turn() -> void:
+	var design := Vehicle.Program.blueprint("arc",1)
+	Assembly.attach(design,"radial")
+	var pair := Assembly.kit(design,"radial")
+	Assembly.fit_motor(pair,"pipit")
+	pair.length = 1.4
+	var seconds := 21.0
+	var plan := Flight.TestRange.rehearse(design,"arc",seconds,250)
+	check(plan.get("turned",false) and plan.splits.size()==1,"rehearse a turn during booster flight")
+	if "error" in plan: return
+	var f := Flight.new(design,false,"arc")
+	check(f.control({"op":"ignite"})=="","light pair for manual arc")
+	f.advance(Vehicle.HOLD)
+	for tick in roundi(seconds/Vehicle.STEP):
+		if not f.s.training.turn and Orbit.metrics(f.s).alt>=250.0:
+			check(f.control({"op":"tip"})=="","turn at the range cue")
+		if f.s.stage==0 and f.s.fuel[0]==0.0:
+			check(f.s.training.turn and f.s.rcs.mode=="hold","burnout arrests the unfinished turn")
+			check(f.control({"op":"stage"})=="" and f.control({"op":"throttle","value":1.0})=="","light the next stage")
+		f.advance(Vehicle.STEP)
+	var peak := Flight.TestRange.coast_peak(f.s,f.stages)
+	print("Staged turn · actual %.2f m · range %.2f m" % [peak,plan.peak])
+	check(f.s.stage==1 and absf(peak-plan.peak)<maxf(10.0,peak*0.01),"rehearsed arc follows the manual staging attitude")
+
+
 func _initialize() -> void:
 	gravity_turn()
 	trim_turn()
+	staged_turn()
 	for length: float in [3.8, 2.0, 5.0]:
 		var design := Assembly.starter(false)
 		design.parts[5].length = length

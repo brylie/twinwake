@@ -157,6 +157,26 @@ func compatibility() -> void:
 	check(program.command(1,{"op":"load_lander","id":id,"payload":"scout"})!="" and program.design.lander.payload=="empty","program requires a recovered lunar flight")
 
 
+func stowed_rover() -> void:
+	var crew := Session.new("",false,true)
+	crew.assignment = "scout"
+	for mission: String in Session.Program.FLIGHTS:
+		crew.records[mission] = {}
+	crew.design = Session.Program.blueprint("scout",1)
+	var part: Dictionary = crew.design.lander
+	part.rover_kit = HEAVY.duplicate()
+	check(crew.command(1,{"op":"reserve","id":part.id})=="","reserve program Lark")
+	check(crew.command(1,{"op":"load_lander","id":part.id,"payload":"grid"})=="","stow the custom rover")
+	check(crew.command(1,{"op":"assignment","id":""})=="" and crew.assignment=="","switch to Free flight")
+	var issue := crew.command(1,{"op":"return_program","revision":crew.design.revision})
+	check(issue=="" and crew.assignment=="scout","recover program with other freight "+issue)
+	if issue!="": return
+	var current: Dictionary = crew.design.lander
+	check(current.id!=part.id and current.payload=="grid","restored program stage has a fresh id")
+	check(crew.command(1,{"op":"reserve","id":current.id})=="","reserve refitted Lark")
+	check(crew.command(1,{"op":"load_lander","id":current.id,"payload":"scout"})=="" and current.get("rover_kit")==HEAVY,"restore stowed rover on refitted stage")
+
+
 func pump() -> void:
 	for step in 13:
 		guest.tick(0.01)
@@ -284,6 +304,7 @@ func multiplayer() -> void:
 func _initialize() -> void:
 	variations()
 	compatibility()
+	stowed_rover()
 	if not failures: multiplayer()
 	guest.stop()
 	host.stop()

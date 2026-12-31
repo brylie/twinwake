@@ -160,6 +160,27 @@ func restore_before_landing() -> void:
 	check(other.command(1,{"op":"resume"})!="" and other.phase=="hangar" and other.free_moon.seed==4191,"do not mix a different atlas into a saved flight")
 
 
+func restore_direct() -> void:
+	var depot := folder+"-direct"
+	var h := launch(1831,depot)
+	var old := Course.fix(54.0,-117.0)
+	Moon.visit(h.free_moon,old,[1])
+	var s := h.flight.s
+	for i in s.stage: s.fuel[i] = 0.0
+	h.prepare_moon()
+	check(Course.same(s.oru.target,old),"fresh survey suggests most recent visit")
+	check(h.command(1,{"op":"clear_landing"})=="" and s.oru.target.is_empty(),"fly direct cancels suggested course")
+	check(h.command(1,{"op":"save"})=="","save an attached direct descent")
+	var resumed := Session.new(depot)
+	resumed.free_moon = h.free_moon.duplicate(true)
+	resumed.join()
+	var issue := resumed.command(1,{"op":"resume"})
+	check(issue=="","resume a direct descent "+issue)
+	if issue!="": return
+	check(resumed.flight.s.oru.target.is_empty(),"no previous pin overrides saved Fly direct")
+	verify_wire(resumed,"restored direct descent")
+
+
 func discovery() -> void:
 	var h := launch(159373,folder)
 	arrive(h,false)
@@ -240,6 +261,7 @@ func planning() -> void:
 func _initialize() -> void:
 	geography()
 	restore_before_landing()
+	restore_direct()
 	discovery()
 	planning()
 	compare_slopes()

@@ -5,6 +5,56 @@ const Moon := Link.Session.Moon
 const Driver := preload("res://tests/driver.gd")
 
 
+func check_surface_swap() -> void:
+	# Keep the renderer alive while feeding it a different actual fix.
+	# The existing model must not be used by the new field's physics.
+	var scene = game.view.scene
+	var ops = scene.operations
+	var first = ops.site
+	var old_rover = ops.rover
+	var vessel := f.s.duplicate(true)
+	var point := Moon.Course.fix(-48.0,12.0)
+	vessel.oru.target = {}
+	vessel.oru.landed = point
+	vessel.expedition.region = Moon.region(vessel.oru.seed,point)
+	var region: Dictionary = vessel.expedition.region
+	ops.update_ship(vessel,scene.craft,Orbit.horizon(vessel),vessel.time,1)
+	check(ops.site!=first and first.is_queued_for_deletion(),"New field retires preloaded terrain")
+	check(ops.site.ground.stations==Driver.Ground.new(region).stations,"Renderer uses actual landing region")
+	check(ops.rover!=old_rover and ops.rover.get_parent()==ops.site and ops.camp.get_parent()==ops.site and ops.tracks.get_parent()==ops.site,"No rover or structures reference retired terrain")
+	var next = ops.site
+	vessel.oru.landed = point.duplicate()
+	ops.update_ship(vessel,scene.craft,Orbit.horizon(vessel),vessel.time,1)
+	check(ops.site==next,"New snapshot of the same field preserves the terrain")
+
+
+func check_additional_assay() -> void:
+	# Make the newest visit the home beacon. Only a later, extra reading
+	# warrants its own survey page, separate from the live outpost feed.
+	var c = game.view
+	var saved: Dictionary = game.link.state
+	game.link.state = saved.duplicate(true)
+	var state: Dictionary = game.link.state
+	var logged: Dictionary = state.moon.places.back()
+	state.assignment = "scout"
+	state.outpost = Link.Session.Outpost.initial()
+	state.outpost.site = 0
+	state.outpost.samples = [0,1]
+	state.outpost.region = Moon.region(state.moon.seed,logged.point)
+	logged.mask = 3
+	c.desk.landing_log(c)
+	check(c.desk.log_entries.size()==2,"Home visit without extra assays appears once")
+	logged.mask = 7
+	c.desk.landing_log(c)
+	check(c.desk.log_entries.size()==3 and c.desk.log_entries[0].is_empty(),"Keep an extra reading without duplicating inventory")
+	c.desk.show_visit(c,1)
+	c.desk.inspect_sample(c,2)
+	check(c.desk.survey_view.inspection==2 and state.outpost.samples==[0,1],"Inspect new survey data without committing a beacon")
+	game.link.state = saved
+	c.desk.landing_log(c)
+	c.desk.show_visit(c)
+
+
 func exercise() -> void:
 	check(DirAccess.make_dir_recursive_absolute(output)==OK,"Set up photos")
 	root.add_child(game)
@@ -79,6 +129,9 @@ func exercise() -> void:
 	await capture("landing-field",6)
 	var e: Dictionary = f.s.expedition
 	check(game.view.scene.operations.site.ground.stations==f.field.ground.stations,"Shared generated ground")
+	check_surface_swap()
+	await draw_frames(4)
+	check(game.view.field.mapped_ground==game.view.scene.operations.site.ground and game.view.field.mapped_ground.stations==f.field.ground.stations,"Reset the cached field chart with the terrain")
 	key(KEY_M)
 	await capture("signals")
 	key(KEY_M)
@@ -93,6 +146,10 @@ func exercise() -> void:
 	click("field:finish_survey")
 	await draw_frames()
 	check(e.phase=="return" and e.chosen==-1,"Survey only leaves the field unclaimed")
+	key(KEY_M)
+	await capture("survey-home",4)
+	check(game.view.field.section.get("destination")==-1 and e.site==-1,"Unclaimed route points back to Lark")
+	key(KEY_M)
 	game.link.send({"op":"hangar"})
 	game.change_page()
 	await draw_frames()
@@ -117,6 +174,7 @@ func exercise() -> void:
 	click("visit:-1")
 	await draw_frames()
 	check(game.view.desk.survey_view.inspection==0,"Returning to this landing restores its measurements")
+	check_additional_assay()
 	await stop_renderer()
 	print(shots," landing views: ",failures," failures")
 	quit(int(failures>0))

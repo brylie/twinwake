@@ -92,14 +92,16 @@ static func inclination(normal: Dictionary, p: Dictionary) -> float:
 
 static func schedule(s: Dictionary, returning: bool=false) -> void:
 	var l: Dictionary = s.lander
-	var goal := direction(s.oru.target)
-	var axis := node(goal,l.normal) if not returning else unit(cross(l.normal,l.original))
 	if returning:
+		# The two planes determine the way back even if the landing missed
+		# its pin. The parked craft never changed planes.
+		var axis := unit(cross(l.normal,l.original))
 		if angle(s,l.normal,axis)<0.0:
 			for k: String in AXES: axis[k] *= -1.0
 		l.phase = "plane_home"
 		l.date = s.time+delay(s,l.normal,axis)
 	elif inclination(l.normal,s.oru.target)>1e-9:
+		var axis := node(direction(s.oru.target),l.normal)
 		l.phase = "plane_out"
 		l.date = s.time+delay(s,l.normal,axis)
 	else:

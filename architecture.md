@@ -229,8 +229,10 @@ Lagrange coefficients.
 
 Each player can run `TestRange.rehearse` locally. It makes a new pad
 state, holds the clamps, applies the launch ramp, slews at the selected
-turn height and stages immediately on burnout. It uses `Vehicle.integrate`
-at the host's 60 Hz during the launch ramp, then steps by 0.05 s under
+turn height and stages immediately on burnout. As in manual flight, burnout
+ends a turn at the achieved attitude. It uses `Vehicle.integrate` at
+the host's 60 Hz during the launch ramp and through a planned turn.
+It otherwise steps by 0.05 s under
 power or in air and up to 0.5 s while coasting in vacuum. The plot
 ends at the apex, impact, 180 s or 40 km. Landing range, descent and
 circularization lie outside this approximation. A predicted shortfall
@@ -493,7 +495,9 @@ the radial component, and charge Lark for the impulse. Brake 0.175 radians
 before the pin and close the remaining distance with the engines.
 Keep the parked ship on its original path. After ascent any reverse
 plane change happens at an intersection before planning the rendezvous.
-A direct descent retains the original downrange approach.
+Even if the lander misses the pin, the crew logs the actual landing fix
+and uses the two orbital planes to get home. Saving a direct descent
+keeps the pin clear when the crew resumes the flight.
 
 The chart uses a conservative estimate calibrated against the steepest
 landings from 5–26 km. Apply the rocket equation to the loaded descent,
@@ -545,7 +549,8 @@ The host retains up to 10,000 entries. The repeated LAN snapshot includes
 the 96 most recently visited regions. A revisit brings its original
 readings back into the shared log. The beacon and base remain in the
 outpost record.
-Crews with an earlier base retain the original local coordinate system.
+Crews with an earlier base retain their original terrain throughout the
+old driving range. Between 100 and 142 m it blends into the new highlands.
 
 The surface uses metres east and south of Lark. A 97 m circle marks
 nominal radio coverage. Crossing it has no effect on motion, control
@@ -903,7 +908,9 @@ wake and spray take over near the water.
 
 A half-width, half-height viewport marches through a cloud shell from
 400 to 3,500 m. Spacing grows with distance from the nearest possible
-cloud, up to 176 steps on a grazing ray. Clipping the final step leaves
+cloud. Near the deck, grazing rays use 60% of the usual spacing to
+reduce shimmer without changing the eddy size. A 288-step limit covers
+the longest chord through the layer. Clipping the final step leaves
 the preceding samples in place across the horizon. A seeded 64³ noise texture,
 moisture, shear and four moving lows set the cloud base, height, density,
 eyewalls and rainbands. Samples concentrate near the camera inside a

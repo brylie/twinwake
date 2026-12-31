@@ -592,11 +592,13 @@ static func valid(l: Variant, s: Dictionary) -> bool:
 	if l.phase not in ["descent","surface"]+Course.OUTBOUND and not l.sample:
 		return false
 	if l.phase in Course.COAST:
-		if s.get("oru",{}).get("target",{}).is_empty() or l.date<s.time-0.01 or l.date>s.time+2200: return false
+		if l.phase in Course.OUTBOUND and s.get("oru",{}).get("target",{}).is_empty(): return false
+		if l.date<s.time-0.01 or l.date>s.time+2200: return false
 		if (l.phase=="plane_home")!=l.sample or (l.phase=="plane_home" and "original" not in l): return false
 	if "original" in l:
 		if l.phase not in ["brake_point","descent","surface","ascending","plane_home"] or not l.original is Dictionary: return false
-		if s.get("oru",{}).get("target",{}).is_empty(): return false
+		if s.get("oru",{}).get("target",{}).is_empty():
+			if l.phase in ["brake_point","descent"] or not Course.valid(s.get("oru",{}).get("landed")): return false
 		for k: String in Course.AXES:
 			if not Assembly.number(l.original.get(k),-1,1): return false
 		if absf(Orbit.distance(l.original)-1.0)>1e-6: return false
@@ -634,7 +636,9 @@ static func valid(l: Variant, s: Dictionary) -> bool:
 			return false
 	if Orbit.distance(l.parked)<Orbit.LUNAR_R or not Orbit.stable(l.parked) or absf(Orbit.distance(l.normal)-1.0)>1e-6:
 		return false
-	if "original" in l and Course.dot(l.original,orbital_normal(l.parked))<0.999999: return false
+	if "original" in l:
+		if Course.dot(l.original,orbital_normal(l.parked))<0.999999: return false
+		if Orbit.distance(Course.cross(l.normal,l.original))<1e-12: return false
 	if l.phase in ["window","transfer"] and (l.date<s.time-0.01 or l.date>l.arrival or l.arrival>s.time+9000):
 		return false
 	return true

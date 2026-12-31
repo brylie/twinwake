@@ -120,6 +120,14 @@ func contact_checks() -> void:
 	check(Rover.clears_person(Rover.position(single),single.yaw,Vector2(0,-26)),"Park short of the suit")
 
 
+func legacy_routes() -> void:
+	# Reference samples from the 0.11.2 field, including the ridge transition
+	# and the interpolation corners just beyond the former driving limit.
+	for reference: Vector3 in [Vector3(0,0.58660835,-95),Vector3(-94,0.78680879,20),
+			Vector3(58,0.22921212,-77),Vector3(27,0.13957878,90),Vector3(10,1.22013938,98)]:
+		check(absf(ground.elevation(Vector2(reference.x,reference.z))-reference.y)<0.0001,"Existing outpost terrain at "+str(reference))
+
+
 func open_range() -> void:
 	# Cross the old radio circle in both directions. Twelve degrees takes
 	# a solo buggy over a crest where it can be airborne at the crossing.
@@ -156,6 +164,7 @@ func _initialize() -> void:
 	route_checks()
 	sample_routes()
 	contact_checks()
+	legacy_routes()
 	open_range()
 	var light := Rover.initial("empty")
 	var heavy := Rover.initial("habitat")

@@ -255,10 +255,16 @@ func landing_log(c: UI) -> void:
 	log_entries.clear()
 	log_index = 0
 	var home: bool = c.link.state.assignment!="" and o.site>=0
-	if home: log_entries.append({})
+	var known := 0
+	if home:
+		log_entries.append({})
+		for i: int in o.samples: known |= 1<<i
 	for i in range(moon.places.size()-1,-1,-1):
 		var entry: Dictionary = moon.places[i]
-		if home and "region" in o and Ground.Atlas.same_field(o.region,Ground.Atlas.region(moon.seed,entry.point)): continue
+		# A later scouting flight can file new measurements at home
+		# without changing the registered outpost or its inventory.
+		if home and "region" in o and (int(entry.mask)&~known)==0:
+			if Ground.Atlas.same_field(o.region,Ground.Atlas.region(moon.seed,entry.point)): continue
 		log_entries.append(entry)
 
 

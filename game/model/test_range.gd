@@ -95,7 +95,7 @@ static func rehearse(design: Dictionary, id: String, seconds: float=MAX_SECONDS,
 		var drain: float = Vehicle.flow(s,stages)*s.throttle
 		# Match the host's throttle samples during spool-up. Even a small
 		# timing error here changes how much fuel is left at cutoff.
-		var step := Vehicle.STEP if t<Vehicle.RAMP else 0.05
+		var step := Vehicle.STEP if t<Vehicle.RAMP or turn>0 and (not turned or Attitude.turning(s)) else 0.05
 		var dt := minf(step,minf(seconds-t,s.fuel[s.stage]/drain))
 		Attitude.advance(s,dt)
 		s = Vehicle.integrate(s,stages,dt)
@@ -104,6 +104,9 @@ static func rehearse(design: Dictionary, id: String, seconds: float=MAX_SECONDS,
 		altitude = Orbit.distance(s)-Orbit.R
 		samples.append(Vector2(t,altitude))
 		if s.fuel[s.stage]<1e-7:
+			# Hand flight drops the commanded turn on burnout. Brake from
+			# the achieved angle and rate even when we stage immediately.
+			if s.rcs.mode=="ascent": Attitude.target(s,s.pitch,s.heading)
 			if s.stage+1==stages.size():
 				stop = "Fuel out"
 				break

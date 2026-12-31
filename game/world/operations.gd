@@ -160,11 +160,21 @@ func lunar(s: Dictionary, craft: Rig, seconds: float, pilot: int, seat: String) 
 	var altitude := maxf(0,Orbit.distance(s)-Orbit.LUNAR_R)
 	# At this point the direct descent has cancelled transverse drift.
 	# Preload the same surface the feet and wheels will sample at contact.
-	if not site and (altitude<1200.0 or not "seed" in s.get("oru",{})):
+	if altitude<1200.0 or not "seed" in s.get("oru",{}):
 		var region := Lander.Atlas.surface(s)
 		if region.is_empty(): region = e.get("region",{})
-		site = Terrain.new(region)
-		add_child(site)
+		# A direct descent can cross a field boundary after preloading.
+		# All surface props are children of the terrain they were built for.
+		if site and not Lander.Atlas.same_field(site.ground.context.get("region",{}),region):
+			site.queue_free()
+			site = null
+			camp = null
+			rover = null
+			tracks = null
+			ground_crew.clear()
+		if not site:
+			site = Terrain.new(region)
+			add_child(site)
 	var focus := Vector2.ZERO
 	if Expedition.active(s) and not e.rover.is_empty():
 		focus = Expedition.Rover.position(e.rover)

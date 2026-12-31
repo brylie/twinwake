@@ -289,6 +289,10 @@ func return_program(player: int, cmd: Dictionary) -> String:
 	if not rocket.is_empty():
 		design = Workshop.refit(rocket, current)
 	if not paused_program.is_empty():
+		# Keep a stowed rover tied to its carrier as refit assigns new IDs.
+		var draft: Dictionary = rover_drafts.get(false,{})
+		if "lander" in rocket and draft.get("id")==rocket.lander.id:
+			draft.id = design.lander.id
 		guided = paused_program.guided
 		pending_freight = paused_program.order
 		timing = paused_program.timing
@@ -343,7 +347,7 @@ func moon_chart() -> Dictionary:
 	return free_moon if assignment=="" else program_moon
 
 
-func prepare_moon() -> void:
+func prepare_moon(restoring: bool=false) -> void:
 	logged_samples = -1
 	var s := flight.s
 	if "lander" not in s.ops.kits: return
@@ -360,7 +364,8 @@ func prepare_moon() -> void:
 		# on their original terrain, with the original beacon and supply loop.
 		return
 	s.oru.seed = chart.seed
-	if e.get("job")=="scout" and s.oru.target.is_empty():
+	# A saved empty pin is the crew's Fly direct choice.
+	if not restoring and e.get("job")=="scout" and s.oru.target.is_empty():
 		if "region" in e: s.oru.target = e.region.point.duplicate()
 		elif not chart.places.is_empty(): s.oru.target = chart.places[-1].point.duplicate()
 
@@ -1019,7 +1024,7 @@ func restore(op: String) -> String:
 		scored = op == "finish"
 		design = loaded.design
 		flight = loaded.flight
-		prepare_moon()
+		prepare_moon(true)
 		guided = flight.s.guided
 		logging_attempt = op!="finish" and assignment in Program.SUBORBITAL+["orbit"]
 		connect_survey()

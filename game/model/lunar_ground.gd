@@ -180,15 +180,28 @@ func sample_at(x: float, z: float) -> Vector2:
 	var here := Vector2(x,z)
 	var r := here.length()
 	var broad := relief.get_noise_2d(x*0.024,z*0.024)
+	# Pre-atlas saves could travel as far as the radio perimeter. Preserve
+	# all their tyre and mesh samples, including the surrounding corners.
+	# Beyond that area, ease into the new, driveable highlands.
+	var legacy := 1.0-smoothstep(RADIO_RANGE+3.0,RADIO_RANGE+45.0,r) if context.is_empty() else 0.0
 	var ridges := smoothstep(78.0,185.0,r)
+	var old_ridges := smoothstep(77.0,243.0,r)
 	var surface := relief.get_noise_2d(x*0.13,z*0.13)*0.245+relief.get_noise_2d(x*0.48,z*0.48)*0.055
 	var material := 0.756+tint+broad*0.19
-	surface *= 1.0-0.70*ridges
-	surface += smoothstep(1.0,27.0,r)*broad*lerpf(1.71,0.36,ridges)
-	if ridges>0.0:
-		var hills := uplands(here,broad)
-		surface += hills.x*ridges*landform
-		material += hills.y*ridges
+	var base := smoothstep(1.0,27.0,r)*broad
+	var original := surface
+	if legacy>0.0:
+		var mountain := relief.get_noise_2d(x*0.0067,z*0.0067)
+		original += old_ridges*(maxf(0,mountain+0.31)*30.0+broad*7.0)
+		original += base*1.71
+	if legacy<1.0:
+		surface *= 1.0-0.70*ridges
+		surface += base*lerpf(1.71,0.36,ridges)
+		if ridges>0.0:
+			var hills := uplands(here,broad)
+			surface += hills.x*ridges*landform
+			material += hills.y*ridges*(1.0-legacy)
+	surface = lerpf(surface,original,legacy)
 	for c: Vector4 in craters:
 		var dx := (x-c.x)/c.z
 		var dz := (z-c.y)/c.z
@@ -197,7 +210,11 @@ func sample_at(x: float, z: float) -> Vector2:
 		var p := sqrt(squared)+0.085*broad
 		var rim := 1.0-smoothstep(0.0,0.37,absf(p-1.0))
 		var inside := 1.0-smoothstep(0.33,1.0,p)
-		var strength := c.z*c.w if c==NEAR_RIM else lerpf(minf(2.7,c.z*0.27),minf(4.0,c.z*0.085),ridges)
+		var shallow := minf(2.7,c.z*0.27)
+		var strength := lerpf(shallow,minf(4.0,c.z*0.085),ridges)
+		if legacy>0.0:
+			var old_strength := c.z*c.w if c==NEAR_RIM else lerpf(shallow,c.z*c.w,old_ridges)
+			strength = lerpf(strength,old_strength,legacy)
 		surface += (0.32*rim-0.64*inside)*strength
 		material += rim*0.136-inside*0.14
 	# Use a local vertical for the expedition. Distant curvature is drawn

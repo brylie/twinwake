@@ -28,12 +28,17 @@ var next_pan := 0.0
 var chart := false
 var expanded := false
 var section := {}
+var mapped_ground: Ground
 var last_trim := [0.0,0.0]
 var next_trim := [0.0,0.0]
 
 
 static func visible(s: Dictionary) -> bool:
 	return Expedition.active(s) or Expedition.practice(s)
+
+
+static func show_sites(e: Dictionary) -> bool:
+	return Expedition.scouting(e) and not e.get("log_only",false)
 
 
 static func systems(v) -> bool:
@@ -234,6 +239,10 @@ static func driving_alert(e: Dictionary) -> String:
 func draw(v) -> void:
 	var e: Dictionary = v.s.expedition
 	var r: Dictionary = e.rover
+	if v.scene.operations.site and mapped_ground!=v.scene.operations.site.ground:
+		mapped_ground = v.scene.operations.site.ground
+		section = {}
+		relief = Relief.new()
 	if board.showing:
 		board.draw(v)
 		return
@@ -266,7 +275,7 @@ func draw(v) -> void:
 	elif v.drawer=="": MoonHUD.home_beacon(v,Rover.position(r))
 	v.plate(Rect2(w-339,16,323,42))
 	v.button("field:aerial",Rect2(w-335,20,105,34),"Chase   T" if v.scene.view_mode=="aerial" else "Above   T",UI.FIELD,true,14)
-	v.button("field:chart",Rect2(w-225,20,99,34),"Sites   M" if Expedition.scouting(e) else "Route   M",UI.SEA if chart else UI.FIELD,true,14)
+	v.button("field:chart",Rect2(w-225,20,99,34),"Sites   M" if show_sites(e) else "Route   M",UI.SEA if chart else UI.FIELD,true,14)
 	v.button("menu",Rect2(w-121,20,101,34),"Menu  Esc",UI.FIELD,true,14)
 	if e.phase=="done":
 		v.plate(Rect2(16,h-100,564,84))
@@ -318,6 +327,7 @@ func draw(v) -> void:
 		if e.phase=="survey" and not pilot: hint = "Pick a site with 1–3. Q/E turns the scanner."
 		if e.phase=="haul": hint = "Enter from the south along the teal line. Brake inside %.2f m." % radius
 		if e.phase=="return": hint = "Leave Trail at the landing pad for the next flight."
+		if e.get("log_only",false): hint = "Survey saved. Park Trail beside Lark."
 		if Expedition.more(e): hint = "Return to Lark for "+Assembly.MANIFEST[e.trip.queue[1]]+"."
 		elif e.phase=="collect": hint = "Drive to the beacon to load sample cases."
 		elif e.phase=="return" and r.cargo in ["case","cases"]: hint = "Bring the cases to Lark for the ascent."
@@ -515,7 +525,7 @@ func meter(v, e: Dictionary, i: int, engineer: bool, y: float) -> void:
 
 
 func report(v, e: Dictionary, x: float, y: float, engineer: bool) -> void:
-	if not Expedition.scouting(e):
+	if not show_sites(e):
 		route(v,e,x,y)
 		return
 	v.panel(x,y,386,355,"Survey sites")
@@ -545,7 +555,6 @@ func report(v, e: Dictionary, x: float, y: float, engineer: bool) -> void:
 
 func route(v, e: Dictionary, x: float, y: float) -> void:
 	var r: Dictionary = e.rover
-	var depot: Dictionary = Ground.site(e.site,e)
 	var dest := Expedition.target(e)
 	var end := Ground.title(dest,e)
 	var here := Rover.position(r)
@@ -585,8 +594,11 @@ func route(v, e: Dictionary, x: float, y: float) -> void:
 		var metres: float = section.metres*section.first/(samples.size()-1)
 		var advice := "Use the south lane" if section.reason=="Station" else "Steer around it"
 		v.label(x+17,y+202,"%s in %.1f m   ·   %s" % [section.reason,metres,advice],14,UI.RED,true)
-	else:
+	elif e.site>=0:
+		var depot := Ground.site(e.site,e)
 		v.label(x+17,y+202,"Clear line   ·   Sun %d%%   ·   Ice %d%%" % [depot.sun,depot.ice],14,UI.SEA,true)
+	else:
+		v.label(x+17,y+202,"Clear line   ·   Return to Lark",14,UI.SEA,true)
 	v.line(x+17,y+217,x+369,y+217)
 	var mass := Rover.mass(r)
 	var load_name: String = Assembly.MANIFEST[r.cargo] if r.cargo!="empty" else "Empty rack"

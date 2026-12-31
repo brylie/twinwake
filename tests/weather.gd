@@ -92,11 +92,11 @@ func check_motion() -> void:
 		failures += 1
 
 
-func measure_deck(label: String, region: Rect2i, image: Image, next: Image = null) -> void:
+func measure_deck(label: String, region: Rect2i, image: Image, next: Image) -> void:
 	# Measure the cloud pass before compositing with terrain, stars or plasma.
 	# Average signed vertical second differences along 24-pixel runs. Random
 	# fine detail cancels out, while coherent alternating light/dark rows add up.
-	if image.get_size() != Vector2i(640, 400):
+	if image.get_size() != Vector2i(640, 400) or next.get_size() != image.get_size():
 		printerr("FAIL: Expected a 640 × 400 cloud buffer for ", label)
 		failures += 1
 		return
@@ -112,7 +112,7 @@ func measure_deck(label: String, region: Rect2i, image: Image, next: Image = nul
 				run += image.get_pixel(x, y-1).get_luminance() + image.get_pixel(x, y+1).get_luminance() - 2*value
 				sum += value
 				squares += value*value
-				if next: motion += absf(value - next.get_pixel(x, y).get_luminance())
+				motion += absf(value - next.get_pixel(x, y).get_luminance())
 			stripes += absf(run)
 	var area := float(region.get_area())
 	var contrast := 255.0 * sqrt(maxf(0.0, squares / area - pow(sum / area, 2)))
@@ -120,7 +120,7 @@ func measure_deck(label: String, region: Rect2i, image: Image, next: Image = nul
 	motion *= 255.0 / area
 	print(label, " cloud stripes ", stripes, ", contrast ", contrast, ", motion ", motion)
 	# A blank or uniformly blurred layer must not pass by hiding the stripes.
-	if contrast < 5.0 or stripes > 3.0 or motion > 0.32:
+	if contrast < 5.0 or stripes > 3.0 or motion == 0.0 or motion > 0.32:
 		printerr("FAIL: Lost cloud detail, rippled rows or shimmer on ", label)
 		failures += 1
 
@@ -153,9 +153,17 @@ func check_decks() -> void:
 	for i in 24: f.advance(1.0)
 	scene.center_camera()
 	scene.shake = false
-	scene.update_world(trial.snapshot(), f.s.time)
+	var entry := trial.snapshot()
+	scene.update_world(entry, f.s.time)
 	await capture("entry-horizon")
-	measure_deck("Entry", Rect2i(200,212,120,14), scene.cloud_buffer.get_texture().get_image())
+	deck = scene.cloud_buffer.get_texture().get_image()
+	# Release the chase camera before nudging it. Otherwise its automatic
+	# horizon adjustment would restore the first angle every frame.
+	scene.view_mode = "free"
+	scene.rotation_frame *= Basis(Vector3.RIGHT, 0.00013)
+	scene.update_world(entry, f.s.time)
+	await capture("entry-horizon-nudge")
+	measure_deck("Entry", Rect2i(200,212,120,14), deck, scene.cloud_buffer.get_texture().get_image())
 
 
 func check_lightning() -> void:

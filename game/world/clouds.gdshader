@@ -63,18 +63,24 @@ vec4 clouds(vec3 ray, vec3 center, vec2 pixel, float pixel_angle) {
 	// Never stretch the entire sample train to meet the far edge. As the
 	// observer moves this sweeps coherent stripes across thin cloud. Grow
 	// the step with distance from the nearest possible cloud instead.
-	float nearest = max(0.0,sqrt(c2)-1.035);
+	float height = sqrt(c2);
+	float nearest = max(0.0,height-1.035);
+	// Shallow rays from inside or just above the deck skim several bright
+	// cloud edges per pixel. Integrate more often there without asking the
+	// noise field for finer detail, or paying for extra samples in orbit.
+	float grazing = smoothstep(0.82,0.96,impact2)*(1.0-smoothstep(1.05,1.12,height));
+	float stride = mix(1.0,0.60,grazing);
 	float jitter = hash(vec3(floor(pixel),19.7));
 	// Long paths through the lowest, densest air hide the far bank
 	// gradually, even while the near half of the same column is clear.
 	float far_air = 1.0 - smoothstep(-0.15,0.0,projected)*(1.0-smoothstep(1.0,1.012,impact2));
 	float start = first;
 	// A sea-level tangent spans 0.534 radii. The smallest initial step
-	// takes 169 samples to cover that chord, including the far cloud tops.
-	for (int i = 0; i < 176; i++) {
+	// takes 281 samples to cover that chord, including the far cloud tops.
+	for (int i = 0; i < 288; i++) {
 		if (start >= last || transmittance < 0.012) { break; }
 		float spacing = min(0.0048,0.00105+0.013*(start-nearest));
-		float step_length = min(spacing,last-start);
+		float step_length = min(stride*spacing,last-start);
 		float offset = 0.35 + 0.30*fract(jitter + float(i)*0.618034);
 		float depth_at = start + step_length*offset;
 		vec3 pos = origin + dir * depth_at;
