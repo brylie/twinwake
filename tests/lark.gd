@@ -8,11 +8,13 @@ const Flight := Pilot.Flight
 const Orbit := Pilot.Orbit
 const Lander := Flight.Lander
 const Size := Assembly.Size
+const Cargo := Assembly.Cargo
 var pilot := Pilot.new()
 
 
 func _initialize() -> void:
 	blueprints()
+	discarded_mass()
 	legacy_flight()
 	clearance()
 	if pilot.failures==0: both_missions()
@@ -84,6 +86,41 @@ func blueprints() -> void:
 	f.eva.lark = false
 	f.eva.commit(suit,point,Vector3.LEFT)
 	pilot.check(suit.x==point.x and suit.vx<0.0,"no invisible collision after staging")
+
+
+func discarded_mass() -> void:
+	# Cargo waiting for pickup weighs nothing until its transfer. The
+	# separate relay in the carrier bay must stay with the service section.
+	var order := Cargo.plan("grid","fuel")
+	order.slots[0].route = "store"
+	order.slots[1].route = "fetch"
+	var xl := Pilot.Program.freighter(1,order,"heavy")
+	Assembly.attach(xl,"bay")
+	Assembly.kit(xl,"bay").payload = "relay"
+	var wet := Lander.DRY+Lander.TANK+Cargo.XL_MASS
+	check_split(xl,0,wet+Cargo.KG.grid)
+	check_split(xl,1,wet)
+	check_split(xl,2,wet+Cargo.KG.fuel)
+	var slim := Assembly.starter(false)
+	Assembly.attach(slim,"port")
+	Assembly.attach(slim,"lander")
+	slim.lander.payload = "habitat"
+	check_split(slim,0,Lander.DRY+Lander.TANK+Assembly.CARGO_KG.habitat)
+
+
+func check_split(d: Dictionary, exchanged: int, expected: float) -> void:
+	var f := Flight.new(d,false)
+	while f.s.stage+1<f.stages.size(): f.separate()
+	f.s.ops.fairing_at = 0.0
+	if "manifest" in f.s.ops: f.s.ops.exchanged = exchanged
+	var discarded := Flight.Vehicle.mass(f.s,f.stages)-Pilot.Recovery.mass(f.s)
+	var stage := str(f.s.stage)
+	f.release_pod()
+	var pieces := f.debris.pieces
+	var fore: float = 0.76*PI*3.5**2/(4.0*pieces[stage+"fore"].area_mass)
+	var service: float = 0.76*PI*f.stages[-1].diameter**2/(4.0*pieces[stage+"service"].area_mass)
+	pilot.check(is_equal_approx(fore,expected),"discarded Lark %.1f kg, expected %.1f kg"%[fore,expected])
+	pilot.check(is_equal_approx(service,discarded-expected),"service drag excludes exactly the attached Lark")
 
 
 func legacy_flight() -> void:

@@ -60,5 +60,29 @@ func exercise() -> void:
 	await capture("spray",20)
 	await capture("settle",50)
 	check(not scene.landing.fragments.emitting and not scene.landing.plasma.visible,"Cool after entry")
+	await check_stage_spray()
 	print(shots, " reentry and water views: ",failures," failures")
 	quit(1 if failures else 0)
+
+
+func check_stage_spray() -> void:
+	# Stage a second water contact alongside the recovered capsule.
+	var scene = game.view.scene
+	var stopped: float = f.s.time
+	var key := str(f.s.stage)+"service"
+	f.debris.add(f.s,"service",Vector3.ZERO,Vector3.ZERO,1000,2.2)
+	var piece: Dictionary = f.debris.pieces[key]
+	piece.z += 6.0
+	piece.impact = stopped
+	advance(0.1)
+	await draw_frames(3)
+	check(key in scene.impacts,"Spent stage spray visible after recovery")
+	if key not in scene.impacts: return
+	var droplets: MultiMesh = scene.impacts[key].spray.multimesh
+	var start := droplets.get_instance_transform(0).origin
+	advance(0.4)
+	await draw_frames(3)
+	check(f.s.time==stopped and start.distance_to(droplets.get_instance_transform(0).origin)>0.5,"Stage droplets move with the capsule clock stopped")
+	advance(2.6)
+	await draw_frames(3)
+	check(key not in scene.impacts and key not in scene.discarded,"Clear spray and discarded model together")

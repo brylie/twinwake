@@ -659,22 +659,14 @@ func separate() -> void:
 func release_pod() -> void:
 	debris.release(s,stages,true)
 	normal("Capsule separated.")
-	s.recovery.released = s.time
-	s.recovery.phase = "capsule"
-	s.cool_until = s.time + 2.0
-	s.throttle = 0.0
-	s.plan = {}
-	s.mode = "manual"
-	s.fuel.fill(0.0)
+	Recovery.release_pod(s)
 	Attitude.track(s, "retrograde")
 	Objectives.record(events, s, "capsule", "Capsule separated")
 
 
 func deploy() -> void:
-	var is_main: bool = s.recovery.drogue >= 0
-	s.recovery.phase = "mains" if is_main else "drogue"
-	s.recovery[s.recovery.phase] = s.time
-	Objectives.record(events, s, s.recovery.phase, "Main parachutes open" if is_main else "Drogue deployed")
+	Recovery.deploy(s)
+	Objectives.record(events, s, s.recovery.phase, "Main parachutes open" if s.recovery.phase=="mains" else "Drogue deployed")
 
 
 func advance(real_seconds: float) -> void:
@@ -686,12 +678,16 @@ func advance(real_seconds: float) -> void:
 		remaining -= dt
 		tick(dt)
 		if not debris.pieces.is_empty():
-			debris.advance(s)
+			debris.advance(s,dt)
 		if s.work.begun and not s.work.tested:
 			Maintenance.adjust(s.work,dt)
 		if s.ops.operation!="":
 			Payload.update(s,events)
 		measure()
+	# Contact can stop the ship partway through this frame. Spend the
+	# unused time on free bodies only, including on subsequent frames.
+	if remaining>1e-10 and not debris.pieces.is_empty():
+		debris.advance(s,remaining)
 
 
 func port_offset() -> float:

@@ -208,6 +208,7 @@ func render_snapshot() -> Dictionary:
 	if "detached" in link.state:
 		draw_state.detached = link.state.detached.duplicate(true)
 		for p: Dictionary in draw_state.detached.values():
+			p.at = shown.time
 			if p.impact<0:
 				for k: String in ["x","y","z"]:
 					p[k] -= p["v"+k]*(s.time-shown.time)

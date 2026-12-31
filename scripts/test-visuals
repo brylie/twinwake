@@ -25,5 +25,9 @@ for test in "$@"; do
         cat "$log" >&2
         exit 1
     fi
+    if [[ $test == weather ]] && ! grep -q '^Mean luma change across ridges and cloud rim ' "$log"; then
+        echo "Weather finished without comparing terrain and cloud motion" >&2
+        exit 1
+    fi
     tail -1 "$log"
 done

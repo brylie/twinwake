@@ -124,8 +124,8 @@ static func mass(items: Array) -> float:
 	return kg
 
 
-static func wet_extra(p: Dictionary) -> float:
-	return (XL_MASS if wide(p) else 0.0)+mass(loaded(p))
+static func wet_extra(p: Dictionary, exchanged: int=0) -> float:
+	return (XL_MASS if wide(p) else 0.0)+mass(loaded(p,exchanged))
 
 
 static func case_name(count: int) -> String:

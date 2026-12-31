@@ -26,11 +26,18 @@ static func valid_samples(samples: Variant) -> bool:
 	return true
 
 
-static func valid_profile(samples: Variant, vessel: Dictionary) -> bool:
+static func sample_count(elapsed: float, limit: float) -> int:
+	# Include clamp release and every completed half second, as in Flight.sample_climb.
+	return 1+floori(2.0*minf(elapsed+1e-8,limit))
+
+
+static func valid_profile(samples: Variant, vessel: Dictionary, active: bool=false) -> bool:
 	if not samples is Array or samples.is_empty() or vessel.training.id not in Program.SUBORBITAL: return false
 	if not Assembly.number(vessel.get("release_at"),0,vessel.time): return false
-	var available := minf(vessel.time-vessel.release_at,PROFILE_SECONDS)
-	if samples.size()>1+floori(available*2+0.00001): return false
+	var elapsed: float = vessel.time-vessel.release_at
+	var expected := sample_count(elapsed,PROFILE_SECONDS)
+	if samples.size()>expected: return false
+	if active and (samples.size()!=expected or elapsed>=PROFILE_SECONDS or vessel.body!=Orbit.HOME): return false
 	for sample: Variant in samples:
 		if not Assembly.whole(sample,0,1e8): return false
 	return true

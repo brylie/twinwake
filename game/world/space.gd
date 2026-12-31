@@ -807,7 +807,7 @@ func stage_visuals(state: Dictionary, altitude: float) -> void:
 		if key not in discarded:
 			discarded[key] = build_piece(state,p)
 		var rig: Rig = discarded[key]
-		var age: float = maxf(0.0,s.time-p.released)
+		var age: float = maxf(0.0,p.at-p.released)
 		var position_m := local_up.transposed()*Vector3(p.x-s.x,p.y-s.y,p.z-s.z)
 		var spin: float = {"left":0.19,"right":-0.19,"fore":-0.095}.get(p.kind,0.15)
 		var axis := Basis(Vector3.UP,p.heading)*Basis(Vector3.BACK,p.pitch-PI*0.5)
@@ -822,7 +822,7 @@ func stage_visuals(state: Dictionary, altitude: float) -> void:
 			splash.scale = Vector3.ONE*clampf(Orbit.speed(p)/23.0,1.0,5.0)
 			impacts[key] = splash
 		impacts[key].position = position_m
-		impacts[key].burst(maxf(0.0,s.time-p.impact))
+		impacts[key].burst(maxf(0.0,p.at-p.impact))
 
 
 func build_piece(state: Dictionary, p: Dictionary) -> Rig:

@@ -196,6 +196,18 @@
 - Keep ridges fixed on Ardin as the camera moves. Filter distant land
   and clouds and add smaller eddies near the cloud tops.
 
+## Fixed in 0.11.2
+
+- Resume a coast after the peak and share the measured descent with a
+  crewmate joining later. The workshop keeps the original climb.
+- Include automatic capsule separation at Ardin's air boundary in the
+  return forecast. Manual parachute settings still require pilot input.
+- Let detached stages keep falling and finish their spray after recovery
+  or impact. Assign Lark's extra rack, fuel and remaining pallets to the
+  lander when calculating drag on the separated pieces.
+- Fail the visual test if the weather captures have the wrong dimensions
+  for the terrain and cloud motion comparisons.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
