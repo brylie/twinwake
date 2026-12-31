@@ -769,21 +769,38 @@ The origin of the 3D world follows the ship. Local axes are east, up and
 south. A viewer-relative orthonormal basis permits unrestricted camera roll
 and orbit. The flight viewport matches the window aspect, with the pixel
 budget capped at 1920 × 1080. Overlays draw separately. The map projects
-sampled 3D conics. `Solar` places Ardin on an 84,000 km circular path about
+sampled 3D conics, contacts and the globe through one orthographic camera
+per player. It can pivot at the ship. The close view shades just the
+visible part of the globe. `Solar` places Ardin on an 84,000 km circular path about
 Aster with a 1,600,000 s year. Aster drives sunlight, eclipses, measurements
 and the system view. Flight uses the two local gravity frames.
 
+`FlightProfile` plots height against time from clamp release. Early flights
+send the host's half-second climb measurements with the regular snapshots.
+Each seat extends the trace locally and applies the flight integrator to
+a copy of the vessel. Forecasts assume an immediate liquid cutoff, or
+solid burnout, then coast with the current chute settings. The preview
+stops on contact, after 400 seconds or above 60 km.
+
+`StageDrift` gives each discarded stage the carrier velocity plus a
+separation impulse at its mount. The host integrates gravity and drag
+without changing the crewed trajectory. A piece leaves the live snapshot
+after a three-second impact effect, a change of gravity frame or 6 km
+of separation. These transient bodies are outside the saved flight.
+
 The sky shader intersects camera rays with the two spheres. Ardin has
-procedural relief normals, biome colors, a sea corridor, shelf depth,
+body-fixed relief normals, biome colors, a sea corridor, shelf depth,
 trenches and shallow reefs. Oru has crater rims, basins and reflected planet
 light. Optical path length, height and solar angle shape the atmospheric
 limb. A tilted auroral oval emits on the night side. A local wave mesh,
 wake and spray take over near the water.
 
-A half-width, half-height viewport integrates 19–68 samples along rays
+A half-width, half-height viewport budgets 22–96 samples along rays
 through a cloud shell from 400 to 3,500 m. A seeded 64³ noise texture,
 moisture, shear and four moving lows set the cloud base, height, density,
-eyewalls and rainbands. Extinction, sunward samples and the same density
+eyewalls and rainbands. Samples concentrate near the camera inside a
+cloud bank. The projected pixel size and ray step set the finest visible
+eddies. Extinction, sunward samples and the same density
 field on the ground produce self-shadow and ground shadow. Lightning
 illuminates local cells only at 1×. This is a procedural visual model.
 Weather does not exert forces or solve fluid or thermal dynamics.

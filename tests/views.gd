@@ -170,7 +170,10 @@ func exercise() -> void:
 		advance(0.25)
 	advance(0.95)
 	await capture("side-release")
-	check(f.s.stage == 1 and game.view.scene.spent_pair.size() == 2, "Two boosters separate laterally")
+	var released: Dictionary = game.view.scene.discarded
+	check(f.s.stage==1 and "0left" in released and "0right" in released,"Two booster meshes separate")
+	var across: Vector3 = released["0right"].position-released["0left"].position
+	check(across.length()>2.0*Assembly.geometry(game.link.state.design).offset,"Pair widens beyond its mounts")
 	advance(34.0)
 	await capture("coast")
 	click("warp:10")

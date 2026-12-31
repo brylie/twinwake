@@ -1,22 +1,44 @@
 #!/usr/bin/env bash
 # Verify the extracted archive and run the native game in both seats.
 set -euo pipefail
+archive=${1:-}
+if [[ -n "$archive" && "$archive" != /* ]]; then archive="$PWD/$archive"; fi
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^config\/version="\([^"]*\)"/\1/p' project.godot)
 test "$(uname -s)" = Darwin
 work=$(mktemp -d "${TMPDIR:-/tmp}/twinwake-release.XXXXXX")
-unzip -q "build/Twinwake-$version-macos.zip" -d "$work"
+echo "Extracted game and test logs in $work"
+unzip -q "${archive:-build/Twinwake-$version-macos.zip}" -d "$work"
 app="$work/Twinwake.app"
-codesign --verify --deep --strict --verbose=2 "$app"
+if [[ -d "$work/Twinwake/Twinwake.app" ]]; then app="$work/Twinwake/Twinwake.app"; fi
+codesign --verify --deep --strict --all-architectures --verbose=2 "$app"
 test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
-if lsof -nP -iTCP:42821 -sTCP:LISTEN; then
-    echo "Port 42821 already in use; close the running host before this check." >&2
-    exit 1
-fi
-"$app/Contents/MacOS/Twinwake" --audio-driver Dummy --quit-after 420 -- --host-local --lunar-start >"$work/game.log" 2>&1 &
+
+# Never join an existing LAN game, even when another host is running.
+local_port() {
+    local pid=$1 log=$2 i port
+    for ((i=0; i<160; i++)); do
+        if ! kill -0 "$pid" 2>/dev/null; then break; fi
+        # Release builds buffer stdout when redirected. Match only a
+        # loopback listener owned by the process we just launched.
+        port=$(lsof -nP -a -p "$pid" -iTCP -sTCP:LISTEN -Fn | sed -n 's/^n127\.0\.0\.1:\([0-9][0-9]*\)$/\1/p' || true)
+        if [[ "$port" =~ ^[0-9]+$ ]]; then echo "$port"; return; fi
+        sleep 0.05
+    done
+    echo "No temporary host started" >&2
+    cat "$log" >&2
+    return 1
+}
+"$app/Contents/MacOS/Twinwake" --headless --max-fps 40 --quit-after 500 \
+    --log-file "$work/release-host.log" -- --host-local=0 --lunar-start >"$work/game.log" 2>&1 &
 game_pid=$!
 failed=0
-./scripts/godot --headless --log-file "$work/engine.log" -s tests/package_peer.gd >"$work/guest.log" 2>&1 || failed=1
+if port=$(local_port "$game_pid" "$work/game.log"); then
+    ./scripts/godot --headless --log-file "$work/engine.log" -s tests/package_peer.gd -- "$port" >"$work/guest.log" 2>&1 || failed=1
+else
+    echo "Missing packaged host" >"$work/guest.log"
+    failed=1
+fi
 wait "$game_pid" || failed=1
 cat "$work/game.log" "$work/guest.log"
 grep -q 'reconnect PASS' "$work/guest.log" || failed=1
@@ -29,14 +51,9 @@ if [[ "$failed" != 0 ]]; then exit "$failed"; fi
 # guest can take over Trail twice without touching the player's program.
 ./scripts/godot --headless --log-file "$work/lab-engine.log" -s tests/package_field.gd >"$work/lab.log" 2>&1 &
 host_pid=$!
-for ((i=0; i<100; i++)); do
-    if grep -q '^Surface host ready' "$work/lab.log" 2>/dev/null; then break; fi
-    if ! kill -0 "$host_pid" 2>/dev/null; then break; fi
-    sleep 0.05
-done
-if grep -q '^Surface host ready' "$work/lab.log"; then
-    "$app/Contents/MacOS/Twinwake" --audio-driver Dummy --max-fps 30 --quit-after 300 \
-        -- --join=127.0.0.1 >"$work/seat.log" 2>&1 || failed=1
+if port=$(local_port "$host_pid" "$work/lab.log"); then
+    "$app/Contents/MacOS/Twinwake" --headless --max-fps 30 --quit-after 360 \
+        --log-file "$work/release-guest.log" -- --join-local="$port" >"$work/seat.log" 2>&1 || failed=1
 else
     echo "Missing surface host" >"$work/seat.log"
     failed=1

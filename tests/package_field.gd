@@ -76,11 +76,11 @@ func build() -> bool:
 
 
 func exercise() -> void:
-	if not host.host(Link.PORT,"127.0.0.1",""):
+	if not host.host(0,"127.0.0.1",""):
 		printerr(host.notice)
 		quit(1)
 		return
-	print("Surface host ready")
+	print("Local host ready ",host.server.get_local_port())
 	var ok := build()
 	if ok: print("Release guest foundation and driver handoff PASS")
 	else: printerr("Release guest failed on Oru. ",host.notice)

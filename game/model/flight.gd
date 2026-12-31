@@ -7,6 +7,7 @@ const Planner := preload("res://game/model/planner.gd")
 const Orbit := preload("res://game/model/orbit.gd")
 const Assembly := preload("res://game/model/assembly.gd")
 const Vehicle := preload("res://game/model/vehicle.gd")
+const StageDrift := preload("res://game/model/stage_drift.gd")
 const TestRange := preload("res://game/model/test_range.gd")
 const Objectives := preload("res://game/model/objectives.gd")
 const Attitude := preload("res://game/model/attitude.gd")
@@ -38,6 +39,7 @@ var eva: Spacewalk
 var paired_eva := false
 var instruments: Array[String] = []
 var ports := []
+var debris: StageDrift
 var s: Dictionary
 var stages: Array
 var events := []
@@ -53,15 +55,20 @@ var estimate_at := -1.0
 var estimate := 0.0
 var climb_log := []
 var recording_climb := false
+var profile_log := []
+var recording_profile := false
 
 
 func _init(design: Dictionary, guided: bool = true, assignment: String = "", outpost: Dictionary = {}) -> void:
 	stages = Assembly.stages(design)
 	eva = Spacewalk.new(design)
-	ports = Assembly.geometry(design).ports
+	var geometry := Assembly.geometry(design)
+	ports = geometry.ports
+	debris = StageDrift.new(design,geometry)
 	s = Vehicle.on_pad(stages, design, guided)
 	s.training = Program.initial(assignment)
 	recording_climb = assignment in TestRange.TARGETS
+	recording_profile = assignment in Program.SUBORBITAL
 	if "manifest" in s.ops:
 		var manifest: Dictionary = s.ops.manifest
 		var base := Program.Outpost.rehearsal(manifest) if assignment=="" or outpost.is_empty() else outpost
@@ -111,18 +118,24 @@ func sample_climb(height: float) -> void:
 	# Both pilots see one clock. Fast coasts can pass several half-second
 	# marks in one tick. Recover each from the same vacuum trajectory.
 	var elapsed: float = s.time-s.release_at
-	var at := climb_log.size()*0.5
-	while at<=minf(elapsed,TestRange.MAX_SECONDS)+1e-8:
+	# The hangar compares climbs up to the peak. The short-flight map
+	# keeps the rest, including the descent, for a seat joining late.
+	var at := (profile_log.size() if recording_profile else climb_log.size())*0.5
+	var limit := TestRange.PROFILE_SECONDS if recording_profile else TestRange.MAX_SECONDS
+	while at<=minf(elapsed,limit)+1e-8:
 		var lag := elapsed-at
 		var point := Orbit.coast(s,-lag) if lag>STEP and height>=Orbit.AIR else s
 		var altitude := Orbit.distance(point)-Orbit.R
-		if altitude>=TestRange.CEILING or Orbit.dot_rv(point)<0:
+		if at>TestRange.MAX_SECONDS or altitude>=TestRange.CEILING or Orbit.dot_rv(point)<0:
 			recording_climb = false
-			return
+			if not recording_profile: return
 		if lag<=STEP:
 			altitude -= lag*Orbit.dot_rv(s)/(height+Orbit.R)
-		climb_log.append(maxi(0,roundi(altitude)))
+		var meters := maxi(0,roundi(altitude))
+		if recording_climb: climb_log.append(meters)
+		if recording_profile: profile_log.append(meters)
 		at += 0.5
+	if elapsed>=TestRange.PROFILE_SECONDS: recording_profile = false
 	if elapsed>=TestRange.MAX_SECONDS or height>=TestRange.CEILING or Orbit.dot_rv(s)<0:
 		recording_climb = false
 
@@ -133,7 +146,7 @@ func measure() -> void:
 		return
 	var r := Orbit.distance(s)
 	var h := r-Orbit.R
-	if recording_climb and s.mode not in ["pad","spool"]:
+	if (recording_climb or recording_profile) and s.mode not in ["pad","spool"]:
 		sample_climb(h)
 	if t.peak < 1500 and h >= 1500:
 		mark("hop_alt")
@@ -633,6 +646,7 @@ func manual() -> void:
 
 
 func separate() -> void:
+	debris.release(s,stages,false)
 	var lateral: bool = stages[s.stage].kind == "radial"
 	s.fuel[s.stage] = 0.0
 	s.stage += 1
@@ -643,6 +657,7 @@ func separate() -> void:
 
 
 func release_pod() -> void:
+	debris.release(s,stages,true)
 	normal("Capsule separated.")
 	s.recovery.released = s.time
 	s.recovery.phase = "capsule"
@@ -670,6 +685,8 @@ func advance(real_seconds: float) -> void:
 		var dt := minf(remaining, STEP)
 		remaining -= dt
 		tick(dt)
+		if not debris.pieces.is_empty():
+			debris.advance(s)
 		if s.work.begun and not s.work.tested:
 			Maintenance.adjust(s.work,dt)
 		if s.ops.operation!="":

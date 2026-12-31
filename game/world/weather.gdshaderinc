@@ -53,20 +53,43 @@ float column_water(vec3 n, vec3 axis, float height, float time) {
 	return mix(moisture, cyclone, 0.96 * convection) * (0.25 + 0.75 * eye);
 }
 
-float vapor_density(vec3 p, vec3 axis) {
+// Circulation and the cloud base stay in the same body frame in both
+// views. Rotate the small eddies between layers so their voxel axes and
+// the equatorial wind do not line up along the horizon.
+const mat3 EDDY = mat3(vec3(0.36,0.48,-0.80), vec3(-0.80,0.60,0.0), vec3(0.48,0.64,0.60));
+
+float cloud_sample(vec3 p, vec3 axis, float sample_span) {
 	float radius = length(p);
-	float h = clamp((radius - 1.004) * 32.25806, 0.0, 1.0);
+	if (radius <= 1.004 || radius >= 1.035) { return 0.0; }
+	float h = (radius - 1.004) * 32.25806;
 	vec3 n = p / radius;
 	float water = column_water(n, axis, h, epoch);
 	vec2 cells = density_noise(p * 38.0 + vec3(1.0,0.16,0.3) * epoch * 0.00048);
 	float rise = smoothstep(0.51,0.84,water + 0.12*(cells.y-0.5));
-	vec2 billow = density_noise(p * 159.0 + cells.y * 1.8 - epoch * 0.00097);
-	vec2 wisp = density_noise(p * 412.0 + billow.y * 1.17);
-	float maximum = clamp(0.19 + 0.69 * rise + 0.23 * (cells.x-0.5) + 0.19*(billow.y-0.5) + 0.096*(wisp.y-0.5), 0.08,0.98);
+	vec3 drift = EDDY * p + vec3(0.28,-1.0,0.19) * epoch * 0.000006;
+	vec2 billow = density_noise(drift * 159.0 + vec3(cells,cells.y-cells.x)*1.42);
+	vec2 wisp = density_noise(EDDY * drift * 412.0 + vec3(billow,billow.y-billow.x)*1.17);
+	// Denser curl at the edge of a cell breaks up the big smooth blobs.
+	// Integrate the unresolved frequencies out along long horizon rays.
+	vec2 turbulent = vec2(0.0);
+	if (sample_span < 0.0025) {
+		vec3 curls = EDDY * EDDY * drift * 976.0 + vec3(wisp,billow.x)*1.56;
+		turbulent = (density_noise(curls)-0.5) * (1.0-smoothstep(0.0004,0.0025,sample_span));
+		if (sample_span < 0.0011) {
+			turbulent += 0.54*(density_noise(EDDY*curls*2.53)-0.5) * (1.0-smoothstep(0.00016,0.0011,sample_span));
+		}
+	}
+	float erosion = mix(0.0, wisp.x-0.5, 1.0-smoothstep(0.0013,0.006,sample_span));
+	float maximum = clamp(0.19 + 0.69 * rise + 0.23 * (cells.x-0.5) + 0.16*(billow.y-0.5) + 0.12*(wisp.y-0.5) + 0.115*turbulent.y, 0.08,0.98);
 	float base = 0.012 + 0.044 * cells.y;
 	float column = smoothstep(base,base + 0.113,h) * (1.0-smoothstep(maximum-0.17,maximum,h));
-	float coverage = smoothstep(0.415,0.726,water + 0.27*(cells.x-0.5) + 0.30*(billow.x-0.5) + 0.17*(wisp.x-0.5));
+	float coverage = smoothstep(0.435,0.716,water + 0.26*(cells.x-0.5) + 0.25*(billow.x-0.5) + 0.25*erosion + 0.27*turbulent.x);
 	float mist = smoothstep(0.57,0.85,billow.y + water * 0.18) * smoothstep(0.58,0.94,h);
-	float cap = smoothstep(0.60,0.82,h) * smoothstep(0.60,0.83,water + 0.11*billow.x);
+	float cap = smoothstep(0.60,0.82,h) * smoothstep(0.60,0.83,water + 0.11*billow.x + 0.12*erosion);
 	return max(0.0, column * coverage * (0.54+0.66*billow.y) + (0.106 * mist + 0.28*cap) * (1.0-h));
+}
+
+float vapor_density(vec3 p, vec3 axis) {
+	// Shadows have a softer footprint than the directly visible surface.
+	return cloud_sample(p,axis,0.003);
 }

@@ -149,6 +149,10 @@ func snapshot() -> Dictionary:
 		result.shelf_error = shelf_error
 	if flight:
 		result.coast_peak = flight.prediction()
+		if not flight.debris.pieces.is_empty():
+			result.detached = flight.debris.pieces
+		if not flight.profile_log.is_empty():
+			result.profile = flight.profile_log
 		result.merge({"vessel": flight.s, "stages": flight.stages, "events": flight.events,
 			"rate": flight.rate, "votes": flight.votes, "restriction": flight.restriction(),
 			"last_stop": flight.last_stop, "suits": flight.eva.suits,

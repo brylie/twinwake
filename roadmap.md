@@ -186,6 +186,16 @@
 - Design and program formats advance to 7, with flight format 9,
   workshop format 1 and building lab format 2. Use LAN protocol 11.
 
+## Added in 0.11.1
+
+- View the first three climbs as height over time. Check the peak,
+  hover to read a point or switch back to the orbit. Move each seat's
+  camera independently, turn around the ship and zoom at the pointer.
+- Track released stages under gravity and air drag. Separate pieces
+  can share the sky until they hit the water or leave viewing range.
+- Keep ridges fixed on Ardin as the camera moves. Filter distant land
+  and clouds and add smaller eddies near the cloud tops.
+
 ## Limits and next validation
 
 The game serves one trusted LAN, one host and one guest. Each flight uses
@@ -193,7 +203,7 @@ one crew-controlled ship, one or two carrier stages, one optional pair
 of solid or liquid side boosters and an optional lunar stage.
 The planner favors low equatorial orbits. Arbitrary designs can run out
 of propellant. The model omits planetary rotation, wind forces, lift,
-independent booster debris physics and finite suit or attitude-jet fuel. Flight
+collisions with spent stages and finite suit or attitude-jet fuel. Flight
 and landing use spherical surfaces. Trail drives on local terrain.
 Close approach translation, Lark's separation jets and lander thrust use fuel.
 The sky and ocean are procedural scenery. There is no forecast simulation.

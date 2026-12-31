@@ -58,6 +58,37 @@ func orbit(title: String, longitude: float, pitch: float, zoom: float, yaw: floa
 	print(title, "   T+", snappedf(state.vessel.time,0.1))
 
 
+func check_motion() -> void:
+	# Same instant on the coast. A subpixel camera nudge should move
+	# these features smoothly. In particular a screen-space derivative
+	# of the full terrain height used to light alternate pixel quads.
+	var regions := [Rect2i(36,676,56,57),Rect2i(536,403,127,51),Rect2i(465,279,209,25)]
+	var previous: Image
+	var changes := [0.0,0.0,0.0]
+	var t := seek(0.15)
+	scene.view_mode = "surface"
+	scene.zoom = 0.70
+	for i in range(5):
+		scene.rotation_frame = Basis(Vector3.UP,-0.44)*Basis(Vector3.RIGHT,-0.586+i*0.00013)
+		view_at(t)
+		var current := await capture("fine-motion-%d"%i)
+		# The regions above are calibrated for this specific viewport.
+		if current.get_size()!=Vector2i(1280,800): return
+		if previous:
+			for j in range(regions.size()):
+				var rect: Rect2i = regions[j]
+				var delta := 0.0
+				for y in range(rect.position.y,rect.end.y):
+					for x in range(rect.position.x,rect.end.x):
+						delta += absf(current.get_pixel(x,y).get_luminance()-previous.get_pixel(x,y).get_luminance())
+				changes[j] += 255.0*delta/(4.0*rect.get_area())
+		previous = current
+	print("Mean luma change across ridges and cloud rim ",changes)
+	if changes[0]>0.85 or changes[1]>0.65 or changes[2]>1.30:
+		printerr("FAIL: Terrain or cloud lighting flickers under slow camera motion")
+		failures += 1
+
+
 func check_lightning() -> void:
 	# Aim across a southern storm at night. Choose the top of a pulse,
 	# then compare the exact same instant and position with flashes off.
@@ -130,6 +161,7 @@ func exercise() -> void:
 	await orbit("islands", 1.01, -0.83, 0.60, -0.05)
 	await orbit("highlands", 1.52, -0.87, 0.52, 0.86)
 	await orbit("front", 1.78, -0.54, 0.75)
+	await check_motion()
 	await orbit("dusk", 2.88, -0.53, 0.73)
 	await orbit("aurora", -2.44, -0.40, 0.91, PI)
 	await orbit("curtains", -2.24, -0.46, 0.76, 2.98)

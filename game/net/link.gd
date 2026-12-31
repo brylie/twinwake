@@ -288,6 +288,8 @@ static func valid_snapshot(body: Dictionary) -> bool:
 	var design := Assembly.decode(body.design)
 	if design.is_empty() or not body.vessel.get("fuel") is Array: return false
 	var order := Assembly.stages(design)
+	if "detached" in body and not Session.Flight.StageDrift.valid(body.detached,order,design,body.vessel): return false
+	if "profile" in body and not Session.Flight.TestRange.valid_profile(body.profile,body.vessel): return false
 	if body.stages.size()!=order.size() or body.vessel.fuel.size()!=order.size(): return false
 	for i in range(order.size()):
 		if not body.stages[i] is Dictionary or body.stages[i].get("motor")!=order[i].get("motor"): return false

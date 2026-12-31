@@ -85,6 +85,9 @@ static func restore_climb(f: Flight, climb: Variant) -> bool:
 	# JSON decodes numbers as floats. Match the live integer metre readings.
 	for value: Variant in climb.samples: f.climb_log.append(int(value))
 	f.recording_climb = climb.active
+	if s.training.id in Flight.Program.SUBORBITAL:
+		f.profile_log = f.climb_log.duplicate()
+		f.recording_profile = climb.active
 	return true
 
 

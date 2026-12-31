@@ -12,6 +12,7 @@ func observe(id: String, seat: int=2, dt: float=0.0, action: String="", tag: Str
 	if dt>0:
 		var step := Flight.new(state.design)
 		step.s = state.vessel
+		step.debris.pieces = state.get("detached",{})
 		step.events = state.events
 		step.advance(dt)
 		state.vessel = step.s
@@ -29,6 +30,7 @@ func observe(id: String, seat: int=2, dt: float=0.0, action: String="", tag: Str
 		replay.set(field,state[field])
 	replay.flight = Flight.new(state.design)
 	replay.flight.s = state.vessel
+	replay.flight.debris.pieces = state.get("detached",{})
 	replay.flight.events = state.events
 	game.link.authority = replay
 	game.link.notice = ""

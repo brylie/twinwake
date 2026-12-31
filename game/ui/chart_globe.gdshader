@@ -9,6 +9,7 @@ render_mode unshaded, blend_disabled;
 #include "res://game/world/craters.gdshaderinc"
 uniform bool lunar = false;
 uniform float span = 1.055;
+uniform vec4 map_window = vec4(0.0,0.0,1.0,1.0);
 
 vec3 chart_land(vec3 n, float level) {
 	Terrain t = terrain_at(n,0.008);
@@ -40,7 +41,7 @@ vec3 chart_rock(vec3 n) {
 }
 
 void fragment() {
-	vec2 xy = (UV-0.5)*vec2(2.0,-2.0)*span;
+	vec2 xy = (map_window.xy+UV*map_window.zw-0.5)*vec2(2.0,-2.0)*span;
 	float r = length(xy);
 	float edge = sqrt(max(0.0,1.0-r*r));
 	vec3 n = normalize(to_space*vec3(xy,edge));
@@ -55,10 +56,12 @@ void fragment() {
 	color += (1.0-smoothstep(0.0,0.88,min(line.x,line.y)))*0.062*smoothstep(0.0,0.34,edge);
 	float rim = smoothstep(0.90,1.0,r);
 	color = mix(color,vec3(0.321,0.708,0.935),rim*(lunar ? 0.04 : 0.35));
-	float alpha = 1.0-smoothstep(0.997,1.001,r);
-	if (!lunar && r>1.0) {
-		color = vec3(0.286,0.702,0.943);
-		alpha = 0.37*(1.0-smoothstep(1.0,span,r));
+	float limb = max(0.00001,fwidth(r));
+	float air = smoothstep(1.0-limb,1.0+limb,r);
+	float alpha = 1.0-air;
+	if (!lunar) {
+		color = mix(color,vec3(0.286,0.702,0.943),air);
+		alpha += air*0.37*(1.0-smoothstep(1.0,span,r));
 	}
 	COLOR = vec4(color,alpha);
 }

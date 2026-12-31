@@ -88,9 +88,38 @@ float cloud_shadow(vec3 n, vec3 sun) {
 	return 0.40 + 0.60 * exp(-2.2 * density);
 }
 
+// A 2x2 screen derivative of the full height field flashes as the ridges
+// move between pixel quads. Evaluate the broad folds on the planet itself.
+// The small-scale colour variation in the ground never displaces a normal.
+float ridge_height(vec3 p, float detail, float fine, float mountains) {
+	vec3 strata = SPIN * p * 28.0 + (detail-0.5)*vec3(3.2,1.4,-2.7);
+	vec2 fold = density_noise(strata);
+	float spur = density_noise(SPIN * strata * 3.1 + fold.y*1.6).x;
+	float ridge = 1.0 - abs(2.0*fold.x - 1.0);
+	float ridgelet = 1.0 - abs(2.0*spur - 1.0);
+	float crest = 0.0098 * ridge * (0.66*ridge + 0.34*mix(0.5,ridgelet,fine));
+	vec2 rolling = density_noise(SPIN * strata * 5.2 + 0.73*fold.x);
+	float hill = 0.00115 * rolling.x + 0.00072 * fine * density_noise(SPIN * p.yzx * 274.0 + 1.42*rolling.y).y;
+	return mountains*crest + (0.45 + 0.88*mountains)*hill;
+}
+
+vec3 ardin_normal(vec3 n, Terrain field, float footprint) {
+	float weight = field.land * (1.0-smoothstep(0.001,0.0045,footprint));
+	if (weight < 0.001) { return n; }
+	// A symmetric sample radius in body units follows the pixel footprint
+	// at grazing angles. It stays fixed as the camera rolls or zooms in.
+	vec3 east = normalize(cross(abs(n.z)<0.98 ? vec3(0,0,1) : vec3(0,1,0),n));
+	vec3 north = cross(n,east);
+	float step_size = max(0.00145,1.6*footprint);
+	float fine = 1.0-smoothstep(0.0004,0.0024,footprint);
+	float dx = ridge_height(n+east*step_size,field.detail,fine,field.mountains) - ridge_height(n-east*step_size,field.detail,fine,field.mountains);
+	float dy = ridge_height(n+north*step_size,field.detail,fine,field.mountains) - ridge_height(n-north*step_size,field.detail,fine,field.mountains);
+	return normalize(n - (dx*east + dy*north) * (0.43*weight/step_size));
+}
+
 vec3 ardin(vec3 n, vec3 sun, vec3 d, float edge, float footprint) {
 	Terrain field = terrain_at(n, footprint);
-	vec3 normal = normalize(mix(n, relief_normal(n, field.elevation), field.land*(1.0-smoothstep(0.0008,0.0035,footprint))));
+	vec3 normal = ardin_normal(n, field, footprint);
 	float day = smoothstep(-0.14,0.10,dot(n,sun));
 	float diffuse = max(0.0, dot(normal,sun));
 	vec3 water = mix(vec3(0.006,0.021,0.115),vec3(0.015,0.30,0.58),exp(-field.depth*6.4));
@@ -108,7 +137,8 @@ vec3 ardin(vec3 n, vec3 sun, vec3 d, float edge, float footprint) {
 		vec2 gust = density_noise(oblique*379.0+vec3(3.43,epoch*0.021,1.53));
 		vec2 wind = density_noise(SPIN*n*1933.0 + vec3(epoch*0.033,0.0,0.0)+gust.x*2.7);
 		vec2 ripples = density_noise(oblique.yzx*12641.0 + vec3(0.0,epoch*0.193,0.0) + wind.x*1.74+gust.y*3.1);
-		float swell = (gust.y-0.5)*0.033+(wind.x-0.5)*0.069+(ripples.x-0.5)*(0.078+0.099*gust.x)*(1.0-smoothstep(0.00002,0.00019,footprint));
+		float swell = (gust.y-0.5)*0.033+(wind.x-0.5)*0.069*(1.0-smoothstep(0.20,0.92,1933.0*footprint));
+		swell += (ripples.x-0.5)*(0.078+0.099*gust.x)*(1.0-smoothstep(0.20,0.92,12641.0*footprint));
 		water += vec3(0.31,0.84,0.96)*swell*(1.0-smoothstep(0.00019,0.00072,footprint));
 	}
 	vec3 terrain = mix(vec3(0.065,0.28,0.20), vec3(0.42,0.57,0.29), smoothstep(0.26,0.64,field.detail));
@@ -120,7 +150,7 @@ vec3 ardin(vec3 n, vec3 sun, vec3 d, float edge, float footprint) {
 	terrain = mix(vec3(0.84,0.75,0.52), terrain, smoothstep(0.0,0.009,field.height));
 	terrain = mix(terrain,vec3(0.44,0.37,0.31), smoothstep(0.12,0.84,field.peaks) * 0.88);
 	terrain *= 0.93+0.16*field.ridgelet - 0.26*field.mountains*(1.0 - field.ridge);
-	terrain *= 0.78 + 0.22*field.fine + 0.14*field.scree.y + 0.08*density_noise(SPIN*n*2821.0).x*field.local;
+	terrain *= 0.82 + 0.22*field.fine + 0.14*field.scree.y + 0.08*(density_noise(SPIN*n*2821.0).x-0.5)*field.local;
 	vec3 color = mix(water, mix(terrain,vec3(0.91,0.94,1.0),field.frost), field.land);
 	color *= 1.0 - 0.4*field.land*field.mountains*min(1.0,2.4*(1.0-max(0.0,dot(n,normal))));
 	color = mix(color, vec3(0.85,0.92,1.0), smoothstep(0.86,0.975,abs(n.z) + 0.13*field.detail));
@@ -220,12 +250,12 @@ vec3 body(vec3 ray, vec3 center, vec3 bg, bool lunar, vec2 uv) {
 	// Blend the two sample footprints tangent to the sea. One sees the
 	// near cloud column, the other also sees the far side of the shell.
 	float rim_blend = 1.0-smoothstep(0.0,aa*6.0,abs(1.0-distance2));
-	if (rim_blend > 0.0) {
-		vec2 pixel = 0.94/vec2(textureSize(weather_map,0));
+	if (weather.a > 0.0 || rim_blend > 0.0) {
+		vec2 pixel = mix(0.65,0.94,rim_blend)/vec2(textureSize(weather_map,0));
 		vec4 taps = textureLod(weather_map,uv + pixel,0.0) + textureLod(weather_map,uv - pixel,0.0);
 		pixel.x *= -1.0;
 		taps += textureLod(weather_map,uv + pixel,0.0) + textureLod(weather_map,uv - pixel,0.0);
-		weather = mix(weather,taps*0.25,rim_blend * 0.77);
+		weather = mix(weather,taps*0.25,mix(0.44,0.77,rim_blend));
 	}
 	vec3 curtains = aurora(ray, center, projected, distance2, ground);
 	float rise = exp(-abs(1.0-tangent) * 100.0 - 8.0 * length(ray-sunlight));

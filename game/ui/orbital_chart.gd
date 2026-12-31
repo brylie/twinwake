@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 extends Control
-## A rotatable orthographic projection of the inertial 3D conic. The local
-## focus is body's centre. No chart samples feed the authority.
+## A local orthographic camera for the ship, its orbit and the star system.
+## No chart samples or camera changes feed the authority.
 const Orbit := preload("res://game/model/orbit.gd")
+const Profile := preload("res://game/ui/flight_profile.gd")
 const Solar := preload("res://game/model/solar.gd")
 const Rendezvous := preload("res://game/model/rendezvous.gd")
 const Lander := preload("res://game/model/lander.gd")
@@ -18,8 +19,11 @@ const GOLD := Color("ffbf54")
 const MUTED := Color("93acc6")
 var vessel := {}
 var zoom := 1.0
-var yaw := 0.0
-var tilt := 0.0
+var frame := Basis.IDENTITY
+var pan := Vector2.ZERO
+var following := false
+var profile := false
+var trace := Profile.new()
 var scale_px := 1.0
 var wide := false
 var system := false
@@ -33,6 +37,7 @@ var trial_allowed := false
 var globe: SubViewport
 var paint := ShaderMaterial.new()
 var globe_frame := Basis.IDENTITY
+var globe_window := Rect2()
 var globe_time := -INF
 var globe_body := ""
 
@@ -55,41 +60,107 @@ func set_ship(state: Dictionary, eligible: bool=false) -> void:
 	changed = changed or (not vessel.is_empty() and vessel.training.trial!=state.training.trial) or trial_allowed!=eligible
 	trial_allowed = eligible
 	vessel = state
+	if profile and not Profile.available(state):
+		profile = false
+		reset_camera()
 	if changed and vessel.plan.get("kind") == "align":
-		tilt = -0.46 if vessel.course < 0 else 0.46
+		frame = Basis(Vector3.RIGHT,0.46 if vessel.course<0 else -0.46)
 	if changed or Time.get_ticks_msec() - last_draw >= 70:
 		queue_redraw()
 
 
-func drag(d: Vector2) -> void:
-	yaw += d.x * 0.009
-	tilt = wrapf(tilt + d.y * 0.008, -PI, PI)
+func center() -> Vector2:
+	if profile: return trace.graph.get_center()
+	return Vector2(size.x*0.5,(size.y-23)*0.5)
+
+
+func drag(d: Vector2, rotate: bool=false) -> void:
+	if rotate and not profile:
+		frame = (frame*Basis(Vector3.UP,-d.x*0.007)*Basis(Vector3.RIGHT,-d.y*0.007)).orthonormalized()
+	else:
+		pan += d
 	queue_redraw()
 
 
-func magnify(factor: float) -> void:
-	zoom = clampf(zoom * factor, 0.5, 3.8)
+func magnify(factor: float, pointer: Vector2) -> void:
+	# The point under the pointer stays under it at every wheel detent.
+	var old := zoom
+	zoom = clampf(zoom*factor,1.0 if profile else 0.25,8.0 if profile else 64.0)
+	pan += (pointer-center()-pan)*(1.0-zoom/old)
+	queue_redraw()
+
+
+func reset_camera() -> void:
+	pan = Vector2.ZERO
+	following = false
+	zoom = 1.0
+	frame = Basis.IDENTITY
+	if not system and not vessel.is_empty() and vessel.plan.get("kind")=="align":
+		frame = Basis(Vector3.RIGHT,0.46 if vessel.course<0 else -0.46)
+	# View a polar orbit face-on, too. The system and transfer charts
+	# share the equatorial frame of Ardin and Oru.
+	if not system and not profile and not vessel.is_empty() and vessel.plan.is_empty() and Orbit.stable(vessel):
+		var r := Vector3(vessel.x,vessel.y,vessel.z)
+		var v := Vector3(vessel.vx,vessel.vy,vessel.vz)
+		var pole := r.cross(v).normalized()
+		if absf(pole.z)<0.95:
+			var right := Vector3.BACK.cross(pole).normalized()
+			frame = Basis(right,pole.cross(right),pole)
 	queue_redraw()
 
 
 func reset() -> void:
 	local_trial = false
 	local_change = 0
-	zoom = 1.0
-	yaw = 0.0
-	tilt = 0.0
+	profile = false
+	reset_camera()
+
+
+func toggle_profile() -> void:
+	if system or not Profile.available(vessel): return
+	profile = not profile
+	reset_camera()
+
+
+func follow_ship() -> void:
+	if profile or system or vessel.plan.get("kind")=="return": return
+	if following:
+		reset_camera()
+		return
+	following = true
+	pan = Vector2.ZERO
+	if Profile.available(vessel):
+		# On a short hop, even the top of the arc is only a few pixels
+		# above the globe. Put the local horizon below the ship.
+		var up := Vector3(vessel.x,vessel.y,vessel.z).normalized()
+		var velocity := Vector3(vessel.vx,vessel.vy,vessel.vz)
+		var right := velocity.slide(up)
+		if right.length()<0.5: right = Orbit.horizon(vessel).x
+		right = right.normalized()
+		frame = Basis(right,up,right.cross(up)).orthonormalized()
+		var a := Orbit.metrics(vessel)
+		if a.bound and a.ap<40000.0:
+			zoom = clampf(Orbit.R*0.86/maxf(2000,a.ap),1.0,45.0)
 	queue_redraw()
 
 
 func project(x: float, y: float, z: float = 0.0) -> Vector2:
-	var u := x * cos(yaw) - y * sin(yaw)
-	var v := x * sin(yaw) + y * cos(yaw)
-	return focus + Vector2(u, -v * cos(tilt) + z * sin(tilt)) * scale_px
+	var point := frame.transposed()*Vector3(x,y,z)
+	return focus + Vector2(point.x,-point.y)*scale_px
 
 
 func draw_globe(body: String, radius: float) -> void:
 	# Only refresh the shaded basemap when the chart is turned or the
 	# weather moves. Paths and annotations remain full-resolution curves.
+	var r := Vector2.ONE*(radius*GLOW)
+	var surface_rect := Rect2(focus-r,r*2.0)
+	var visible_rect := surface_rect
+	if r.x>size.y*0.5:
+		# Resolve just the visible surface at close zoom, including the
+		# thin limb under a short flight, instead of magnifying texels.
+		visible_rect = visible_rect.intersection(Rect2(Vector2.ZERO,size))
+		if not visible_rect.has_area(): return
+	var window := Rect2((visible_rect.position-surface_rect.position)/surface_rect.size,visible_rect.size/surface_rect.size)
 	if not globe:
 		globe = SubViewport.new()
 		globe.size = Vector2i(640,640)
@@ -103,9 +174,10 @@ func draw_globe(body: String, radius: float) -> void:
 		paint.set_shader_parameter("vapor",Weather.volume())
 		paint.set_shader_parameter("span",GLOW)
 		surface.material = paint
-	var frame := Basis(Vector3.BACK,-yaw)*Basis(Vector3.RIGHT,-tilt)
-	if body!=globe_body or not frame.is_equal_approx(globe_frame) or absf(globe_time-vessel.time)>12.0:
+	if body!=globe_body or frame!=globe_frame or window!=globe_window or absf(globe_time-vessel.time)>12.0:
 		globe_frame = frame
+		globe_window = window
+		paint.set_shader_parameter("map_window",Vector4(window.position.x,window.position.y,window.size.x,window.size.y))
 		globe_time = vessel.time
 		globe_body = body
 		var sun := Solar.star(vessel)
@@ -115,8 +187,7 @@ func draw_globe(body: String, radius: float) -> void:
 		paint.set_shader_parameter("lows",Skywatch.centers(vessel.time))
 		paint.set_shader_parameter("epoch",fmod(vessel.time,500000.0))
 		globe.render_target_update_mode = SubViewport.UPDATE_ONCE
-	var r := Vector2.ONE*(radius*GLOW)
-	draw_texture_rect(globe.get_texture(),Rect2(focus-r,r*2.0),false)
+	draw_texture_rect(globe.get_texture(),visible_rect,false)
 
 
 func tag(point: Vector2, text: String, color: Color) -> void:
@@ -150,7 +221,10 @@ func _draw() -> void:
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color("071121"))
 	Art.stars(self, Rect2(Vector2.ZERO, size), 310)
-	focus = Vector2(size.x * 0.5, (size.y - 23) * 0.5)
+	if profile:
+		trace.draw(self)
+		return
+	focus = center()+pan
 	var span := minf(size.y - 186.0, size.x - 144.0) * 0.5
 	if system:
 		solar_chart(span)
@@ -173,6 +247,8 @@ func _draw() -> void:
 		if not ghost.is_empty():
 			extent = maxf(extent,minf(215000,(Orbit.R+Orbit.metrics(ghost).ap)*1.12))
 	scale_px = zoom * span / extent
+	if following:
+		focus -= project(vessel.x,vessel.y,vessel.z)-focus
 	draw_line(Vector2(0, focus.y), Vector2(size.x, focus.y), Color("213652"))
 	draw_line(Vector2(focus.x, 0), Vector2(focus.x, size.y), Color("213652"))
 	if wide:
@@ -282,7 +358,7 @@ func solar_chart(span: float) -> void:
 	tag(focus + Vector2(20,0), "Aster", GOLD)
 	Art.planet(self, point, 15.0)
 	var moon := Orbit.moon_at(vessel.time)
-	var offset := Vector2(moon.x, -moon.y).rotated(-yaw).normalized() * 29.0
+	var offset := (project(moon.x,moon.y)-focus).normalized()*29.0
 	draw_arc(point, 29, 0, TAU, 48, Color("938eb875"), 1.2, true)
 	Art.moon(self, point + offset, 5)
 	tag(point + Vector2(20, -17), "Ardin + Oru", SEA)
