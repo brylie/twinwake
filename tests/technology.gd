@@ -89,18 +89,32 @@ func experiment(id: String) -> void:
 	test.check(host.command(2,{"op":"sample"})!="","no powered measurements")
 	test.act("cut")
 	host.advance(4.0)
-	test.act("hangar")
+	test.act("hangar",{"refit":true})
 	test.check(host.records.is_empty() and host.research==[id],"unfinished flight cannot fund research")
-	# Reset to the assignment kit and actually finish on a common design.
-	test.act("starter")
-	test.act("insert",{"slot":3,"kind":"engine","motor":"swift","revision":host.design.revision})
-	test.act("attach",{"kind":"chute","revision":host.design.revision})
+	# Finish on the chosen hardware. Each branch has a different burn plan.
+	test.check(host.design==d and host.shelf.last.outcome=="Stopped","refit the first attempt")
+	if id=="decoupler":
+		test.act("reserve",{"id":d.parts[5].id})
+		test.act("fill",{"id":d.parts[5].id,"fill":20})
+	var seconds: float = {"ibis":19.5,"decoupler":10.5,"stretch":20.5,"sensors":13.5}[id]
+	var plan := TestRange.rehearse(d,"hop",seconds)
+	test.check(plan.stop=="Cutoff" and absf(plan.peak-Technology.BULLSEYE)<=Technology.TOLERANCE,"precision plan for "+id)
 	test.act("launch",{"revision":host.design.revision,"guided":false})
 	test.f = host.flight
 	test.act("ignite")
-	host.advance(Pilot.Flight.Vehicle.HOLD+13.0)
+	host.advance(Pilot.Flight.Vehicle.HOLD)
+	for tick in range(roundi(seconds*20)):
+		host.advance(0.05)
+		if id=="decoupler" and test.f.s.stage==0 and test.f.s.fuel[0]==0:
+			test.act("stage")
+			test.act("throttle",{"value":1.0})
 	test.act("cut")
+	if id=="decoupler": test.check(test.f.s.stage==1,"drop the empty lower stage and light Swift")
+	if id=="sensors":
+		host.advance(2.0)
+		test.act("sample",{},2)
 	test.recover("hop")
+	test.check(absf(test.f.s.training.peak-plan.peak)<15.0,"rehearsed and achieved height with "+id)
 	test.act("hangar")
 	test.check(Program.available("edge",host.records) and host.research==[id] and Technology.balance(host.records,host.research)==3,"same next flight and reward with "+id)
 	test.folder = parent

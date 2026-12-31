@@ -94,6 +94,27 @@ completed without spending a point. Use **Free flight** to try any build.
 | Tank tooling | Long tanks · 1 RP | Wide tanks · 2 RP | Heavy tanks · 3 RP | Composite · 5 RP |
 | Instruments | Science kit · 1 RP | Power & radio · 1 RP | Surface radar · 2 RP | Wide radar · 4 RP |
 
+<details>
+<summary>Four ways to fly First splash with one research point</summary>
+
+Choose one row. Start with the ogive nose, the original 1.0 m × 1.2 m
+tank at 30% and parachutes. Keep the Swift engine unless the row calls
+for a different one. Try to find the 2 km peak in **R** before using
+the example time. The clock starts when the clamps release.
+
+| First purchase | What to change | Cut thrust after | Example peak |
+| --- | --- | ---: | ---: |
+| Ibis | Fit Ibis. Its lighter, more efficient engine takes longer to build speed. | 19.5 s | 2.02 km |
+| Stage ring | Add a lower stage in **R**. Fill its Kestrel tank to 20%. At burnout press **Space**, then **Z** to light Swift. Keep counting from liftoff. | 10.5 s | 1.98 km |
+| Long tanks | Set length to 3.0 m, diameter to 1.8 m and fuel to 10%. How much fuel does that add compared with 30% of the small tank? | 20.5 s | 1.99 km |
+| Science kit | Fit both sensors. Leave the tank attached while the engineer takes a coast reading. | 13.5 s | 2.09 km |
+
+These are hand flights at full thrust. Timing the stage separation
+and engine cutoff changes the result. Recover the pod safely in the
+precision band and all four routes open **Edge of space** with 3 RP.
+
+</details>
+
 **Science on your first launch.** Research the science kit and fit a
 gravimeter, a light sensor or both. Press **N** to watch the readings.
 Cut power and record a sample while coasting above 500 m at 1×. The
